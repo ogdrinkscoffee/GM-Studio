@@ -1,0 +1,2786 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --bg-color: #161512;
+  --gm-bg: #161512;
+  --bg-gradient: none;
+  --gm-bg-gradient: none;
+  --gm-header: rgba(22, 21, 18, 0.94);
+  --gm-card: #201F1C;
+  --gm-card-2: #262522;
+  --gm-border: rgba(255, 255, 255, 0.06);
+  --gm-accent: #4E78C9;
+  --gm-accent-2: #2E3543;
+  --gm-accent-text: #FFFFFF;
+  --gm-text: #E6E4DF;
+  --gm-text-2: #9E9B93;
+  --gm-muted: #6E6B64;
+  --gm-hover: rgba(255, 255, 255, 0.05);
+
+  /* Spatial depth tokens (derived from the active theme accent at use time) */
+  --gm-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --gm-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --gm-lip-accent: color-mix(in srgb, var(--gm-accent) 55%, #000 45%);
+  --gm-lip-surface: color-mix(in srgb, var(--gm-card-2) 62%, #000 38%);
+  --gm-lip-nav: color-mix(in srgb, var(--gm-card-2) 55%, #000 45%);
+
+  --square-light: #f0d9b5;
+  --square-dark: #b58863;
+  --square-selected: rgba(214, 165, 79, 0.85);
+  --square-last-move: rgba(228, 184, 92, 0.45);
+  --coord-light: #b58863;
+  --coord-dark: #f0d9b5;
+  --square-tex-light: none;
+  --square-tex-dark: none;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--gm-bg);
+    color: var(--gm-text);
+    line-height: 1.5;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-variant-ligatures: none;
+  font-feature-settings: "zero" 1;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Custom sleek scrollbar adapting to active theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--gm-border);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gm-muted);
+}
+
+/* Hide scrollbars where horizontal rail should stay clean */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes modalReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-reveal {
+  animation: modalReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes pieceSettle {
+  0% {
+    transform: translate3d(0, -3px, 0) scale(1.12);
+  }
+  65% {
+    transform: translate3d(0, 0, 0) scale(0.97);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pieceGlideSettle {
+  0% {
+    transform: translate3d(var(--gm-glide-x, 0%), var(--gm-glide-y, 0%), 0) scale(1.06);
+  }
+  82% {
+    transform: translate3d(0, 0, 0) scale(0.985);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-piece-settle {
+  animation: pieceSettle 100ms cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform;
+}
+
+.animate-piece-glide {
+  animation: pieceGlideSettle 100ms cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform;
+}
+
+@keyframes moveImpactRipple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+}
+
+@keyframes moveImpactBurst {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.35) rotate(0deg);
+  }
+  60% {
+    opacity: 0.55;
+    transform: scale(1.06) rotate(22deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22) rotate(45deg);
+  }
+}
+
+.animate-impact-subtle {
+  animation: moveImpactRipple 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-impact-arcade {
+  animation: moveImpactBurst 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-piece-settle,
+  .animate-piece-glide,
+  .animate-impact-subtle,
+  .animate-impact-arcade {
+    animation: none !important;
+  }
+}
+
+/* CSS-variable-driven board shells & squares with zero color transitions */
+.chess-board-shell {
+  background-color: var(--square-dark);
+  transition: none;
+}
+
+.chess-square-btn {
+  transition: none;
+}
+
+.chess-sq-light {
+  background-color: var(--square-light);
+  background-image: var(--square-tex-light);
+}
+
+.chess-sq-dark {
+  background-color: var(--square-dark);
+  background-image: var(--square-tex-dark);
+}
+
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-light,
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-dark {
+  background-repeat: repeat;
+}
+
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-light:nth-child(2n + 1),
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-dark:nth-child(2n + 1) {
+  background-position: 0px 0px;
+}
+
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-light:nth-child(3n + 2),
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-dark:nth-child(3n + 2) {
+  background-position: 41px 23px;
+}
+
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-light:nth-child(5n + 1),
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-dark:nth-child(5n + 1) {
+  background-position: 83px 59px;
+}
+
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-light:nth-child(7n + 3),
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-dark:nth-child(7n + 3) {
+  background-position: 19px 91px;
+}
+
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-light:nth-child(11n + 4),
+.chess-board-shell[data-board-tex-tiled="true"] .chess-square-btn.chess-sq-dark:nth-child(11n + 4) {
+  background-position: 67px 37px;
+}
+
+.chess-sq-lastmove {
+  background-color: var(--square-last-move);
+  background-image: none;
+}
+
+.chess-sq-premove-light {
+  background-color: #991b1b;
+  background-image: none;
+}
+
+.chess-sq-premove-dark {
+  background-color: #7f1d1d;
+  background-image: none;
+}
+
+.chess-sq-selected {
+  background-color: var(--square-selected);
+  background-image: none;
+}
+
+.chess-coord-light {
+  color: var(--coord-light);
+}
+
+.chess-coord-dark {
+  color: var(--coord-dark);
+}
+
+/* Disable expensive CSS filters, shadows, and transitions across board squares & pieces while actively dragging */
+.chess-board-dragging .chess-piece-svg {
+  filter: none !important;
+  transition: none !important;
+}
+
+.chess-board-dragging .chess-square-btn {
+  transition: none !important;
+  box-shadow: none !important;
+}
+
+.chess-board-dragging [data-board-frame] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Signature board frame ornaments */
+@keyframes boardOrnPulse {
+  0%, 100% { opacity: 1; filter: brightness(1); }
+  50% { opacity: 0.78; filter: brightness(1.35); }
+}
+
+@keyframes boardOrnTwinkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  45% { opacity: 0.55; transform: scale(0.82); }
+  60% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes boardFrameSheen {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  55%, 100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+.board-orn-pulse {
+  animation: boardOrnPulse 2.8s ease-in-out infinite;
+}
+
+.board-orn-twinkle {
+  animation: boardOrnTwinkle 3.2s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+@keyframes boardOrnFlicker {
+  0%, 100% { opacity: 1; filter: brightness(1); }
+  3% { opacity: 0.35; filter: brightness(1.8); }
+  5% { opacity: 1; filter: brightness(1.2); }
+  38% { opacity: 1; filter: brightness(1); }
+  40% { opacity: 0.55; filter: brightness(1.6); }
+  41% { opacity: 1; filter: brightness(1.3); }
+  43% { opacity: 0.7; }
+  45% { opacity: 1; filter: brightness(1); }
+  78% { opacity: 0.9; filter: brightness(1.15); }
+}
+
+.board-orn-flicker {
+  animation: boardOrnFlicker 3.4s steps(1, end) infinite;
+}
+
+.board-frame-sheen {
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+  animation: boardFrameSheen 6.5s ease-in-out infinite;
+}
+
+/* =====================================================================
+   2026 Spatial Depth System
+   Extruded 3D controls, pop-out icons, specular sheen and 60fps motion.
+   Only transform / translate / opacity / rotate are animated. box-shadow
+   changes are discrete hover/active states, never mousemove loops.
+   ===================================================================== */
+
+.gm-stage {
+  /* Parent perspective so tilt and translateZ read as real depth. */
+  perspective: 1100px;
+  perspective-origin: 50% 50%;
+}
+
+/* ---------- App-wide panels ---------- */
+
+/* Static depth for every card/panel in the app: a lit top edge and a long
+   soft shadow underneath. Painted once, so it costs nothing on hover. */
+.gm-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 12px 28px -18px rgba(0, 0, 0, 0.9),
+    0 2px 4px -2px rgba(0, 0, 0, 0.5);
+}
+
+/* Raised control tile (icon + label stacks, segmented choices). */
+.gm-3d-tile {
+  background-color: var(--gm-card-2);
+  box-shadow:
+    0 3px 0 var(--gm-lip-surface),
+    0 6px 12px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition:
+    transform 0.3s var(--gm-spring),
+    box-shadow 0.3s var(--gm-ease-out),
+    background-color 0.22s ease;
+}
+
+@media (hover: hover) {
+  .gm-3d-tile:hover {
+    transform: translate3d(0, -2px, 4px);
+    box-shadow:
+      0 5px 0 var(--gm-lip-surface),
+      0 10px 18px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  }
+}
+
+.gm-3d-tile:active {
+  transform: translate3d(0, 2px, 0);
+  box-shadow:
+    0 1px 0 var(--gm-lip-surface),
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.gm-tilt {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: box-shadow 0.35s var(--gm-ease-out);
+  /* The sheen overlay is intentionally larger than the card; clip it so it
+     never widens the page on narrow viewports. */
+  overflow: hidden;
+}
+
+.gm-tilt:hover {
+  will-change: transform;
+}
+
+.gm-tilt-sheen {
+  position: absolute;
+  inset: -25%;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.09) 24%,
+    rgba(255, 255, 255, 0) 56%
+  );
+  mix-blend-mode: screen;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+
+/* Floating glass layer inside the showcase card */
+.gm-depth-layer {
+  transform-style: preserve-3d;
+  will-change: transform;
+  filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.45));
+}
+
+/* ---------- Tactile 3D extruded controls ---------- */
+
+.gm-3d-btn,
+.gm-3d-btn-surface {
+  --gm-lip: var(--gm-lip-accent);
+  --gm-glow: color-mix(in srgb, var(--gm-accent, #10b981) 60%, transparent);
+  position: relative;
+  transform: translate3d(0, 0, 0);
+  transform-style: preserve-3d;
+  box-shadow:
+    0 5px 0 var(--gm-lip),
+    0 10px 20px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition:
+    transform 0.34s var(--gm-spring),
+    box-shadow 0.34s var(--gm-ease-out),
+    opacity 0.24s ease;
+}
+
+.gm-3d-btn-surface {
+  --gm-lip: var(--gm-lip-surface);
+  --gm-glow: color-mix(in srgb, var(--gm-accent, #10b981) 34%, transparent);
+}
+
+@media (hover: hover) {
+  .gm-3d-btn:hover,
+  .gm-3d-btn-surface:hover {
+    transform: translate3d(0, -3px, 12px);
+    box-shadow:
+      0 8px 0 var(--gm-lip),
+      0 18px 32px rgba(0, 0, 0, 0.5),
+      0 0 28px -6px var(--gm-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  }
+}
+
+.gm-3d-btn:active,
+.gm-3d-btn-surface:active {
+  transform: translate3d(0, 4px, 0);
+  box-shadow:
+    0 1px 0 var(--gm-lip),
+    0 2px 8px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition-duration: 0.12s;
+  transition-timing-function: var(--gm-spring);
+}
+
+/* Compact pills for the sticky header rail */
+.gm-3d-compact {
+  box-shadow:
+    0 3px 0 var(--gm-lip),
+    0 6px 12px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+@media (hover: hover) {
+  .gm-3d-compact:hover {
+    box-shadow:
+      0 5px 0 var(--gm-lip),
+      0 10px 18px rgba(0, 0, 0, 0.45),
+      0 0 20px -8px var(--gm-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  }
+}
+
+.gm-3d-compact:active {
+  box-shadow:
+    0 1px 0 var(--gm-lip),
+    0 1px 4px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* ---------- Sidebar navigation tiles ---------- */
+
+.gm-3d-nav {
+  transform-style: preserve-3d;
+  transition:
+    transform 0.34s var(--gm-spring),
+    box-shadow 0.34s var(--gm-ease-out),
+    background-color 0.22s ease,
+    color 0.22s ease;
+}
+
+.gm-3d-nav[aria-current='page'] {
+  transform: translate3d(0, -1px, 10px);
+  box-shadow:
+    0 4px 0 var(--gm-lip-nav),
+    0 10px 18px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px color-mix(in srgb, var(--gm-accent, #10b981) 42%, transparent),
+    0 0 22px -8px var(--gm-accent, #10b981);
+}
+
+@media (hover: hover) {
+  .gm-3d-nav[aria-current='page']:hover {
+    transform: translate3d(0, -3px, 14px);
+    box-shadow:
+      0 7px 0 var(--gm-lip-nav),
+      0 16px 28px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      inset 0 0 0 1px color-mix(in srgb, var(--gm-accent, #10b981) 50%, transparent),
+      0 0 26px -6px var(--gm-accent, #10b981);
+  }
+
+  .gm-3d-nav:not([aria-current='page']):hover {
+    transform: translate3d(2px, -1px, 6px);
+  }
+}
+
+.gm-3d-nav:active {
+  transform: translate3d(0, 2px, 0);
+  box-shadow:
+    0 1px 0 var(--gm-lip-nav),
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* ---------- True 3D pop-out icons ---------- */
+
+.gm-icon3d {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.45s var(--gm-spring);
+  will-change: transform;
+}
+
+.gm-icon3d > svg {
+  display: block;
+  transition:
+    transform 0.45s var(--gm-spring),
+    filter 0.4s var(--gm-ease-out);
+}
+
+:is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt, .gm-lift):hover .gm-icon3d {
+  transform: translate3d(0, -1px, 20px) rotateX(-9deg) rotateY(11deg) scale(1.08);
+}
+
+:is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt, .gm-lift):hover .gm-icon3d > svg {
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 9px currentColor);
+}
+
+@keyframes gmIconClink {
+  0% { rotate: 0deg; translate: 0 0; scale: 1; }
+  22% { rotate: -16deg; translate: 0 -2px; scale: 1.06; }
+  48% { rotate: 11deg; translate: 0 1px; scale: 1.02; }
+  72% { rotate: -5deg; }
+  100% { rotate: 0deg; translate: 0 0; scale: 1; }
+}
+
+@keyframes gmIconPulse {
+  0% { scale: 1; translate: 0 0; }
+  30% { scale: 1.24; translate: 0 -2px; }
+  60% { scale: 0.94; }
+  100% { scale: 1; translate: 0 0; }
+}
+
+@keyframes gmIconSpin {
+  0% { rotate: 0deg; }
+  62% { rotate: 208deg; }
+  100% { rotate: 180deg; }
+}
+
+@keyframes gmIconChip {
+  0% { translate: 0 0; rotate: 0deg; }
+  40% { translate: 0 -3px; rotate: -8deg; }
+  70% { translate: 0 1px; rotate: 4deg; }
+  100% { translate: 0 0; rotate: 0deg; }
+}
+
+@keyframes gmIconSocket {
+  0% { rotate: 0deg; }
+  35% { rotate: -14deg; }
+  70% { rotate: 8deg; }
+  100% { rotate: 0deg; }
+}
+
+:is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt):hover .gm-icon-clink > svg {
+  animation: gmIconClink 0.55s var(--gm-ease-out) both;
+}
+
+:is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt):hover .gm-icon-pulse > svg {
+  animation: gmIconPulse 0.52s var(--gm-ease-out) both;
+}
+
+:is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt):hover .gm-icon-spin > svg {
+  animation: gmIconSpin 0.72s var(--gm-spring) both;
+}
+
+:is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt):hover .gm-icon-chip > svg {
+  animation: gmIconChip 0.5s var(--gm-ease-out) both;
+}
+
+:is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt):hover .gm-icon-socket > svg {
+  animation: gmIconSocket 0.55s var(--gm-ease-out) both;
+}
+
+.gm-3d-btn:focus-visible,
+.gm-3d-btn-surface:focus-visible,
+.gm-3d-nav:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gm-accent, #10b981) 78%, #ffffff 22%);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-modal-reveal,
+  .animate-piece-settle,
+  .animate-piece-glide,
+  .board-orn-pulse,
+  .board-orn-twinkle,
+  .board-orn-flicker,
+  .board-frame-sheen {
+    animation: none !important;
+  }
+
+  .gm-3d-btn,
+  .gm-3d-btn-surface,
+  .gm-3d-nav,
+  .gm-icon3d,
+  .gm-icon3d > svg,
+  .gm-tilt {
+    transition: none !important;
+  }
+
+  .gm-3d-btn:hover,
+  .gm-3d-btn-surface:hover,
+  .gm-3d-btn:active,
+  .gm-3d-btn-surface:active,
+  .gm-3d-nav:hover,
+  .gm-3d-nav:active,
+  .gm-icon3d,
+  .gm-icon3d > svg {
+    transform: none !important;
+    rotate: none !important;
+    translate: none !important;
+    scale: none !important;
+    animation: none !important;
+  }
+
+  .gm-tilt-sheen {
+    display: none;
+  }
+
+  .gm-3d-tile,
+  .gm-3d-tile:hover,
+  .gm-3d-tile:active {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --gm-header: var(--gm-card);
+  }
+
+  .gm-modal-backdrop {
+    background-color: rgba(5, 5, 5, 0.92) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .backdrop-blur-md,
+  .backdrop-blur-sm,
+  .backdrop-blur,
+  .backdrop-blur-\[2px\],
+  .backdrop-blur-\[1px\] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+.gm-white-player-bar {
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* Matte Material 3 restraint for Studio Charcoal & Lichess Obsidian:
+   replace thick 3D extrusions & specular sweeps with borderless tonal surfaces and instant micro-press feedback. */
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-panel {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+}
+
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-btn,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-btn-surface,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-tile,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-compact {
+  box-shadow: none;
+  transform: none;
+  transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    transform 120ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 120ms ease;
+}
+
+@media (hover: hover) {
+  :is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-btn:hover,
+  :is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-btn-surface:hover,
+  :is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-tile:hover,
+  :is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-compact:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-btn:active,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-btn-surface:active,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-tile:active,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-compact:active {
+  transform: scale(0.985);
+  box-shadow: none;
+}
+
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-nav[aria-current='page'],
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-nav[aria-current='page']:hover,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-nav:not([aria-current='page']):hover,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-3d-nav:active {
+  transform: none;
+  box-shadow: none;
+}
+
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-tilt-sheen {
+  display: none;
+}
+
+/* =====================================================================
+   Electric Board Theme (sig_modern) — Conduit Chassis, Blueprint Grid,
+   Live Bezel Coordinates, Corner Pylons & Piece Aura
+   Scoped strictly to .chassis-scene so no other theme is affected.
+   ===================================================================== */
+
+:root,
+[data-electric-variant='standard'] {
+  --electric-sq-light-1: #e4f2ff;
+  --electric-sq-light-2: #c5def7;
+  --electric-sq-dark-1: #1e3f78;
+  --electric-sq-dark-2: #11254d;
+  --electric-bezel-bg: linear-gradient(165deg, #151e30 0%, #0d1526 48%, #080d18 100%);
+  --electric-rim: #060a14;
+  --electric-inner: #38bdf8;
+  --electric-accent: #facc15;
+  --electric-secondary: #0d1526;
+  --electric-piece-grad-w-1: #ffffff;
+  --electric-piece-grad-w-2: #f8fafc;
+  --electric-piece-grad-w-3: #fef08a;
+  --electric-piece-grad-b-1: #334155;
+  --electric-piece-grad-b-2: #0f172a;
+  --electric-piece-grad-b-3: #040711;
+  --electric-piece-stroke-w: #0f172a;
+  --electric-piece-stroke-b: #facc15;
+  --electric-piece-trim-w: #eab308;
+  --electric-piece-trim-b: #38bdf8;
+  --electric-piece-gold-w: #facc15;
+  --electric-piece-gold-b: #fde047;
+  --electric-piece-core-b: #38bdf8;
+}
+
+[data-electric-variant='inverted'] {
+  --electric-sq-light-1: #fefce8;
+  --electric-sq-light-2: #fef9c3;
+  --electric-sq-dark-1: #facc15;
+  --electric-sq-dark-2: #eab308;
+  --electric-bezel-bg: linear-gradient(165deg, #151e30 0%, #0d1526 48%, #080d18 100%);
+  --electric-rim: #060a14;
+  --electric-inner: #facc15;
+  --electric-accent: #38bdf8;
+  --electric-secondary: #0d1526;
+  --electric-piece-grad-w-1: #ffffff;
+  --electric-piece-grad-w-2: #f0f9ff;
+  --electric-piece-grad-w-3: #bae6fd;
+  --electric-piece-grad-b-1: #1e3a8a;
+  --electric-piece-grad-b-2: #0f2557;
+  --electric-piece-grad-b-3: #08122e;
+  --electric-piece-stroke-w: #0f172a;
+  --electric-piece-stroke-b: #38bdf8;
+  --electric-piece-trim-w: #0ea5e9;
+  --electric-piece-trim-b: #facc15;
+  --electric-piece-gold-w: #38bdf8;
+  --electric-piece-gold-b: #7dd3fc;
+  --electric-piece-core-b: #fde047;
+}
+
+.electric-board,
+.chassis-scene {
+  --volt-yellow: #facc15;
+  --volt-yellow-bright: #fde047;
+  --volt-yellow-deep: #eab308;
+  --volt-cyan: #38bdf8;
+  --accent-glow: rgba(250, 204, 21, 0.58);
+  --cyan-glow: rgba(56, 189, 248, 0.52);
+
+  --sq-light-1: #e4f2ff;
+  --sq-light-2: #c5def7;
+  --sq-dark-1: #1e3f78;
+  --sq-dark-2: #11254d;
+  --sq-grid-light: rgba(14, 42, 92, 0.08);
+  --sq-grid-dark: rgba(56, 189, 248, 0.11);
+
+  --chassis-outer-1: #151e30;
+  --chassis-outer-2: #080d18;
+  --chassis-bezel: #0d1526;
+  --chassis-edge-3d: #060a14;
+  --chassis-outer-glow: rgba(56, 189, 248, 0.28);
+
+  --conduit-a: #facc15;
+  --conduit-b: #38bdf8;
+
+  --last-move-bg: rgba(250, 204, 21, 0.34);
+  --last-move-ring: #fde047;
+
+  --electric-selected-bg: rgba(250, 204, 21, 0.34);
+  --electric-selected-glow: rgba(250, 204, 21, 0.52);
+  --electric-selected-halo: rgba(250, 204, 21, 0.4);
+  --electric-well-border: rgba(56, 189, 248, 0.36);
+  --electric-well-ring: rgba(250, 204, 21, 0.16);
+  --electric-pylon-border: rgba(254, 240, 138, 0.72);
+  --electric-orb-bg: radial-gradient(circle at 38% 35%, #fef9c3 0%, #facc15 48%, #eab308 100%);
+  --electric-aura-w: rgba(250, 204, 21, 0.28);
+  --electric-aura-b: rgba(56, 189, 248, 0.28);
+}
+
+[data-electric-variant='inverted'] .electric-board,
+[data-electric-variant='inverted'] .chassis-scene {
+  --volt-yellow: #38bdf8;
+  --volt-yellow-bright: #7dd3fc;
+  --volt-yellow-deep: #0284c7;
+  --volt-cyan: #facc15;
+  --accent-glow: rgba(56, 189, 248, 0.65);
+  --cyan-glow: rgba(250, 204, 21, 0.68);
+
+  --sq-light-1: #fefce8;
+  --sq-light-2: #fef9c3;
+  --sq-dark-1: #facc15;
+  --sq-dark-2: #eab308;
+  --sq-grid-light: rgba(2, 132, 199, 0.14);
+  --sq-grid-dark: rgba(14, 42, 92, 0.16);
+
+  --chassis-outer-1: #151e30;
+  --chassis-outer-2: #080d18;
+  --chassis-bezel: #0d1526;
+  --chassis-edge-3d: #060a14;
+  --chassis-outer-glow: rgba(250, 204, 21, 0.42);
+
+  --conduit-a: #facc15;
+  --conduit-b: #38bdf8;
+
+  --last-move-bg: rgba(56, 189, 248, 0.36);
+  --last-move-ring: #7dd3fc;
+
+  --electric-selected-bg: rgba(56, 189, 248, 0.36);
+  --electric-selected-glow: rgba(56, 189, 248, 0.58);
+  --electric-selected-halo: rgba(56, 189, 248, 0.45);
+  --electric-well-border: rgba(250, 204, 21, 0.85);
+  --electric-well-ring: rgba(56, 189, 248, 0.42);
+  --electric-pylon-border: rgba(254, 240, 138, 0.85);
+  --electric-orb-bg: radial-gradient(circle at 38% 35%, #e0f2fe 0%, #38bdf8 48%, #0284c7 100%);
+  --electric-aura-w: rgba(56, 189, 248, 0.36);
+  --electric-aura-b: rgba(250, 204, 21, 0.42);
+}
+
+.chassis-scene {
+  position: relative;
+  width: 100%;
+  perspective: 1150px;
+}
+
+.electric-board[data-electric-palette='solar'],
+.chassis-scene[data-electric-palette='solar'],
+[data-theme='solar'] .electric-board,
+[data-theme='solar'] .chassis-scene {
+  --accent-glow: rgba(250, 204, 21, 0.65);
+  --cyan-glow: rgba(249, 115, 22, 0.55);
+  --sq-light-1: #fef5d4;
+  --sq-light-2: #edd596;
+  --sq-dark-1: #2b2723;
+  --sq-dark-2: #171412;
+  --sq-grid-light: rgba(120, 74, 12, 0.09);
+  --sq-grid-dark: rgba(250, 204, 21, 0.12);
+  --chassis-outer-1: #262016;
+  --chassis-outer-2: #0e0b08;
+  --chassis-bezel: #18130d;
+  --chassis-edge-3d: #080604;
+  --conduit-a: #fde047;
+  --conduit-b: #f97316;
+  --last-move-bg: rgba(250, 204, 21, 0.36);
+  --last-move-ring: #fef08a;
+}
+
+.electric-board[data-electric-palette='tesla'],
+.chassis-scene[data-electric-palette='tesla'],
+[data-theme='tesla'] .electric-board,
+[data-theme='tesla'] .chassis-scene {
+  --accent-glow: rgba(250, 204, 21, 0.6);
+  --cyan-glow: rgba(192, 132, 252, 0.55);
+  --sq-light-1: #ede8ff;
+  --sq-light-2: #d3c6fb;
+  --sq-dark-1: #3b2675;
+  --sq-dark-2: #1f1347;
+  --sq-grid-light: rgba(59, 38, 117, 0.09);
+  --sq-grid-dark: rgba(250, 204, 21, 0.11);
+  --chassis-outer-1: #231845;
+  --chassis-outer-2: #0c081c;
+  --chassis-bezel: #150f2e;
+  --chassis-edge-3d: #070412;
+  --conduit-a: #facc15;
+  --conduit-b: #c084fc;
+  --last-move-bg: rgba(250, 204, 21, 0.34);
+  --last-move-ring: #fde047;
+}
+
+.board-chassis {
+  --bezel-pad: 4.6%;
+  position: relative;
+  width: 100%;
+  padding: var(--bezel-pad);
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.06) 0%, transparent 28%),
+    linear-gradient(165deg, var(--chassis-outer-1) 0%, var(--chassis-bezel) 48%, var(--chassis-outer-2) 100%);
+  box-shadow:
+    0 0 0 1px var(--chassis-edge-3d),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.32),
+    0 0 22px 1px var(--chassis-outer-glow, rgba(56, 189, 248, 0.28)),
+    0 20px 40px -16px rgba(0, 0, 0, 0.55);
+  transform-style: preserve-3d;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease;
+}
+
+.board-chassis.mode-25d {
+  transform: rotateX(16deg) translateY(-4px);
+}
+
+.board-chassis.pylon-surge-active {
+  box-shadow:
+    0 0 0 1px var(--chassis-edge-3d),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.32),
+    0 0 28px 2px var(--cyan-glow),
+    0 0 24px -4px var(--accent-glow),
+    0 20px 40px -16px rgba(0, 0, 0, 0.55);
+}
+
+/* Glowing Animated Conduit Rails */
+.conduit-rail {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  box-shadow:
+    inset 0 0 0 1px rgba(148, 163, 184, 0.18),
+    0 0 8px -1px var(--cyan-glow);
+  overflow: hidden;
+  z-index: 3;
+}
+
+.conduit-rail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.conduit-top,
+.conduit-bottom {
+  left: var(--bezel-pad);
+  right: var(--bezel-pad);
+  height: 2px;
+}
+
+.conduit-top {
+  top: 2px;
+}
+
+.conduit-bottom {
+  bottom: 2px;
+}
+
+.conduit-top::after,
+.conduit-bottom::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--conduit-b) 22%,
+    var(--conduit-a) 50%,
+    var(--conduit-b) 78%,
+    transparent 100%
+  );
+  background-size: 52% 100%;
+  background-repeat: no-repeat;
+  animation: flowH 3.2s linear infinite;
+}
+
+.conduit-bottom::after {
+  animation-direction: reverse;
+}
+
+.conduit-left,
+.conduit-right {
+  top: var(--bezel-pad);
+  bottom: var(--bezel-pad);
+  width: 2px;
+}
+
+.conduit-left {
+  left: 2px;
+}
+
+.conduit-right {
+  right: 2px;
+}
+
+.conduit-left::after,
+.conduit-right::after {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--conduit-b) 22%,
+    var(--conduit-a) 50%,
+    var(--conduit-b) 78%,
+    transparent 100%
+  );
+  background-size: 100% 52%;
+  background-repeat: no-repeat;
+  animation: flowV 3.2s linear infinite;
+}
+
+.conduit-right::after {
+  animation-direction: reverse;
+}
+
+@keyframes flowH {
+  0% { background-position: -90% 0; }
+  100% { background-position: 190% 0; }
+}
+
+@keyframes flowV {
+  0% { background-position: 0 -90%; }
+  100% { background-position: 0 190%; }
+}
+
+/* Corner Pylons */
+.pylon {
+  position: absolute;
+  width: 2.1%;
+  aspect-ratio: 1 / 1;
+  min-width: 6px;
+  max-width: 10px;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 38% 34%, var(--volt-yellow-bright) 0%, var(--conduit-a) 38%, var(--conduit-b) 78%, #0f172a 100%);
+  border: 1px solid var(--electric-pylon-border, rgba(254, 240, 138, 0.72));
+  box-shadow:
+    0 0 8px var(--accent-glow),
+    0 0 14px -2px var(--cyan-glow),
+    inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  transform: rotate(45deg);
+  pointer-events: none;
+  z-index: 4;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.pylon-tl { top: 1.25%; left: 1.25%; }
+.pylon-tr { top: 1.25%; right: 1.25%; }
+.pylon-bl { bottom: 1.25%; left: 1.25%; }
+.pylon-br { bottom: 1.25%; right: 1.25%; }
+
+@keyframes pylonSurge {
+  0% {
+    transform: rotate(45deg) scale(1);
+    box-shadow: 0 0 8px var(--accent-glow), 0 0 14px -2px var(--cyan-glow);
+  }
+  40% {
+    transform: rotate(45deg) scale(1.38);
+    box-shadow: 0 0 18px var(--volt-yellow-bright), 0 0 28px var(--cyan-glow);
+  }
+  100% {
+    transform: rotate(45deg) scale(1);
+    box-shadow: 0 0 8px var(--accent-glow), 0 0 14px -2px var(--cyan-glow);
+  }
+}
+
+.pylon.pylon-surge {
+  animation: pylonSurge 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Live-Highlighting Bezel Coordinates */
+.coord-strip {
+  position: absolute;
+  display: grid;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.coord-ranks-left {
+  right: 100%;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--bezel-gutter-num, 5.066) * 1%);
+  padding-left: 3px;
+  padding-right: 1px;
+  grid-template-rows: repeat(var(--electric-rows, 8), minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+}
+
+.coord-files-bottom {
+  top: 100%;
+  left: 0;
+  right: 0;
+  aspect-ratio: 100 / var(--bezel-gutter-num, 5.066);
+  padding-top: 1px;
+  padding-bottom: 3px;
+  grid-template-columns: repeat(var(--electric-cols, 8), minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+}
+
+.bezel-coord {
+  font-family: var(--font-mono);
+  font-size: clamp(7px, 1.35vw, 9.5px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: rgba(148, 163, 184, 0.68);
+  text-transform: uppercase;
+  transition: color 120ms ease, text-shadow 120ms ease, transform 120ms ease;
+}
+
+.bezel-coord.lit {
+  color: var(--volt-yellow-bright);
+  text-shadow: 0 0 8px var(--accent-glow), 0 0 14px var(--cyan-glow);
+  transform: scale(1.12);
+}
+
+/* Recessed Board Well & Grid */
+.board-well {
+  position: relative;
+  width: 100%;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--electric-well-border, rgba(56, 189, 248, 0.36));
+  box-shadow:
+    inset 0 0 0 1px rgba(15, 23, 42, 0.92),
+    inset 0 2px 6px rgba(0, 0, 0, 0.45),
+    0 0 0 1px var(--electric-well-ring, rgba(250, 204, 21, 0.16));
+  background: var(--sq-dark-2);
+}
+
+.electric-board .board-grid {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Blueprint-Grid Squares & States */
+.electric-board .square {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-size: 16px 16px, 16px 16px, 100% 100%;
+  background-repeat: repeat, repeat, no-repeat;
+  transition: filter 110ms ease, box-shadow 120ms ease;
+}
+
+.electric-board .square.light {
+  background-color: var(--sq-light-2);
+  background-image:
+    linear-gradient(to right, var(--sq-grid-light) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--sq-grid-light) 1px, transparent 1px),
+    linear-gradient(135deg, var(--sq-light-1) 0%, var(--sq-light-2) 100%);
+}
+
+.electric-board .square.dark {
+  background-color: var(--sq-dark-2);
+  background-image:
+    linear-gradient(to right, var(--sq-grid-dark) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--sq-grid-dark) 1px, transparent 1px),
+    linear-gradient(135deg, var(--sq-dark-1) 0%, var(--sq-dark-2) 100%);
+}
+
+/* Yellow Corner-Reticle Hover Effect */
+.electric-board .square::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 6;
+  background:
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) top left / 9px 2px no-repeat,
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) top left / 2px 9px no-repeat,
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) top right / 9px 2px no-repeat,
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) top right / 2px 9px no-repeat,
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) bottom left / 9px 2px no-repeat,
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) bottom left / 2px 9px no-repeat,
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) bottom right / 9px 2px no-repeat,
+    linear-gradient(var(--volt-yellow), var(--volt-yellow)) bottom right / 2px 9px no-repeat;
+  filter: drop-shadow(0 0 4px var(--accent-glow));
+  transition: opacity 110ms ease;
+}
+
+@media (hover: hover) {
+  .electric-board .square:hover::before {
+    opacity: 0.92;
+  }
+}
+
+.electric-board .square.last-move::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--last-move-bg);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--last-move-ring) 72%, transparent);
+}
+
+.electric-board .square.selected {
+  box-shadow:
+    inset 0 0 0 2.5px var(--volt-yellow-bright),
+    inset 0 0 20px var(--electric-selected-glow, rgba(250, 204, 21, 0.52)),
+    0 0 12px var(--electric-selected-halo, rgba(250, 204, 21, 0.4));
+  z-index: 8;
+}
+
+.electric-board .square.selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--electric-selected-bg, rgba(250, 204, 21, 0.34));
+}
+
+@keyframes checkShortCircuit {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 3px #f43f5e,
+      inset 0 0 22px rgba(244, 63, 94, 0.68),
+      0 0 14px rgba(244, 63, 94, 0.5);
+    filter: brightness(1);
+  }
+  18% {
+    box-shadow:
+      inset 0 0 0 3px #fde047,
+      inset 0 0 28px rgba(254, 240, 138, 0.72),
+      0 0 18px rgba(244, 63, 94, 0.75);
+    filter: brightness(1.16);
+  }
+  32% {
+    box-shadow:
+      inset 0 0 0 3px #ef4444,
+      inset 0 0 20px rgba(239, 68, 68, 0.58);
+    filter: brightness(1);
+  }
+  55% {
+    box-shadow:
+      inset 0 0 0 3px #fb7185,
+      inset 0 0 26px rgba(244, 63, 94, 0.78),
+      0 0 16px rgba(250, 204, 21, 0.42);
+    filter: brightness(1.1);
+  }
+}
+
+.electric-board .square.in-check {
+  animation: checkShortCircuit 1.05s ease-in-out infinite;
+  z-index: 9;
+}
+
+/* Glowing Legal-Move Orb & Pulsing Capture Ring */
+.legal-orb {
+  width: 28%;
+  height: 28%;
+  min-width: 10px;
+  min-height: 10px;
+  max-width: 16px;
+  max-height: 16px;
+  border-radius: 999px;
+  background: var(--electric-orb-bg, radial-gradient(circle at 38% 35%, #fef9c3 0%, #facc15 48%, #eab308 100%));
+  box-shadow:
+    0 0 10px var(--accent-glow),
+    0 0 4px rgba(255, 255, 255, 0.75),
+    inset 0 1px 1px rgba(255, 255, 255, 0.75);
+  border: 1.5px solid rgba(15, 23, 42, 0.58);
+  pointer-events: none;
+  z-index: 15;
+}
+
+@keyframes capturePulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.92;
+    box-shadow:
+      0 0 0 1px rgba(15, 23, 42, 0.65),
+      0 0 12px var(--accent-glow),
+      inset 0 0 8px var(--electric-selected-bg, rgba(250, 204, 21, 0.45));
+  }
+  50% {
+    transform: scale(1.01);
+    opacity: 1;
+    box-shadow:
+      0 0 0 1px rgba(15, 23, 42, 0.65),
+      0 0 18px var(--volt-yellow-bright),
+      inset 0 0 12px var(--electric-selected-glow, rgba(250, 204, 21, 0.62));
+  }
+}
+
+.legal-capture-ring {
+  position: absolute;
+  inset: 7%;
+  border-radius: 999px;
+  border: 3px solid var(--volt-yellow-bright);
+  pointer-events: none;
+  z-index: 15;
+  animation: capturePulse 1.15s ease-in-out infinite;
+}
+
+/* Piece Wrap & Shadows */
+.piece-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  z-index: 12;
+}
+
+.piece-svg.white-piece {
+  filter:
+    drop-shadow(0 2px 2px rgba(15, 23, 42, 0.55))
+    drop-shadow(0 0 4px var(--electric-aura-w, rgba(250, 204, 21, 0.28)));
+}
+
+.piece-svg.black-piece {
+  filter:
+    drop-shadow(0 2px 3px rgba(0, 0, 0, 0.68))
+    drop-shadow(0 0 4px var(--electric-aura-b, rgba(56, 189, 248, 0.28)));
+}
+
+.chess-board-dragging .piece-svg {
+  filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conduit-top::after,
+  .conduit-bottom::after,
+  .conduit-left::after,
+  .conduit-right::after,
+  .pylon.pylon-surge,
+  .electric-board .square.in-check,
+  .legal-capture-ring {
+    animation: none !important;
+  }
+}
+
+/* =====================================================================
+   Shared Signature Theme-Skin Engine (All 15 Non-Electric Signature Themes)
+   Electric (sig_modern) keeps its verbatim styles above.
+   ===================================================================== */
+
+.sig-scene {
+  position: relative;
+  width: 100%;
+}
+
+.sig-chassis {
+  --sig-bezel-pad: 4.6%;
+  --sig-radius: 10px;
+  position: relative;
+  width: 100%;
+  padding: var(--sig-bezel-pad);
+  border-radius: var(--sig-radius);
+  overflow: hidden;
+  background: var(--sig-bezel-bg);
+  box-shadow:
+    0 0 0 1px var(--sig-rim),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.34),
+    0 0 20px 1px var(--sig-outer-glow, transparent),
+    0 18px 36px -16px rgba(0, 0, 0, 0.52);
+  transition: box-shadow 220ms ease;
+}
+
+.sig-chassis-frosted {
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+}
+
+.sig-chassis.sig-chassis-surge {
+  box-shadow:
+    0 0 0 1px var(--sig-rim),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.32),
+    0 0 26px 2px var(--sig-surge-glow, var(--sig-accent-glow)),
+    0 18px 36px -16px rgba(0, 0, 0, 0.54);
+}
+
+/* Perimeter Rails (4 distinct sides, compositor-only motion) */
+.sig-rail {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--sig-rail-track, rgba(255, 255, 255, 0.08));
+  z-index: 3;
+}
+
+.sig-rail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.sig-rail-top,
+.sig-rail-bottom {
+  left: var(--sig-bezel-pad);
+  right: var(--sig-bezel-pad);
+  height: var(--sig-rail-thick, 2px);
+}
+
+.sig-rail-top { top: 2px; }
+.sig-rail-bottom { bottom: 2px; }
+
+.sig-rail-left,
+.sig-rail-right {
+  top: var(--sig-bezel-pad);
+  bottom: var(--sig-bezel-pad);
+  width: var(--sig-rail-thick, 2px);
+}
+
+.sig-rail-left { left: 2px; }
+.sig-rail-right { right: 2px; }
+
+.sig-rail-top::after,
+.sig-rail-bottom::after {
+  background: var(--sig-rail-h);
+  background-size: var(--sig-rail-h-size, 56% 100%);
+  background-repeat: var(--sig-rail-repeat, no-repeat);
+  animation: var(--sig-rail-h-anim, sigRailFlowH 4.2s linear infinite);
+}
+
+.sig-rail-bottom::after {
+  animation-direction: reverse;
+}
+
+.sig-rail-left::after,
+.sig-rail-right::after {
+  background: var(--sig-rail-v);
+  background-size: var(--sig-rail-v-size, 100% 56%);
+  background-repeat: var(--sig-rail-repeat, no-repeat);
+  animation: var(--sig-rail-v-anim, sigRailFlowV 4.2s linear infinite);
+}
+
+.sig-rail-right::after {
+  animation-direction: reverse;
+}
+
+@keyframes sigRailFlowH {
+  0% { transform: translateX(-85%); }
+  100% { transform: translateX(185%); }
+}
+
+@keyframes sigRailFlowV {
+  0% { transform: translateY(-85%); }
+  100% { transform: translateY(185%); }
+}
+
+@keyframes sigRailBreath {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* Reactive Corner Anchors */
+.sig-corner {
+  position: absolute;
+  width: 3.1%;
+  aspect-ratio: 1 / 1;
+  min-width: 9px;
+  max-width: 17px;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 0 3px var(--sig-accent-glow, rgba(0, 0, 0, 0.35)));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.sig-corner-tl { top: 0.75%; left: 0.75%; }
+.sig-corner-tr { top: 0.75%; right: 0.75%; }
+.sig-corner-bl { bottom: 0.75%; left: 0.75%; }
+.sig-corner-br { bottom: 0.75%; right: 0.75%; }
+
+@keyframes sigCornerSurge {
+  0% { transform: scale(1); opacity: 0.92; }
+  38% { transform: scale(1.28); opacity: 1; }
+  100% { transform: scale(1); opacity: 0.92; }
+}
+
+.sig-corner.sig-corner-surge {
+  animation: sigCornerSurge 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Live-Highlighting Bezel Coordinates */
+.sig-coord-strip {
+  position: absolute;
+  display: grid;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.sig-coord-ranks-left {
+  right: 100%;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--sig-bezel-gutter-num, 5.066) * 1%);
+  padding-left: 3px;
+  padding-right: 1px;
+  grid-template-rows: repeat(var(--sig-rows, 8), minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+}
+
+.sig-coord-files-bottom {
+  top: 100%;
+  left: 0;
+  right: 0;
+  aspect-ratio: 100 / var(--sig-bezel-gutter-num, 5.066);
+  padding-top: 1px;
+  padding-bottom: 3px;
+  grid-template-columns: repeat(var(--sig-cols, 8), minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+}
+
+.sig-bezel-coord {
+  font-size: clamp(7px, 1.3vw, 9.5px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--sig-coord-dim, rgba(226, 232, 240, 0.62));
+  text-transform: uppercase;
+  transition: color 130ms ease, text-shadow 130ms ease, transform 130ms ease;
+}
+
+.sig-coord-mono { font-family: var(--font-mono); }
+.sig-coord-serif { font-family: Georgia, 'Times New Roman', serif; }
+.sig-coord-sans { font-family: var(--font-sans, system-ui, sans-serif); }
+
+.sig-bezel-coord.lit {
+  color: var(--sig-coord-lit, #fde047);
+  text-shadow: 0 0 8px var(--sig-accent-glow, transparent);
+  transform: scale(1.14);
+}
+
+/* Recessed Playable Board Well */
+.sig-board-well {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--sig-well-border, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 4px rgba(0, 0, 0, 0.32),
+    0 0 0 1px rgba(0, 0, 0, 0.24);
+  background: var(--sig-sq-dark-2);
+}
+
+.sig-board .sig-grid {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Squares & Shared Interaction Layers */
+.sig-board .sig-sq {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: filter 110ms ease, box-shadow 120ms ease;
+}
+
+.sig-board .sig-sq.sig-light {
+  background-color: var(--sig-sq-light-2);
+  background-image: var(--sig-tex-light, none), linear-gradient(135deg, var(--sig-sq-light-1) 0%, var(--sig-sq-light-2) 100%);
+  background-size: var(--sig-tex-size, auto), 100% 100%;
+}
+
+.sig-board .sig-sq.sig-dark {
+  background-color: var(--sig-sq-dark-2);
+  background-image: var(--sig-tex-dark, none), linear-gradient(135deg, var(--sig-sq-dark-1) 0%, var(--sig-sq-dark-2) 100%);
+  background-size: var(--sig-tex-size, auto), 100% 100%;
+}
+
+/* Theme-Native Hover Affordance */
+.sig-board .sig-sq::before {
+  content: '';
+  position: absolute;
+  inset: var(--sig-hover-inset, 3px);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 6;
+  border-radius: var(--sig-hover-radius, 2px);
+  background: var(--sig-hover-bg, none);
+  border: var(--sig-hover-border, none);
+  box-shadow: var(--sig-hover-shadow, none);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+@media (hover: hover) {
+  .sig-board .sig-sq:hover::before {
+    opacity: 0.94;
+  }
+}
+
+/* Last-Move & Selected States */
+.sig-board .sig-sq.sig-last-move::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--sig-last-bg);
+  box-shadow: inset 0 0 0 2px var(--sig-last-ring);
+}
+
+.sig-board .sig-sq.sig-selected {
+  box-shadow:
+    inset 0 0 0 2.5px var(--sig-sel-ring),
+    inset 0 0 18px var(--sig-sel-glow);
+  z-index: 8;
+}
+
+.sig-board .sig-sq.sig-selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--sig-sel-bg);
+}
+
+@keyframes sigCheckPulse {
+  0%, 100% {
+    box-shadow: inset 0 0 0 3px var(--sig-check-a, #f43f5e), inset 0 0 20px color-mix(in srgb, var(--sig-check-a, #f43f5e) 58%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 3px var(--sig-check-b, #fde047), inset 0 0 26px color-mix(in srgb, var(--sig-check-b, #fde047) 64%, transparent);
+  }
+}
+
+.sig-board .sig-sq.sig-in-check {
+  animation: sigCheckPulse 1.15s ease-in-out infinite;
+  z-index: 9;
+}
+
+/* Bespoke Legal-Move Orb & Capture Ring */
+.sig-legal-orb {
+  width: 28%;
+  height: 28%;
+  min-width: 9px;
+  min-height: 9px;
+  max-width: 15px;
+  max-height: 15px;
+  border-radius: var(--sig-orb-radius, 999px);
+  background: var(--sig-orb-bg);
+  border: var(--sig-orb-border, 1.5px solid rgba(15, 23, 42, 0.45));
+  box-shadow: var(--sig-orb-shadow);
+  transform: var(--sig-orb-transform, none);
+  pointer-events: none;
+  z-index: 15;
+}
+
+@keyframes sigCapPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.9; }
+  50% { transform: scale(1.01); opacity: 1; }
+}
+
+.sig-legal-capture-ring {
+  position: absolute;
+  inset: 7%;
+  border-radius: var(--sig-cap-radius, 999px);
+  border: var(--sig-cap-border, 3px solid var(--sig-sel-ring));
+  box-shadow: var(--sig-cap-shadow, 0 0 10px var(--sig-accent-glow));
+  pointer-events: none;
+  z-index: 15;
+  animation: sigCapPulse 1.25s ease-in-out infinite;
+}
+
+/* Piece Wrap & Resting Auras (stripped during drag) */
+.sig-piece-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  z-index: 12;
+}
+
+.sig-piece-svg.sig-white {
+  filter: var(--sig-piece-w-aura, drop-shadow(0 2px 2px rgba(15, 23, 42, 0.42)));
+}
+
+.sig-piece-svg.sig-black {
+  filter: var(--sig-piece-b-aura, drop-shadow(0 2px 3px rgba(0, 0, 0, 0.56)));
+}
+
+.chess-board-dragging .sig-piece-svg {
+  filter: none !important;
+}
+
+/* Motion Suppression: Battery Saver & OS Reduced Motion */
+[data-sig-still='true'] .sig-rail::after,
+[data-sig-still='true'] .sig-corner-surge,
+[data-sig-still='true'] .sig-sq.sig-in-check,
+[data-sig-still='true'] .sig-legal-capture-ring {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sig-rail::after,
+  .sig-corner-surge,
+  .sig-sq.sig-in-check,
+  .sig-legal-capture-ring {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   BATCH 1 — Cyber, Celestial, Orbital, Throne (Gold)
+   --------------------------------------------------------------------- */
+
+[data-sig-skin='cyber'] {
+  --sig-bezel-bg: linear-gradient(145deg, #161136 0%, #09071a 52%, #130e2f 100%);
+  --sig-rim: #05040f;
+  --sig-outer-glow: rgba(34, 211, 238, 0.24);
+  --sig-accent-glow: rgba(34, 211, 238, 0.55);
+  --sig-surge-glow: rgba(244, 63, 94, 0.58);
+  --sig-well-border: rgba(34, 211, 238, 0.42);
+  --sig-rail-track: rgba(34, 211, 238, 0.14);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #22d3ee 32%, #f43f5e 68%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #f43f5e 32%, #22d3ee 68%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 2.9s steps(24) infinite;
+  --sig-rail-v-anim: sigRailFlowV 2.9s steps(24) infinite;
+  --sig-coord-dim: rgba(103, 232, 249, 0.65);
+  --sig-coord-lit: #fda4af;
+  --sig-sq-light-1: #3b3275;
+  --sig-sq-light-2: #2d265d;
+  --sig-sq-dark-1: #201a47;
+  --sig-sq-dark-2: #14102f;
+  --sig-tex-light: linear-gradient(to right, rgba(244, 63, 94, 0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(244, 63, 94, 0.06) 1px, transparent 1px);
+  --sig-tex-dark: linear-gradient(to right, rgba(34, 211, 238, 0.09) 1px, transparent 1px), linear-gradient(to bottom, rgba(34, 211, 238, 0.07) 1px, transparent 1px);
+  --sig-tex-size: 18px 18px;
+  --sig-hover-bg:
+    linear-gradient(#22d3ee, #22d3ee) top left / 10px 2px no-repeat,
+    linear-gradient(#22d3ee, #22d3ee) top left / 2px 10px no-repeat,
+    linear-gradient(#f43f5e, #f43f5e) top right / 10px 2px no-repeat,
+    linear-gradient(#f43f5e, #f43f5e) top right / 2px 10px no-repeat,
+    linear-gradient(#f43f5e, #f43f5e) bottom left / 10px 2px no-repeat,
+    linear-gradient(#f43f5e, #f43f5e) bottom left / 2px 10px no-repeat,
+    linear-gradient(#22d3ee, #22d3ee) bottom right / 10px 2px no-repeat,
+    linear-gradient(#22d3ee, #22d3ee) bottom right / 2px 10px no-repeat;
+  --sig-hover-shadow: none;
+  --sig-last-bg: rgba(244, 63, 94, 0.28);
+  --sig-last-ring: rgba(251, 113, 133, 0.72);
+  --sig-sel-bg: rgba(34, 211, 238, 0.3);
+  --sig-sel-ring: #67e8f9;
+  --sig-sel-glow: rgba(34, 211, 238, 0.52);
+  --sig-orb-radius: 3px;
+  --sig-orb-transform: rotate(45deg);
+  --sig-orb-bg: radial-gradient(circle, #a5f3fc 0%, #22d3ee 62%, #0284c7 100%);
+  --sig-orb-border: 1.5px solid #082f49;
+  --sig-orb-shadow: 0 0 10px rgba(34, 211, 238, 0.65);
+  --sig-cap-radius: 6px;
+  --sig-cap-border: 3px dashed #fb7185;
+  --sig-cap-shadow: 0 0 12px rgba(244, 63, 94, 0.6);
+  --sig-check-a: #f43f5e;
+  --sig-check-b: #22d3ee;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(4, 14, 30, 0.58)) drop-shadow(0 0 5px rgba(56, 189, 248, 0.34));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 5px rgba(244, 63, 94, 0.3));
+}
+
+[data-sig-skin='celestial'] {
+  --sig-bezel-bg: linear-gradient(140deg, #1b1648 0%, #0d0b28 56%, #181340 100%);
+  --sig-rim: #05041a;
+  --sig-outer-glow: rgba(139, 92, 246, 0.24);
+  --sig-accent-glow: rgba(253, 230, 138, 0.52);
+  --sig-surge-glow: rgba(253, 230, 138, 0.56);
+  --sig-well-border: rgba(253, 230, 138, 0.36);
+  --sig-rail-track: rgba(253, 230, 138, 0.14);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #c4b5fd 30%, #fde68a 50%, #c4b5fd 70%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #c4b5fd 30%, #fde68a 50%, #c4b5fd 70%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 5.6s linear infinite;
+  --sig-rail-v-anim: sigRailFlowV 5.6s linear infinite;
+  --sig-coord-dim: rgba(253, 230, 138, 0.68);
+  --sig-coord-lit: #fffbeb;
+  --sig-sq-light-1: #ede8fb;
+  --sig-sq-light-2: #d8cff2;
+  --sig-sq-dark-1: #7c71c4;
+  --sig-sq-dark-2: #5d52a1;
+  --sig-tex-light: radial-gradient(circle at 22% 28%, rgba(255, 255, 255, 0.5) 0 1px, transparent 1.5px);
+  --sig-tex-dark: radial-gradient(circle at 24% 26%, rgba(255, 251, 235, 0.36) 0 1px, transparent 1.4px), radial-gradient(circle at 74% 68%, rgba(253, 230, 138, 0.3) 0 0.9px, transparent 1.3px);
+  --sig-hover-border: 1.5px solid rgba(253, 230, 138, 0.88);
+  --sig-hover-radius: 6px;
+  --sig-hover-shadow: inset 0 0 10px rgba(253, 230, 138, 0.28);
+  --sig-last-bg: rgba(196, 181, 253, 0.34);
+  --sig-last-ring: rgba(253, 230, 138, 0.7);
+  --sig-sel-bg: rgba(253, 230, 138, 0.34);
+  --sig-sel-ring: #fde68a;
+  --sig-sel-glow: rgba(253, 230, 138, 0.48);
+  --sig-orb-bg: radial-gradient(circle, #fffbeb 0%, #fde68a 58%, #f59e0b 100%);
+  --sig-orb-border: 1.5px solid rgba(69, 26, 3, 0.52);
+  --sig-orb-shadow: 0 0 10px rgba(253, 230, 138, 0.7);
+  --sig-cap-border: 3px double #fde68a;
+  --sig-cap-shadow: 0 0 12px rgba(196, 181, 253, 0.65);
+  --sig-check-a: #f59e0b;
+  --sig-check-b: #f43f5e;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(45, 22, 6, 0.45)) drop-shadow(0 0 5px rgba(253, 230, 138, 0.32));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(12, 8, 38, 0.62)) drop-shadow(0 0 5px rgba(196, 181, 253, 0.34));
+}
+
+[data-sig-skin='orbital'] {
+  --sig-bezel-bg: linear-gradient(145deg, #1b2244 0%, #0a0e21 52%, #151b38 100%);
+  --sig-rim: #050714;
+  --sig-outer-glow: rgba(56, 189, 248, 0.22);
+  --sig-accent-glow: rgba(56, 189, 248, 0.5);
+  --sig-surge-glow: rgba(56, 189, 248, 0.6);
+  --sig-well-border: rgba(56, 189, 248, 0.38);
+  --sig-rail-track: repeating-linear-gradient(90deg, rgba(125, 211, 252, 0.22) 0 4px, transparent 4px 10px);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #a78bfa 35%, #e0f2fe 50%, #38bdf8 65%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #38bdf8 35%, #e0f2fe 50%, #a78bfa 65%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 4s linear infinite;
+  --sig-rail-v-anim: sigRailFlowV 4s linear infinite;
+  --sig-coord-dim: rgba(186, 230, 253, 0.66);
+  --sig-coord-lit: #e0f2fe;
+  --sig-sq-light-1: #dbe2f2;
+  --sig-sq-light-2: #c1cde4;
+  --sig-sq-dark-1: #26315e;
+  --sig-sq-dark-2: #182040;
+  --sig-tex-light: linear-gradient(to right, rgba(30, 41, 91, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(30, 41, 91, 0.06) 1px, transparent 1px);
+  --sig-tex-dark: radial-gradient(circle at 20% 24%, rgba(224, 242, 254, 0.32) 0 0.9px, transparent 1.3px), radial-gradient(circle at 72% 66%, rgba(125, 211, 252, 0.26) 0 0.8px, transparent 1.2px);
+  --sig-hover-border: 1.5px solid #7dd3fc;
+  --sig-hover-radius: 999px;
+  --sig-hover-inset: 5px;
+  --sig-hover-shadow: 0 0 8px rgba(56, 189, 248, 0.38);
+  --sig-last-bg: rgba(167, 139, 250, 0.3);
+  --sig-last-ring: rgba(125, 211, 252, 0.72);
+  --sig-sel-bg: rgba(56, 189, 248, 0.3);
+  --sig-sel-ring: #38bdf8;
+  --sig-sel-glow: rgba(56, 189, 248, 0.5);
+  --sig-orb-bg: transparent;
+  --sig-orb-border: 2.5px solid #38bdf8;
+  --sig-orb-shadow: 0 0 8px rgba(56, 189, 248, 0.65), inset 0 0 0 2px rgba(224, 242, 254, 0.85);
+  --sig-cap-border: 2.5px solid #38bdf8;
+  --sig-cap-shadow: 0 0 12px rgba(56, 189, 248, 0.6), inset 0 0 0 2px rgba(167, 139, 250, 0.45);
+  --sig-check-a: #f59e0b;
+  --sig-check-b: #ef4444;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.5)) drop-shadow(0 0 4px rgba(56, 189, 248, 0.25));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(5, 7, 20, 0.7)) drop-shadow(0 0 5px rgba(56, 189, 248, 0.34));
+}
+
+[data-sig-skin='gold'] {
+  --sig-bezel-bg: linear-gradient(135deg, #8b5c0e 0%, #e5be67 24%, #ad7b14 50%, #f3d78a 68%, #6e4607 100%);
+  --sig-rim: #3d2403;
+  --sig-outer-glow: rgba(245, 209, 122, 0.22);
+  --sig-accent-glow: rgba(254, 240, 138, 0.55);
+  --sig-surge-glow: rgba(250, 204, 21, 0.55);
+  --sig-well-border: rgba(246, 223, 152, 0.72);
+  --sig-rail-track: rgba(68, 42, 4, 0.35);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #fff4c2 50%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #fff4c2 50%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 5.8s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailFlowV 5.8s ease-in-out infinite;
+  --sig-coord-dim: rgba(56, 33, 3, 0.78);
+  --sig-coord-lit: #7f1d1d;
+  --sig-sq-light-1: #f8eed4;
+  --sig-sq-light-2: #e9d7b1;
+  --sig-sq-dark-1: #872936;
+  --sig-sq-dark-2: #621923;
+  --sig-tex-dark: linear-gradient(135deg, rgba(253, 224, 71, 0.06) 0%, transparent 45%, rgba(0, 0, 0, 0.14) 100%);
+  --sig-hover-border: 1.5px solid rgba(254, 240, 138, 0.9);
+  --sig-hover-shadow: inset 0 0 8px rgba(250, 204, 21, 0.24);
+  --sig-last-bg: rgba(253, 224, 71, 0.3);
+  --sig-last-ring: rgba(250, 204, 21, 0.75);
+  --sig-sel-bg: rgba(250, 204, 21, 0.36);
+  --sig-sel-ring: #fef08a;
+  --sig-sel-glow: rgba(250, 204, 21, 0.5);
+  --sig-orb-radius: 3px;
+  --sig-orb-transform: rotate(45deg);
+  --sig-orb-bg: radial-gradient(circle, #fef9c3 0%, #f59e0b 68%, #92400e 100%);
+  --sig-orb-border: 1.5px solid #451a03;
+  --sig-orb-shadow: 0 0 8px rgba(250, 204, 21, 0.58);
+  --sig-cap-border: 3px double #fde047;
+  --sig-cap-shadow: 0 0 12px rgba(190, 18, 60, 0.55);
+  --sig-check-a: #be123c;
+  --sig-check-b: #facc15;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(68, 42, 4, 0.45));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 4px rgba(250, 204, 21, 0.28));
+}
+
+/* ---------------------------------------------------------------------
+   BATCH 2 — Citadel (Gothic), Ruby, Jade, Prism (Glass)
+   --------------------------------------------------------------------- */
+
+[data-sig-skin='gothic'] {
+  --sig-bezel-bg: linear-gradient(160deg, #2c2c31 0%, #17171b 52%, #232327 100%);
+  --sig-rim: #070709;
+  --sig-outer-glow: rgba(159, 18, 57, 0.22);
+  --sig-accent-glow: rgba(225, 29, 72, 0.52);
+  --sig-surge-glow: rgba(225, 29, 72, 0.62);
+  --sig-well-border: rgba(159, 18, 57, 0.52);
+  --sig-rail-track: rgba(63, 63, 70, 0.45);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #9f1239 38%, #fb7185 50%, #9f1239 62%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #9f1239 38%, #fb7185 50%, #9f1239 62%, transparent 100%);
+  --sig-rail-h-anim: sigRailBreath 3.6s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailBreath 3.6s ease-in-out infinite;
+  --sig-coord-dim: rgba(212, 212, 216, 0.6);
+  --sig-coord-lit: #fda4af;
+  --sig-sq-light-1: #d4cec2;
+  --sig-sq-light-2: #bab3a6;
+  --sig-sq-dark-1: #5c2c35;
+  --sig-sq-dark-2: #3d1d24;
+  --sig-tex-light: radial-gradient(circle at 30% 40%, rgba(15, 15, 20, 0.05) 0 1px, transparent 1.5px);
+  --sig-tex-dark: radial-gradient(circle at 60% 35%, rgba(255, 255, 255, 0.05) 0 1px, transparent 1.5px);
+  --sig-hover-bg:
+    linear-gradient(#e11d48, #e11d48) top left / 8px 2px no-repeat,
+    linear-gradient(#e11d48, #e11d48) top left / 2px 8px no-repeat,
+    linear-gradient(#e11d48, #e11d48) top right / 8px 2px no-repeat,
+    linear-gradient(#e11d48, #e11d48) top right / 2px 8px no-repeat,
+    linear-gradient(#e11d48, #e11d48) bottom left / 8px 2px no-repeat,
+    linear-gradient(#e11d48, #e11d48) bottom left / 2px 8px no-repeat,
+    linear-gradient(#e11d48, #e11d48) bottom right / 8px 2px no-repeat,
+    linear-gradient(#e11d48, #e11d48) bottom right / 2px 8px no-repeat;
+  --sig-last-bg: rgba(190, 18, 60, 0.28);
+  --sig-last-ring: rgba(244, 63, 94, 0.65);
+  --sig-sel-bg: rgba(225, 29, 72, 0.34);
+  --sig-sel-ring: #fb7185;
+  --sig-sel-glow: rgba(225, 29, 72, 0.48);
+  --sig-orb-radius: 2px;
+  --sig-orb-transform: rotate(45deg);
+  --sig-orb-bg: radial-gradient(circle, #fda4af 0%, #be123c 70%, #4c0519 100%);
+  --sig-orb-border: 1.5px solid #18181b;
+  --sig-orb-shadow: 0 0 9px rgba(225, 29, 72, 0.55);
+  --sig-cap-border: 3px solid #e11d48;
+  --sig-cap-shadow: 0 0 12px rgba(225, 29, 72, 0.6);
+  --sig-check-a: #be123c;
+  --sig-check-b: #f43f5e;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(15, 15, 20, 0.5));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 4px rgba(225, 29, 72, 0.28));
+}
+
+[data-sig-skin='ruby'] {
+  --sig-bezel-bg: linear-gradient(145deg, #881332 0%, #52091b 52%, #7d102c 100%);
+  --sig-rim: #2a0410;
+  --sig-outer-glow: rgba(225, 29, 72, 0.22);
+  --sig-accent-glow: rgba(240, 194, 101, 0.5);
+  --sig-surge-glow: rgba(251, 113, 133, 0.56);
+  --sig-well-border: rgba(240, 194, 101, 0.62);
+  --sig-rail-track: rgba(42, 4, 16, 0.35);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #fda4af 36%, #f0c265 50%, #fda4af 64%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #fda4af 36%, #f0c265 50%, #fda4af 64%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 5s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailFlowV 5s ease-in-out infinite;
+  --sig-coord-dim: rgba(254, 226, 226, 0.68);
+  --sig-coord-lit: #fde68a;
+  --sig-sq-light-1: #fdf4f5;
+  --sig-sq-light-2: #f4dde1;
+  --sig-sq-dark-1: #bf6477;
+  --sig-sq-dark-2: #9d4558;
+  --sig-tex-light: linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, transparent 48%);
+  --sig-tex-dark: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, transparent 44%, rgba(0, 0, 0, 0.08) 100%);
+  --sig-hover-border: 1.5px solid #f0c265;
+  --sig-hover-shadow: inset 0 0 10px rgba(251, 113, 133, 0.25);
+  --sig-last-bg: rgba(253, 164, 175, 0.38);
+  --sig-last-ring: rgba(240, 194, 101, 0.78);
+  --sig-sel-bg: rgba(244, 63, 94, 0.32);
+  --sig-sel-ring: #fde047;
+  --sig-sel-glow: rgba(244, 63, 94, 0.48);
+  --sig-orb-radius: 3px;
+  --sig-orb-transform: rotate(45deg);
+  --sig-orb-bg: radial-gradient(circle, #ffe4e6 0%, #f43f5e 65%, #9f1239 100%);
+  --sig-orb-border: 1.5px solid #f0c265;
+  --sig-orb-shadow: 0 0 8px rgba(244, 63, 94, 0.55);
+  --sig-cap-radius: 6px;
+  --sig-cap-border: 3px solid #f0c265;
+  --sig-cap-shadow: 0 0 12px rgba(244, 63, 94, 0.55);
+  --sig-check-a: #e11d48;
+  --sig-check-b: #f0c265;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(76, 5, 25, 0.42));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(42, 4, 16, 0.6)) drop-shadow(0 0 4px rgba(240, 194, 101, 0.25));
+}
+
+[data-sig-skin='jade'] {
+  --sig-bezel-bg: linear-gradient(135deg, #115d44 0%, #093f2c 50%, #126b4a 100%);
+  --sig-rim: #032217;
+  --sig-outer-glow: rgba(52, 211, 153, 0.2);
+  --sig-accent-glow: rgba(223, 188, 101, 0.46);
+  --sig-surge-glow: rgba(52, 211, 153, 0.5);
+  --sig-well-border: rgba(223, 188, 101, 0.58);
+  --sig-rail-track: rgba(3, 34, 23, 0.32);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #6ee7b7 38%, #f3d78a 50%, #6ee7b7 62%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #6ee7b7 38%, #f3d78a 50%, #6ee7b7 62%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 6.2s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailFlowV 6.2s ease-in-out infinite;
+  --sig-coord-dim: rgba(236, 253, 245, 0.66);
+  --sig-coord-lit: #fde68a;
+  --sig-sq-light-1: #eef7f1;
+  --sig-sq-light-2: #d6eadc;
+  --sig-sq-dark-1: #67a386;
+  --sig-sq-dark-2: #4a8066;
+  --sig-hover-border: 1.5px solid rgba(223, 188, 101, 0.85);
+  --sig-hover-radius: 6px;
+  --sig-hover-shadow: inset 0 0 8px rgba(52, 211, 153, 0.24);
+  --sig-last-bg: rgba(167, 243, 208, 0.34);
+  --sig-last-ring: rgba(223, 188, 101, 0.72);
+  --sig-sel-bg: rgba(234, 179, 8, 0.3);
+  --sig-sel-ring: #f3d78a;
+  --sig-sel-glow: rgba(234, 179, 8, 0.42);
+  --sig-orb-bg: radial-gradient(circle, #f8fffc 0%, #34d399 64%, #047857 100%);
+  --sig-orb-border: 1.5px solid #dfbc65;
+  --sig-orb-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+  --sig-cap-border: 3px double #f3d78a;
+  --sig-cap-shadow: 0 0 10px rgba(52, 211, 153, 0.52);
+  --sig-check-a: #f59e0b;
+  --sig-check-b: #e11d48;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(6, 78, 59, 0.38));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(2, 44, 34, 0.58)) drop-shadow(0 0 4px rgba(52, 211, 153, 0.25));
+}
+
+[data-sig-skin='prism'] {
+  --sig-bezel-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.58) 0%, rgba(186, 230, 253, 0.34) 45%, rgba(255, 255, 255, 0.46) 72%, rgba(125, 211, 252, 0.36) 100%);
+  --sig-rim: rgba(255, 255, 255, 0.78);
+  --sig-outer-glow: rgba(125, 211, 252, 0.26);
+  --sig-accent-glow: rgba(56, 189, 248, 0.48);
+  --sig-surge-glow: rgba(224, 242, 254, 0.75);
+  --sig-well-border: rgba(255, 255, 255, 0.85);
+  --sig-rail-track: rgba(255, 255, 255, 0.28);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #bae6fd 28%, #ffffff 50%, #f5d0fe 72%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #f5d0fe 28%, #ffffff 50%, #bae6fd 72%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 4.6s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailFlowV 4.6s ease-in-out infinite;
+  --sig-coord-dim: rgba(15, 23, 42, 0.65);
+  --sig-coord-lit: #0369a1;
+  --sig-sq-light-1: #f0f8ff;
+  --sig-sq-light-2: #d8ecf8;
+  --sig-sq-dark-1: #6b8eb2;
+  --sig-sq-dark-2: #4c6c8d;
+  --sig-hover-border: 1.5px solid rgba(255, 255, 255, 0.92);
+  --sig-hover-radius: 5px;
+  --sig-hover-shadow: inset 0 0 12px rgba(255, 255, 255, 0.42);
+  --sig-last-bg: rgba(186, 230, 253, 0.42);
+  --sig-last-ring: rgba(255, 255, 255, 0.86);
+  --sig-sel-bg: rgba(125, 211, 252, 0.4);
+  --sig-sel-ring: #ffffff;
+  --sig-sel-glow: rgba(56, 189, 248, 0.45);
+  --sig-orb-bg: radial-gradient(circle at 35% 30%, #ffffff 0%, #7dd3fc 65%, #0284c7 100%);
+  --sig-orb-border: 1.5px solid rgba(255, 255, 255, 0.9);
+  --sig-orb-shadow: 0 0 10px rgba(125, 211, 252, 0.72);
+  --sig-cap-border: 3px solid #ffffff;
+  --sig-cap-shadow: 0 0 12px rgba(125, 211, 252, 0.72);
+  --sig-check-a: #38bdf8;
+  --sig-check-b: #f43f5e;
+  --sig-piece-w-aura: drop-shadow(0 2px 3px rgba(12, 74, 110, 0.32));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.48)) drop-shadow(0 0 4px rgba(186, 230, 253, 0.28));
+}
+
+/* ---------------------------------------------------------------------
+   BATCH 3 — Arena (Neo), Bulkhead (Metal), Venom, Arcade (Retro)
+   --------------------------------------------------------------------- */
+
+:root,
+[data-arena-color='emerald'] {
+  --arena-sq-light-1: #f5f5ee;
+  --arena-sq-light-2: #e6e5d8;
+  --arena-sq-dark-1: #3b7c54;
+  --arena-sq-dark-2: #2b5f3f;
+  --arena-accent: #4ade80;
+  --arena-accent-rgb: 74, 222, 128;
+  --arena-secondary: #14261b;
+  --arena-trim-w: #316b47;
+  --arena-trim-b: #4ade80;
+  --arena-core-w: #f0fdf4;
+  --arena-core-b: #bbf7d0;
+  --arena-stroke-w: #1e2920;
+  --arena-stroke-b: #0b130e;
+  --arena-aura-w-rgb: 20, 38, 27;
+}
+
+[data-arena-color='cobalt'] {
+  --arena-sq-light-1: #f1f4f8;
+  --arena-sq-light-2: #e0e7f0;
+  --arena-sq-dark-1: #355d8c;
+  --arena-sq-dark-2: #26456b;
+  --arena-accent: #60a5fa;
+  --arena-accent-rgb: 96, 165, 250;
+  --arena-secondary: #132236;
+  --arena-trim-w: #2b5280;
+  --arena-trim-b: #60a5fa;
+  --arena-core-w: #eff6ff;
+  --arena-core-b: #bfdbfe;
+  --arena-stroke-w: #172536;
+  --arena-stroke-b: #09121e;
+  --arena-aura-w-rgb: 19, 34, 54;
+}
+
+[data-arena-color='crimson'] {
+  --arena-sq-light-1: #f7f1f2;
+  --arena-sq-light-2: #ebdfe1;
+  --arena-sq-dark-1: #883d46;
+  --arena-sq-dark-2: #692c34;
+  --arena-accent: #fb7185;
+  --arena-accent-rgb: 251, 113, 133;
+  --arena-secondary: #2e1318;
+  --arena-trim-w: #7c2d38;
+  --arena-trim-b: #fb7185;
+  --arena-core-w: #fff1f2;
+  --arena-core-b: #fecdd3;
+  --arena-stroke-w: #2d181b;
+  --arena-stroke-b: #16090b;
+  --arena-aura-w-rgb: 46, 19, 24;
+}
+
+[data-arena-color='amber'] {
+  --arena-sq-light-1: #f7f4eb;
+  --arena-sq-light-2: #eae2d0;
+  --arena-sq-dark-1: #8b6234;
+  --arena-sq-dark-2: #6a4824;
+  --arena-accent: #fbbf24;
+  --arena-accent-rgb: 251, 191, 36;
+  --arena-secondary: #2c1e0e;
+  --arena-trim-w: #7c5324;
+  --arena-trim-b: #fbbf24;
+  --arena-core-w: #fffbeb;
+  --arena-core-b: #fde68a;
+  --arena-stroke-w: #2c2014;
+  --arena-stroke-b: #160f08;
+  --arena-aura-w-rgb: 44, 30, 14;
+}
+
+[data-arena-color='slate'] {
+  --arena-sq-light-1: #f2f4f6;
+  --arena-sq-light-2: #e2e6eb;
+  --arena-sq-dark-1: #515c6b;
+  --arena-sq-dark-2: #3b4450;
+  --arena-accent: #cbd5e1;
+  --arena-accent-rgb: 203, 213, 225;
+  --arena-secondary: #1e242c;
+  --arena-trim-w: #3f4b5b;
+  --arena-trim-b: #cbd5e1;
+  --arena-core-w: #f8fafc;
+  --arena-core-b: #e2e8f0;
+  --arena-stroke-w: #1f2937;
+  --arena-stroke-b: #0d1218;
+  --arena-aura-w-rgb: 30, 36, 44;
+}
+
+[data-sig-skin='arena'] {
+  --sig-bezel-bg:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0 2px, transparent 2px 5px),
+    linear-gradient(145deg, #272f3d 0%, #11161f 52%, #202835 100%);
+  --sig-rim: #06080d;
+  --sig-outer-glow: rgba(var(--arena-accent-rgb, 74, 222, 128), 0.18);
+  --sig-accent-glow: rgba(var(--arena-accent-rgb, 74, 222, 128), 0.46);
+  --sig-surge-glow: rgba(var(--arena-accent-rgb, 74, 222, 128), 0.56);
+  --sig-well-border: rgba(var(--arena-accent-rgb, 74, 222, 128), 0.44);
+  --sig-rail-track: rgba(var(--arena-accent-rgb, 74, 222, 128), 0.12);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, var(--arena-accent, #4ade80) 50%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, var(--arena-accent, #4ade80) 50%, transparent 100%);
+  --sig-rail-h-anim: sigRailBreath 3.2s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailBreath 3.2s ease-in-out infinite;
+  --sig-coord-dim: rgba(226, 232, 240, 0.62);
+  --sig-coord-lit: var(--arena-accent, #4ade80);
+  --sig-sq-light-1: var(--arena-sq-light-1, #f5f5ee);
+  --sig-sq-light-2: var(--arena-sq-light-2, #e6e5d8);
+  --sig-sq-dark-1: var(--arena-sq-dark-1, #3b7c54);
+  --sig-sq-dark-2: var(--arena-sq-dark-2, #2b5f3f);
+  --sig-hover-bg:
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) top left / 8px 2px no-repeat,
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) top left / 2px 8px no-repeat,
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) top right / 8px 2px no-repeat,
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) top right / 2px 8px no-repeat,
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) bottom left / 8px 2px no-repeat,
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) bottom left / 2px 8px no-repeat,
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) bottom right / 8px 2px no-repeat,
+    linear-gradient(var(--arena-accent, #4ade80), var(--arena-accent, #4ade80)) bottom right / 2px 8px no-repeat;
+  --sig-last-bg: rgba(246, 246, 105, 0.4);
+  --sig-last-ring: rgba(186, 202, 68, 0.78);
+  --sig-sel-bg: rgba(186, 202, 68, 0.5);
+  --sig-sel-ring: #fde047;
+  --sig-sel-glow: rgba(var(--arena-accent-rgb, 74, 222, 128), 0.35);
+  --sig-orb-bg: rgba(15, 23, 42, 0.36);
+  --sig-orb-border: 1.5px solid rgba(255, 255, 255, 0.45);
+  --sig-orb-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  --sig-cap-border: 3.5px solid rgba(15, 23, 42, 0.42);
+  --sig-cap-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+  --sig-check-a: #ef4444;
+  --sig-check-b: #f59e0b;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(var(--arena-aura-w-rgb, 20, 38, 27), 0.42));
+  --sig-piece-b-aura: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
+}
+
+[data-sig-skin='bulkhead'] {
+  --sig-bezel-bg:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px),
+    linear-gradient(160deg, #586270 0%, #2f3640 52%, #48505c 100%);
+  --sig-rim: #0f1318;
+  --sig-outer-glow: rgba(148, 163, 184, 0.14);
+  --sig-accent-glow: rgba(250, 204, 21, 0.45);
+  --sig-surge-glow: rgba(250, 204, 21, 0.55);
+  --sig-well-border: rgba(148, 163, 184, 0.45);
+  --sig-rail-thick: 3px;
+  --sig-rail-track: repeating-linear-gradient(45deg, #facc15 0 5px, #1e252e 5px 10px);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.32) 50%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.32) 50%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 4.8s linear infinite;
+  --sig-rail-v-anim: sigRailFlowV 4.8s linear infinite;
+  --sig-coord-dim: rgba(226, 232, 240, 0.72);
+  --sig-coord-lit: #facc15;
+  --sig-sq-light-1: #d4dae2;
+  --sig-sq-light-2: #bbc3cd;
+  --sig-sq-dark-1: #5c6775;
+  --sig-sq-dark-2: #46505c;
+  --sig-hover-bg:
+    linear-gradient(#facc15, #facc15) top left / 9px 2px no-repeat,
+    linear-gradient(#facc15, #facc15) top left / 2px 9px no-repeat,
+    linear-gradient(#facc15, #facc15) top right / 9px 2px no-repeat,
+    linear-gradient(#facc15, #facc15) top right / 2px 9px no-repeat,
+    linear-gradient(#facc15, #facc15) bottom left / 9px 2px no-repeat,
+    linear-gradient(#facc15, #facc15) bottom left / 2px 9px no-repeat,
+    linear-gradient(#facc15, #facc15) bottom right / 9px 2px no-repeat,
+    linear-gradient(#facc15, #facc15) bottom right / 2px 9px no-repeat;
+  --sig-last-bg: rgba(148, 163, 184, 0.36);
+  --sig-last-ring: rgba(250, 204, 21, 0.55);
+  --sig-sel-bg: rgba(250, 204, 21, 0.3);
+  --sig-sel-ring: #facc15;
+  --sig-sel-glow: rgba(250, 204, 21, 0.36);
+  --sig-orb-bg: radial-gradient(circle at 38% 35%, #f8fafc 0%, #94a3b8 65%, #334155 100%);
+  --sig-orb-border: 1.5px solid #0f172a;
+  --sig-orb-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  --sig-cap-border: 3px dashed #facc15;
+  --sig-cap-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+  --sig-check-a: #f59e0b;
+  --sig-check-b: #dc2626;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.45));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65));
+}
+
+[data-sig-skin='venom'] {
+  --sig-bezel-bg: linear-gradient(155deg, #210f3a 0%, #0d0718 55%, #190c2b 100%);
+  --sig-rim: #050209;
+  --sig-outer-glow: rgba(163, 230, 53, 0.22);
+  --sig-accent-glow: rgba(163, 230, 53, 0.52);
+  --sig-surge-glow: rgba(217, 70, 239, 0.56);
+  --sig-well-border: rgba(163, 230, 53, 0.45);
+  --sig-rail-track: rgba(163, 230, 53, 0.12);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #a3e635 35%, #d946ef 68%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #d946ef 35%, #a3e635 68%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 3.8s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailFlowV 3.8s ease-in-out infinite;
+  --sig-coord-dim: rgba(217, 249, 157, 0.65);
+  --sig-coord-lit: #e879f9;
+  --sig-sq-light-1: #ece5f6;
+  --sig-sq-light-2: #d8cce9;
+  --sig-sq-dark-1: #4b7833;
+  --sig-sq-dark-2: #345622;
+  --sig-hover-border: 1.5px solid #a3e635;
+  --sig-hover-shadow: inset 0 0 10px rgba(217, 70, 239, 0.28);
+  --sig-last-bg: rgba(163, 230, 53, 0.3);
+  --sig-last-ring: rgba(217, 70, 239, 0.68);
+  --sig-sel-bg: rgba(217, 70, 239, 0.34);
+  --sig-sel-ring: #bef264;
+  --sig-sel-glow: rgba(163, 230, 53, 0.5);
+  --sig-orb-bg: radial-gradient(circle, #ecfccb 0%, #a3e635 60%, #4d7c0f 100%);
+  --sig-orb-border: 1.5px solid #1a0b2e;
+  --sig-orb-shadow: 0 0 9px rgba(163, 230, 53, 0.62);
+  --sig-cap-border: 3px solid #d946ef;
+  --sig-cap-shadow: 0 0 12px rgba(217, 70, 239, 0.6);
+  --sig-check-a: #d946ef;
+  --sig-check-b: #a3e635;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(26, 11, 46, 0.45)) drop-shadow(0 0 4px rgba(163, 230, 53, 0.28));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(5, 2, 9, 0.72)) drop-shadow(0 0 5px rgba(217, 70, 239, 0.32));
+}
+
+[data-sig-skin='arcade'] {
+  --sig-bezel-bg: linear-gradient(160deg, #2d1d6b 0%, #20134f 55%, #2a1a63 100%);
+  --sig-rim: #0b0623;
+  --sig-outer-glow: rgba(250, 204, 21, 0.2);
+  --sig-accent-glow: rgba(250, 204, 21, 0.52);
+  --sig-surge-glow: rgba(239, 68, 68, 0.58);
+  --sig-well-border: #eab308;
+  --sig-rail-thick: 3px;
+  --sig-rail-track: repeating-linear-gradient(90deg, rgba(250, 204, 21, 0.2) 0 4px, transparent 4px 8px);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #facc15 35%, #ef4444 50%, #38bdf8 65%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #38bdf8 35%, #ef4444 50%, #facc15 65%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 2.6s steps(12) infinite;
+  --sig-rail-v-anim: sigRailFlowV 2.6s steps(12) infinite;
+  --sig-coord-dim: rgba(217, 249, 157, 0.74);
+  --sig-coord-lit: #fde047;
+  --sig-sq-light-1: #b4d13e;
+  --sig-sq-light-2: #9ab82c;
+  --sig-sq-dark-1: #477a47;
+  --sig-sq-dark-2: #315b31;
+  --sig-hover-border: 2.5px solid #facc15;
+  --sig-hover-radius: 0px;
+  --sig-hover-inset: 2px;
+  --sig-last-bg: rgba(15, 56, 15, 0.3);
+  --sig-last-ring: rgba(250, 204, 21, 0.7);
+  --sig-sel-bg: rgba(250, 204, 21, 0.42);
+  --sig-sel-ring: #ffffff;
+  --sig-sel-glow: rgba(250, 204, 21, 0.4);
+  --sig-orb-radius: 0px;
+  --sig-orb-bg: #facc15;
+  --sig-orb-border: 2px solid #0b0623;
+  --sig-orb-shadow: 0 2px 0 rgba(11, 6, 35, 0.5);
+  --sig-cap-radius: 0px;
+  --sig-cap-border: 3px solid #ef4444;
+  --sig-cap-shadow: inset 0 0 0 1px #fde047;
+  --sig-check-a: #ef4444;
+  --sig-check-b: #f8fafc;
+  --sig-piece-w-aura: drop-shadow(0 2px 0 rgba(11, 6, 35, 0.45));
+  --sig-piece-b-aura: drop-shadow(0 2px 0 rgba(11, 6, 35, 0.65));
+}
+
+/* ---------------------------------------------------------------------
+   BATCH 4 — Carved (Wood), Geode (Classic), Hairline (Minimal)
+   --------------------------------------------------------------------- */
+
+:root,
+[data-carved-wood='walnut'] {
+  --carved-bezel-bg: linear-gradient(155deg, #5f361b 0%, #3d200d 52%, #502c15 100%);
+  --carved-rim: #231105;
+  --carved-outer-glow: rgba(200, 155, 84, 0.14);
+  --carved-accent-glow: rgba(230, 194, 128, 0.45);
+  --carved-well-border: rgba(214, 174, 110, 0.55);
+  --carved-inner: #d6ae6e;
+  --carved-accent: #e6c280;
+  --carved-secondary: #321908;
+  --carved-corner-accent: #c89b54;
+  --carved-rail: #f3d78a;
+  --carved-coord-dim: rgba(242, 226, 196, 0.7);
+  --carved-coord-lit: #fde68a;
+  --carved-sq-light-1: #f2e1c4;
+  --carved-sq-light-2: #e3cca3;
+  --carved-sq-dark-1: #9a6442;
+  --carved-sq-dark-2: #7a4b2f;
+  --carved-piece-grad-w-1: #fffef5;
+  --carved-piece-grad-w-2: #f3e1bd;
+  --carved-piece-grad-w-3: #d4b078;
+  --carved-piece-grad-b-1: #6b3818;
+  --carved-piece-grad-b-2: #42200c;
+  --carved-piece-grad-b-3: #210e04;
+  --carved-piece-stroke-w: #2c1406;
+  --carved-piece-stroke-b: #120702;
+  --carved-piece-brass-w: #b45309;
+  --carved-piece-brass-b: #e6c280;
+  --carved-piece-grain-w: rgba(138, 88, 58, 0.28);
+  --carved-piece-grain-b: rgba(230, 194, 128, 0.28);
+  --carved-piece-core-w: #fef3c7;
+  --carved-piece-core-b: #fde68a;
+}
+
+[data-carved-wood='oak'] {
+  --carved-bezel-bg: linear-gradient(155deg, #7b4f24 0%, #533212 52%, #68401b 100%);
+  --carved-rim: #2e1906;
+  --carved-outer-glow: rgba(217, 158, 78, 0.16);
+  --carved-accent-glow: rgba(253, 230, 138, 0.48);
+  --carved-well-border: rgba(243, 215, 138, 0.58);
+  --carved-inner: #f3d78a;
+  --carved-accent: #fde68a;
+  --carved-secondary: #42250b;
+  --carved-corner-accent: #d99e4e;
+  --carved-rail: #fde68a;
+  --carved-coord-dim: rgba(247, 237, 217, 0.72);
+  --carved-coord-lit: #fef08a;
+  --carved-sq-light-1: #f7edd9;
+  --carved-sq-light-2: #ebd8b7;
+  --carved-sq-dark-1: #b98448;
+  --carved-sq-dark-2: #966530;
+  --carved-piece-grad-w-1: #fffdf6;
+  --carved-piece-grad-w-2: #f5e7cb;
+  --carved-piece-grad-w-3: #dcc08e;
+  --carved-piece-grad-b-1: #855326;
+  --carved-piece-grad-b-2: #583412;
+  --carved-piece-grad-b-3: #331c07;
+  --carved-piece-stroke-w: #3b2009;
+  --carved-piece-stroke-b: #1a0d03;
+  --carved-piece-brass-w: #9a4e0c;
+  --carved-piece-brass-b: #fcd34d;
+  --carved-piece-grain-w: rgba(154, 101, 48, 0.26);
+  --carved-piece-grain-b: rgba(252, 211, 77, 0.28);
+  --carved-piece-core-w: #fef9c3;
+  --carved-piece-core-b: #fde68a;
+}
+
+[data-carved-wood='ebony'] {
+  --carved-bezel-bg: linear-gradient(155deg, #2a2320 0%, #14100e 52%, #201a17 100%);
+  --carved-rim: #090706;
+  --carved-outer-glow: rgba(212, 184, 134, 0.14);
+  --carved-accent-glow: rgba(229, 200, 150, 0.44);
+  --carved-well-border: rgba(212, 184, 134, 0.52);
+  --carved-inner: #d4b886;
+  --carved-accent: #e5c896;
+  --carved-secondary: #1c1715;
+  --carved-corner-accent: #b5945b;
+  --carved-rail: #e5c896;
+  --carved-coord-dim: rgba(235, 230, 220, 0.68);
+  --carved-coord-lit: #f3e4c3;
+  --carved-sq-light-1: #ebe6dc;
+  --carved-sq-light-2: #d5cec0;
+  --carved-sq-dark-1: #3b322d;
+  --carved-sq-dark-2: #221b18;
+  --carved-piece-grad-w-1: #fcfaf5;
+  --carved-piece-grad-w-2: #ebe3d3;
+  --carved-piece-grad-w-3: #c9bea8;
+  --carved-piece-grad-b-1: #3d3531;
+  --carved-piece-grad-b-2: #211c19;
+  --carved-piece-grad-b-3: #0c0908;
+  --carved-piece-stroke-w: #241d19;
+  --carved-piece-stroke-b: #d4b886;
+  --carved-piece-brass-w: #6e543b;
+  --carved-piece-brass-b: #e5c896;
+  --carved-piece-grain-w: rgba(75, 61, 51, 0.26);
+  --carved-piece-grain-b: rgba(229, 200, 150, 0.26);
+  --carved-piece-core-w: #faf6ed;
+  --carved-piece-core-b: #f3e4c3;
+}
+
+[data-sig-skin='carved'] {
+  --sig-bezel-bg: var(--carved-bezel-bg, linear-gradient(155deg, #5f361b 0%, #3d200d 52%, #502c15 100%));
+  --sig-rim: var(--carved-rim, #231105);
+  --sig-outer-glow: var(--carved-outer-glow, rgba(200, 155, 84, 0.14));
+  --sig-accent-glow: var(--carved-accent-glow, rgba(230, 194, 128, 0.45));
+  --sig-surge-glow: var(--carved-accent-glow, rgba(230, 194, 128, 0.48));
+  --sig-well-border: var(--carved-well-border, rgba(214, 174, 110, 0.55));
+  --sig-rail-track: rgba(230, 194, 128, 0.22);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, var(--carved-rail, #f3d78a) 50%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, var(--carved-rail, #f3d78a) 50%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 7.4s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailFlowV 7.4s ease-in-out infinite;
+  --sig-coord-dim: var(--carved-coord-dim, rgba(242, 226, 196, 0.7));
+  --sig-coord-lit: var(--carved-coord-lit, #fde68a);
+  --sig-sq-light-1: var(--carved-sq-light-1, #f2e1c4);
+  --sig-sq-light-2: var(--carved-sq-light-2, #e3cca3);
+  --sig-sq-dark-1: var(--carved-sq-dark-1, #9a6442);
+  --sig-sq-dark-2: var(--carved-sq-dark-2, #7a4b2f);
+  --sig-tex-light: repeating-linear-gradient(2deg, rgba(138, 88, 58, 0.03) 0 2px, transparent 2px 7px);
+  --sig-tex-dark: repeating-linear-gradient(-2deg, rgba(255, 232, 196, 0.04) 0 2px, transparent 2px 7px);
+  --sig-hover-bg:
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) top left / 8px 1.5px no-repeat,
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) top left / 1.5px 8px no-repeat,
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) top right / 8px 1.5px no-repeat,
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) top right / 1.5px 8px no-repeat,
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) bottom left / 8px 1.5px no-repeat,
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) bottom left / 1.5px 8px no-repeat,
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) bottom right / 8px 1.5px no-repeat,
+    linear-gradient(var(--carved-accent, #e6c280), var(--carved-accent, #e6c280)) bottom right / 1.5px 8px no-repeat;
+  --sig-last-bg: rgba(232, 188, 96, 0.34);
+  --sig-last-ring: rgba(218, 165, 68, 0.65);
+  --sig-sel-bg: rgba(218, 165, 68, 0.42);
+  --sig-sel-ring: #f6df98;
+  --sig-sel-glow: rgba(218, 165, 68, 0.36);
+  --sig-orb-bg: radial-gradient(circle, #f3e1bd 0%, #8a583a 70%, #3d200d 100%);
+  --sig-orb-border: 1.5px solid var(--carved-accent, #e6c280);
+  --sig-orb-shadow: 0 1px 3px rgba(35, 17, 5, 0.4);
+  --sig-cap-border: 3px solid var(--carved-accent, #e6c280);
+  --sig-cap-shadow: 0 0 8px rgba(218, 165, 68, 0.45);
+  --sig-check-a: #b91c1c;
+  --sig-check-b: #f59e0b;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(35, 17, 5, 0.4));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(20, 8, 2, 0.56));
+}
+
+[data-sig-skin='geode'] {
+  --sig-bezel-bg: linear-gradient(150deg, #575b63 0%, #383b41 52%, #4a4e56 100%);
+  --sig-rim: #1b1c20;
+  --sig-outer-glow: rgba(96, 165, 250, 0.18);
+  --sig-accent-glow: rgba(96, 165, 250, 0.45);
+  --sig-surge-glow: rgba(192, 132, 252, 0.5);
+  --sig-well-border: rgba(153, 196, 214, 0.52);
+  --sig-rail-track: rgba(153, 196, 214, 0.2);
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, #60a5fa 35%, #c084fc 65%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, #c084fc 35%, #60a5fa 65%, transparent 100%);
+  --sig-rail-h-anim: sigRailFlowH 6s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailFlowV 6s ease-in-out infinite;
+  --sig-coord-dim: rgba(236, 230, 218, 0.7);
+  --sig-coord-lit: #93c5fd;
+  --sig-sq-light-1: #f0ebe0;
+  --sig-sq-light-2: #e0d9cb;
+  --sig-sq-dark-1: #818996;
+  --sig-sq-dark-2: #666e79;
+  --sig-hover-border: 1.5px solid #93c5fd;
+  --sig-hover-shadow: inset 0 0 8px rgba(192, 132, 252, 0.22);
+  --sig-last-bg: rgba(96, 165, 250, 0.3);
+  --sig-last-ring: rgba(147, 197, 253, 0.7);
+  --sig-sel-bg: rgba(45, 212, 191, 0.34);
+  --sig-sel-ring: #5eead4;
+  --sig-sel-glow: rgba(45, 212, 191, 0.4);
+  --sig-orb-radius: 3px;
+  --sig-orb-transform: rotate(45deg);
+  --sig-orb-bg: radial-gradient(circle, #e0f2fe 0%, #60a5fa 68%, #1d4ed8 100%);
+  --sig-orb-border: 1.5px solid #1e293b;
+  --sig-orb-shadow: 0 0 7px rgba(96, 165, 250, 0.55);
+  --sig-cap-radius: 6px;
+  --sig-cap-border: 3px solid #c084fc;
+  --sig-cap-shadow: 0 0 10px rgba(192, 132, 252, 0.5);
+  --sig-check-a: #c084fc;
+  --sig-check-b: #f43f5e;
+  --sig-piece-w-aura: drop-shadow(0 2px 2px rgba(41, 37, 36, 0.38));
+  --sig-piece-b-aura: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.54));
+}
+
+:root,
+[data-hairline-variant='standard'] {
+  --hairline-bezel-bg: linear-gradient(180deg, #fafaf8 0%, #ededeb 100%);
+  --hairline-rim: #cfd0cb;
+  --hairline-well-border: #334155;
+  --hairline-inner: #334155;
+  --hairline-accent: #0f172a;
+  --hairline-secondary: #94a3b8;
+  --hairline-rail-track: rgba(51, 65, 85, 0.24);
+  --hairline-coord-dim: rgba(51, 65, 85, 0.62);
+  --hairline-coord-lit: #0f172a;
+  --hairline-sq-light-1: #fafaf8;
+  --hairline-sq-light-2: #f3f3f0;
+  --hairline-sq-dark-1: #cdd1d7;
+  --hairline-sq-dark-2: #bcc1c8;
+  --hairline-last-bg: rgba(100, 116, 139, 0.22);
+  --hairline-last-ring: rgba(51, 65, 85, 0.55);
+  --hairline-sel-bg: rgba(51, 65, 85, 0.2);
+  --hairline-stroke-w: #1e293b;
+  --hairline-stroke-b: #0f172a;
+  --hairline-cut-w: #64748b;
+  --hairline-cut-b: #e2e8f0;
+  --hairline-core-w: #f8fafc;
+  --hairline-core-b: #cbd5e1;
+}
+
+[data-hairline-variant='inverted'] {
+  --hairline-bezel-bg: linear-gradient(180deg, #1b1f27 0%, #0f1218 100%);
+  --hairline-rim: #334155;
+  --hairline-well-border: #e2e8f0;
+  --hairline-inner: #e2e8f0;
+  --hairline-accent: #f8fafc;
+  --hairline-secondary: #334155;
+  --hairline-rail-track: rgba(226, 232, 240, 0.26);
+  --hairline-coord-dim: rgba(226, 232, 240, 0.68);
+  --hairline-coord-lit: #f8fafc;
+  --hairline-sq-light-1: #495260;
+  --hairline-sq-light-2: #3d4552;
+  --hairline-sq-dark-1: #1a1f28;
+  --hairline-sq-dark-2: #12161d;
+  --hairline-last-bg: rgba(226, 232, 240, 0.22);
+  --hairline-last-ring: rgba(248, 250, 252, 0.62);
+  --hairline-sel-bg: rgba(248, 250, 252, 0.22);
+  --hairline-stroke-w: #0f172a;
+  --hairline-stroke-b: #f8fafc;
+  --hairline-cut-w: #0f172a;
+  --hairline-cut-b: #f8fafc;
+  --hairline-core-w: #334155;
+  --hairline-core-b: #ffffff;
+}
+
+[data-sig-skin='hairline'] {
+  --sig-bezel-bg: var(--hairline-bezel-bg, linear-gradient(180deg, #fafaf8 0%, #ededeb 100%));
+  --sig-rim: var(--hairline-rim, #cfd0cb);
+  --sig-outer-glow: transparent;
+  --sig-accent-glow: rgba(51, 65, 85, 0.25);
+  --sig-surge-glow: rgba(239, 68, 68, 0.32);
+  --sig-well-border: var(--hairline-well-border, #334155);
+  --sig-rail-thick: 1px;
+  --sig-rail-track: var(--hairline-rail-track, rgba(51, 65, 85, 0.24));
+  --sig-rail-h: linear-gradient(90deg, transparent 0%, var(--hairline-accent, #0f172a) 50%, transparent 100%);
+  --sig-rail-v: linear-gradient(180deg, transparent 0%, var(--hairline-accent, #0f172a) 50%, transparent 100%);
+  --sig-rail-h-anim: sigRailBreath 6s ease-in-out infinite;
+  --sig-rail-v-anim: sigRailBreath 6s ease-in-out infinite;
+  --sig-coord-dim: var(--hairline-coord-dim, rgba(51, 65, 85, 0.62));
+  --sig-coord-lit: var(--hairline-coord-lit, #0f172a);
+  --sig-sq-light-1: var(--hairline-sq-light-1, #fafaf8);
+  --sig-sq-light-2: var(--hairline-sq-light-2, #f3f3f0);
+  --sig-sq-dark-1: var(--hairline-sq-dark-1, #cdd1d7);
+  --sig-sq-dark-2: var(--hairline-sq-dark-2, #bcc1c8);
+  --sig-hover-bg:
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) top left / 7px 1px no-repeat,
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) top left / 1px 7px no-repeat,
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) top right / 7px 1px no-repeat,
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) top right / 1px 7px no-repeat,
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) bottom left / 7px 1px no-repeat,
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) bottom left / 1px 7px no-repeat,
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) bottom right / 7px 1px no-repeat,
+    linear-gradient(var(--hairline-accent, #0f172a), var(--hairline-accent, #0f172a)) bottom right / 1px 7px no-repeat;
+  --sig-last-bg: var(--hairline-last-bg, rgba(100, 116, 139, 0.22));
+  --sig-last-ring: var(--hairline-last-ring, rgba(51, 65, 85, 0.55));
+  --sig-sel-bg: var(--hairline-sel-bg, rgba(51, 65, 85, 0.2));
+  --sig-sel-ring: var(--hairline-accent, #0f172a);
+  --sig-sel-glow: transparent;
+  --sig-orb-bg: transparent;
+  --sig-orb-border: 1.5px solid var(--hairline-inner, #334155);
+  --sig-orb-shadow: none;
+  --sig-cap-border: 2px solid var(--hairline-accent, #0f172a);
+  --sig-cap-shadow: none;
+  --sig-check-a: #dc2626;
+  --sig-check-b: #991b1b;
+  --sig-piece-w-aura: none;
+  --sig-piece-b-aura: none;
+}
+
+/* =========================================================================
+ * Theme-Aware Skeleton Loading System (--gm-* CSS token driven)
+ * ========================================================================= */
+@keyframes gmSkeletonSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.gm-skeleton,
+.gm-skeleton-pulse,
+.gm-skeleton-static {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--gm-card-2) 82%, var(--gm-text) 18%);
+  border: 1px solid color-mix(in srgb, var(--gm-border) 75%, transparent 25%);
+}
+
+.gm-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--gm-text) 10%, var(--gm-accent) 7%) 50%,
+    transparent 100%
+  );
+  animation: gmSkeletonSweep 1.55s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform;
+}
+
+.gm-skeleton-pulse {
+  animation: gmSkeletonOpacity 1.8s ease-in-out infinite;
+}
+
+@keyframes gmSkeletonOpacity {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.gm-skeleton-hairline {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--gm-accent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: gmSkeletonHairlineSlide 1.3s linear infinite;
+}
+
+.gm-skeleton-hairline-vertical {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--gm-accent) 50%,
+    transparent 100%
+  );
+  background-size: 100% 200%;
+  animation: gmSkeletonHairlineSlideV 1.3s linear infinite;
+}
+
+@keyframes gmSkeletonHairlineSlide {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes gmSkeletonHairlineSlideV {
+  0% {
+    background-position: 0 200%;
+  }
+  100% {
+    background-position: 0 -200%;
+  }
+}
+
+[data-battery-saver='true'] .gm-skeleton::after,
+[data-battery-saver='true'] .gm-skeleton-pulse,
+[data-battery-saver='true'] .gm-skeleton-hairline,
+[data-battery-saver='true'] .gm-skeleton-hairline-vertical,
+.gm-battery-saver .gm-skeleton::after,
+.gm-battery-saver .gm-skeleton-pulse,
+.gm-battery-saver .gm-skeleton-hairline,
+.gm-battery-saver .gm-skeleton-hairline-vertical {
+  animation: none !important;
+}
+
+[data-battery-saver='true'] .gm-skeleton::after,
+.gm-battery-saver .gm-skeleton::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-skeleton::after,
+  .gm-skeleton-pulse,
+  .gm-skeleton-hairline,
+  .gm-skeleton-hairline-vertical {
+    animation: none !important;
+  }
+
+  .gm-skeleton::after {
+    display: none;
+  }
+}
+
+
+

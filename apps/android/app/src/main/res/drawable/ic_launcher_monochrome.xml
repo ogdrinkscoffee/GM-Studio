@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:translateX="76.8"
+        android:translateY="76.8"
+        android:scaleX="0.7"
+        android:scaleY="0.7">
+        <!-- Monochrome Crown Crest -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M184,156L170,96L220,132L256,74L292,132L342,96L328,156Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M184,164h144v16h-144z" />
+        <!-- Monochrome Faceted Knight -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M256,184L222,202L188,228L156,268L168,294L200,290L236,266L254,244L218,322L194,352L246,374L304,334L316,258L344,296L356,246L312,196Z" />
+        <!-- Monochrome Chevron Base -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M180,378L248,408L328,370L318,350L248,384L192,360Z" />
+    </group>
+</vector>

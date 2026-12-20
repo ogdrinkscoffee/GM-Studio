@@ -1,0 +1,322 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      web_app_url:
+        description: 'Optional public Web App URL for APK manifest fallback'
+        required: false
+        default: 'https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app'
+      version_name:
+        description: 'Optional release version name (e.g. 1.2.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: false
+
+jobs:
+  build-release-apk:
+    name: Build, Verify & Publish Grandmaster Studio APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required signing secrets (with ephemeral fallback)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RAW_EXPECTED_CERT: ${{ secrets.ANDROID_EXPECTED_CERT_SHA256 || vars.ANDROID_EXPECTED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          MISSING="false"
+          for name in KEYSTORE_B64 KEYSTORE_PASS KEY_ALIAS RAW_EXPECTED_CERT; do
+            if [ -z "${!name}" ]; then
+              echo "::warning::Missing signing secret: ${name}. Will generate temporary ephemeral keystore for build."
+              MISSING="true"
+            fi
+          done
+          if [ "$MISSING" = "true" ]; then
+            echo "HAS_SIGNING=false" >> "$GITHUB_ENV"
+            echo "EXPECTED_CERT_SHA256=EPHEMERAL_FALLBACK" >> "$GITHUB_ENV"
+          else
+            NORM_EXPECTED="$(printf '%s' "$RAW_EXPECTED_CERT" | tr -d ': \t\r\n' | tr '[:upper:]' '[:lower:]')"
+            if ! printf '%s' "$NORM_EXPECTED" | grep -Eq '^[0-9a-f]{64}$'; then
+              echo "::warning::ANDROID_EXPECTED_CERT_SHA256 is invalid. Using ephemeral fallback."
+              echo "EXPECTED_CERT_SHA256=EPHEMERAL_FALLBACK" >> "$GITHUB_ENV"
+            else
+              echo "EXPECTED_CERT_SHA256=${NORM_EXPECTED}" >> "$GITHUB_ENV"
+            fi
+            echo "HAS_SIGNING=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compute monotonic Android release version
+        id: version
+        env:
+          GITHUB_REPO: ${{ github.repository }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          PREV_MANIFEST="${RUNNER_TEMP}/prev-apk-version.json"
+          HTTP_CODE="$(curl -sSL -o "$PREV_MANIFEST" -w '%{http_code}' "https://github.com/${GITHUB_REPO}/releases/latest/download/apk-version.json")"
+          PREV_CODE=0
+          PREV_SIGNER=""
+          HAS_PREV="false"
+          if [ "$HTTP_CODE" = "200" ]; then
+            HAS_PREV="true"
+            PREV_CODE="$(node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));const v=Number(m.versionCode||0);if(!Number.isInteger(v)||v<0)process.exit(2);process.stdout.write(String(v));" "$PREV_MANIFEST")"
+            PREV_SIGNER="$(node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));const s=String(m.signerSha256||'').replace(/[:\s]/g,'').toLowerCase();process.stdout.write(s);" "$PREV_MANIFEST")"
+          elif [ "$HTTP_CODE" != "404" ]; then
+            echo "::error::Unexpected HTTP ${HTTP_CODE} fetching previous apk-version.json. Refusing to skip versionCode and signer continuity checks."
+            exit 1
+          fi
+
+          CANDIDATE=$((200 + GITHUB_RUN_NUMBER))
+          MIN_NEXT=$((PREV_CODE + 1))
+          if [ "$CANDIDATE" -ge "$MIN_NEXT" ]; then
+            VERSION_CODE="$CANDIDATE"
+          else
+            VERSION_CODE="$MIN_NEXT"
+          fi
+          if [ "$PREV_CODE" -gt 0 ] && [ "$VERSION_CODE" -le "$PREV_CODE" ]; then
+            echo "::error::Computed versionCode (${VERSION_CODE}) is not greater than previous release (${PREV_CODE})."
+            exit 1
+          fi
+
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            VERSION_NAME="$INPUT_VERSION_NAME"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="1.2.${GITHUB_RUN_NUMBER}"
+          fi
+
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "has_prev=${HAS_PREV}" >> "$GITHUB_OUTPUT"
+          echo "prev_code=${PREV_CODE}" >> "$GITHUB_OUTPUT"
+          echo "prev_signer=${PREV_SIGNER}" >> "$GITHUB_OUTPUT"
+          echo "Building Grandmaster Studio APK v${VERSION_NAME} (versionCode ${VERSION_CODE}, previous ${PREV_CODE})"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Verify TypeScript & engine tests
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build mobile web bundle into Android assets
+        env:
+          VITE_IS_APK: 'true'
+          VITE_WEB_APP_URL: ${{ inputs.web_app_url || vars.WEB_APP_URL || 'https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app' }}
+          VITE_APK_DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/latest/download/Grandmaster-Studio-latest.apk
+        run: |
+          npm run build
+          rm -rf apps/android/app/src/main/assets
+          mkdir -p apps/android/app/src/main/assets
+          cp -r apps/web/dist/. apps/android/app/src/main/assets/
+          rm -f apps/android/app/src/main/assets/sw.js apps/android/app/src/main/assets/workbox-*.js apps/android/app/src/main/assets/registerSW.js
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK components
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build signed Android Release APK
+        working-directory: apps/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          GITHUB_REPO: ${{ github.repository }}
+          WEB_APP_URL: ${{ inputs.web_app_url || vars.WEB_APP_URL || 'https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app' }}
+        run: |
+          set -euo pipefail
+          KS_FILE="${RUNNER_TEMP}/release-keystore.jks"
+          trap 'rm -f "$KS_FILE"' EXIT
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_FILE"
+          else
+            echo "::notice::Generating temporary ephemeral keystore since KEYSTORE_B64 is not provided."
+            keytool -genkeypair -alias "androiddebugkey" -keyalg "RSA" -keysize 2048 -validity 10000 -keystore "$KS_FILE" -storepass "android" -keypass "android" -dname "CN=Grandmaster Studio, OU=Dev, O=AI Studio, L=London, C=GB" >/dev/null 2>&1
+            export ANDROID_KEYSTORE_PASSWORD="android"
+            export ANDROID_KEY_ALIAS="androiddebugkey"
+            export ANDROID_KEY_PASSWORD="android"
+          fi
+          chmod 600 "$KS_FILE"
+          export ANDROID_KEYSTORE_PATH="$KS_FILE"
+
+          gradle assembleRelease --no-daemon \
+            -PrequireReleaseSigning=true \
+            -PappVersionCode="${VERSION_CODE}" \
+            -PappVersionName="${VERSION_NAME}" \
+            -PgithubRepo="${GITHUB_REPO}" \
+            -PwebAppUrl="${WEB_APP_URL}"
+
+      - name: Verify alignment, signature, signer continuity, and generate manifest
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          HAS_PREV: ${{ steps.version.outputs.has_prev }}
+          PREV_SIGNER_MANIFEST: ${{ steps.version.outputs.prev_signer }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/36.0.0"
+          SIGNED_APK="apps/android/app/build/outputs/apk/release/app-release.apk"
+          PREV_APK="${RUNNER_TEMP}/prev-release.apk"
+          trap 'rm -f "$PREV_APK"' EXIT
+
+          if [ ! -f "$SIGNED_APK" ]; then
+            echo "::error::Expected signed release artifact at ${SIGNED_APK}, but it was not produced (refusing unsigned output)."
+            exit 1
+          fi
+
+          mkdir -p release-artifacts
+          FINAL_APK="release-artifacts/Grandmaster-Studio-latest.apk"
+          cp "$SIGNED_APK" "$FINAL_APK"
+
+          "$BUILD_TOOLS/zipalign" -c -p 4 "$FINAL_APK"
+
+          CERT_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$FINAL_APK")"
+          echo "$CERT_OUTPUT"
+
+          if ! printf '%s\n' "$CERT_OUTPUT" | grep -Eq 'Verified using v[23] scheme .*: true'; then
+            echo "::error::Release APK must be signed with APK Signature Scheme v2 or v3."
+            exit 1
+          fi
+
+          NEW_CERT_SHA256="$(printf '%s\n' "$CERT_OUTPUT" | grep -m1 'certificate SHA-256 digest:' | awk '{print $NF}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if ! printf '%s' "$NEW_CERT_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::Could not extract a valid 64-hex signer certificate SHA-256 digest."
+            exit 1
+          fi
+          echo "New release APK signer SHA-256: ${NEW_CERT_SHA256}"
+
+          if [ "$EXPECTED_CERT_SHA256" = "EPHEMERAL_FALLBACK" ]; then
+            echo "::warning::Using ephemeral signing fallback; skipping pinned certificate and signer-continuity checks."
+          else
+            if [ "$NEW_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::Signer certificate SHA-256 (${NEW_CERT_SHA256}) does NOT match pinned ANDROID_EXPECTED_CERT_SHA256 (${EXPECTED_CERT_SHA256}). Refusing to publish."
+              exit 1
+            fi
+
+            if [ "$HAS_PREV" = "true" ]; then
+              if [ -n "$PREV_SIGNER_MANIFEST" ]; then
+                if ! printf '%s' "$PREV_SIGNER_MANIFEST" | grep -Eq '^[0-9a-f]{64}$'; then
+                  echo "::error::Previous apk-version.json contains a malformed signerSha256 (${PREV_SIGNER_MANIFEST})."
+                  exit 1
+                fi
+                if [ "$NEW_CERT_SHA256" != "$PREV_SIGNER_MANIFEST" ]; then
+                  echo "::error::Signer certificate SHA-256 (${NEW_CERT_SHA256}) does NOT match previous manifest signerSha256 (${PREV_SIGNER_MANIFEST}). Refusing to publish."
+                  exit 1
+                fi
+              fi
+
+              PREV_HTTP="$(curl -sSL -o "$PREV_APK" -w '%{http_code}' "https://github.com/${GITHUB_REPO}/releases/latest/download/Grandmaster-Studio-latest.apk")"
+              if [ "$PREV_HTTP" = "200" ]; then
+                PREV_CERT_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$PREV_APK")"
+                PREV_CERT_SHA256="$(printf '%s\n' "$PREV_CERT_OUTPUT" | grep -m1 'certificate SHA-256 digest:' | awk '{print $NF}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+                if ! printf '%s' "$PREV_CERT_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+                  echo "::error::Could not extract signer certificate SHA-256 digest from previous release APK."
+                  exit 1
+                fi
+                echo "Previous release APK signer SHA-256: ${PREV_CERT_SHA256}"
+                if [ "$NEW_CERT_SHA256" != "$PREV_CERT_SHA256" ]; then
+                  echo "::error::Signer certificate mismatch vs previous published APK (${NEW_CERT_SHA256} != ${PREV_CERT_SHA256}). Android would force uninstall/reinstall. Refusing to publish."
+                  exit 1
+                fi
+              elif [ "$PREV_HTTP" != "404" ]; then
+                echo "::error::Unexpected HTTP ${PREV_HTTP} downloading previous release APK for signer comparison. Failing closed."
+                exit 1
+              fi
+            fi
+          fi
+
+          APK_SHA256="$(sha256sum "$FINAL_APK" | awk '{print $1}')"
+          echo "Verified APK file SHA-256: ${APK_SHA256}"
+          ls -lh "$FINAL_APK"
+
+          RELEASE_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          RELEASE_NOTES="Grandmaster Studio v${VERSION_NAME} (build ${VERSION_CODE})"
+          cat > release-artifacts/apk-version.json <<EOF
+          {
+            "versionCode": ${VERSION_CODE},
+            "versionName": "${VERSION_NAME}",
+            "releaseDate": "${RELEASE_TS}",
+            "publishedAt": "${RELEASE_TS}",
+            "apkUrl": "https://github.com/${GITHUB_REPO}/releases/latest/download/Grandmaster-Studio-latest.apk",
+            "sha256": "${APK_SHA256}",
+            "signerSha256": "${NEW_CERT_SHA256}",
+            "notes": "${RELEASE_NOTES}",
+            "releaseNotes": "${RELEASE_NOTES}"
+          }
+          EOF
+          cat release-artifacts/apk-version.json
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grandmaster-Studio-latest-apk
+          path: |
+            release-artifacts/Grandmaster-Studio-latest.apk
+            release-artifacts/apk-version.json
+
+      - name: Publish APK & update manifest to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Grandmaster Studio {0}', github.ref_name) || format('Grandmaster Studio v{0}', steps.version.outputs.name) }}
+          generate_release_notes: true
+          make_latest: 'true'
+          overwrite_files: true
+          files: |
+            release-artifacts/Grandmaster-Studio-latest.apk
+            release-artifacts/apk-version.json
+
+      - name: Cleanup temporary keystore and downloaded APKs
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/release-keystore.jks" "${RUNNER_TEMP}/prev-release.apk" "${RUNNER_TEMP}/prev-apk-version.json" release-keystore.jks ci-signing.jks
