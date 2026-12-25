@@ -242,7 +242,7 @@ test('AndroidUpdateBanner visibility and determinate download bar vs skeleton st
         latestVersion: '1.2.30',
         latestVersionCode: null,
         updateSource: 'github_release',
-        releaseUrl: 'https://github.com/ogdrinkstea/GM-Studio/releases/tag/v1.2.30'
+        releaseUrl: 'https://github.com/ogdrinkscoffee/GM-Studio/releases/tag/v1.2.30'
       }
     })
   );
@@ -258,7 +258,7 @@ test('AndroidUpdateBanner visibility and determinate download bar vs skeleton st
         isManual: true,
         errorCode: 'installer_conflict',
         errorMessage: 'Signing key mismatch.',
-        releaseUrl: 'https://github.com/ogdrinkstea/GM-Studio/releases/latest'
+        releaseUrl: 'https://github.com/ogdrinkscoffee/GM-Studio/releases/latest'
       }
     })
   );

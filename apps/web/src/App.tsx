@@ -13,7 +13,7 @@ import {
 import { LegalTab } from './components/LegalModal';
 import { SearchActionTarget } from './engine/globalSearch';
 import { hasOpenModalDialog, resolveGlobalNavigationShortcut } from './engine/keyboardShortcuts';
-import { warmUpEngine } from './engine/engineClient';
+import { setEngineRuntimeOptions, warmUpEngine } from './engine/engineClient';
 import {
   ACHIEVEMENTS_KEY,
   AchievementDef,
@@ -432,6 +432,26 @@ export default function App() {
     const id = window.setTimeout(warmUpEngine, 1500);
     return () => window.clearTimeout(id);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 900px)') : null;
+    const applyOptions = () => {
+      setEngineRuntimeOptions({
+        lowBattery: Boolean(profile.settings.batterySaver),
+        isMobile: Boolean(mq?.matches)
+      });
+    };
+    applyOptions();
+    if (!mq) return;
+    const onChange = () => applyOptions();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, [profile.settings.batterySaver]);
 
   const handleAuthFlowCompleted = useCallback(async (result: AuthFlowResult): Promise<void> => {
     setAuthUser(result.user);

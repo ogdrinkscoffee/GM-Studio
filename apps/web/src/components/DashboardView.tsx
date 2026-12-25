@@ -183,11 +183,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [isOnlineImportOpen, setIsOnlineImportOpen] = useState(false);
   const [positionInput, setPositionInput] = useState('');
   const [positionHits, setPositionHits] = useState<PositionSearchHit[] | null>(null);
+  const [archivePage, setArchivePage] = useState(1);
+  const ARCHIVE_PAGE_SIZE = 50;
   const [statsTick, setStatsTick] = useState(0);
   const [batchAuditRunning, setBatchAuditRunning] = useState(false);
   const [batchAuditProgress, setBatchAuditProgress] = useState<BatchAuditProgress | null>(null);
   const batchAuditCancelledRef = useRef(false);
   const displayedMatches = positionHits ? positionHits.map(hit => hit.game) : matches;
+  const archiveTotalPages = Math.max(1, Math.ceil(displayedMatches.length / ARCHIVE_PAGE_SIZE));
+  const safeArchivePage = Math.min(archivePage, archiveTotalPages);
+  const pagedMatches = useMemo(() => {
+    const start = (safeArchivePage - 1) * ARCHIVE_PAGE_SIZE;
+    return displayedMatches.slice(start, start + ARCHIVE_PAGE_SIZE);
+  }, [displayedMatches, safeArchivePage]);
 
   const unreviewedMatches = useMemo(
     () => matches.filter(m => (Boolean(m.pgn) || (m.analyzedMoves?.length ?? 0) > 0) && isGameUnreviewed(m)),
@@ -1022,7 +1030,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </tr>
               </thead>
               <tbody className="font-medium">
-                {displayedMatches.map(game => {
+                {pagedMatches.map(game => {
                   const isWin =
                     (game.result === '1-0' && game.playerColor === 'w') ||
                     (game.result === '0-1' && game.playerColor === 'b');
@@ -1074,6 +1082,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 })}
               </tbody>
             </table>
+            {archiveTotalPages > 1 && (
+              <div
+                className="flex items-center justify-between gap-3 pt-3 mt-2 border-t text-xs"
+                style={{ borderColor: currentTheme.cardBorderHex, color: currentTheme.textSecondary }}
+              >
+                <span className="font-mono tabular-nums">
+                  Page {safeArchivePage} of {archiveTotalPages} ({displayedMatches.length} games)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safeArchivePage <= 1}
+                    onClick={() => setArchivePage(p => Math.max(1, p - 1))}
+                    className="px-2.5 py-1 rounded-md border font-semibold disabled:opacity-40 cursor-pointer"
+                    style={{ borderColor: currentTheme.cardBorderHex, color: currentTheme.textPrimary }}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeArchivePage >= archiveTotalPages}
+                    onClick={() => setArchivePage(p => Math.min(archiveTotalPages, p + 1))}
+                    className="px-2.5 py-1 rounded-md border font-semibold disabled:opacity-40 cursor-pointer"
+                    style={{ borderColor: currentTheme.cardBorderHex, color: currentTheme.textPrimary }}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

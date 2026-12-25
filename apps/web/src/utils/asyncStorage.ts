@@ -86,7 +86,12 @@ export function safeLocalStorageGet(key: string): string | null {
   if (typeof localStorage === 'undefined') return null;
   try {
     return localStorage.getItem(key);
-  } catch {
+  } catch (err) {
+    reportStorageIssue({
+      key,
+      quotaExceeded: false,
+      message: `Could not read "${key}" from localStorage: ${err instanceof Error ? err.message : String(err)}`
+    });
     return null;
   }
 }
@@ -129,8 +134,12 @@ export function safeLocalStorageRemove(key: string): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.removeItem(key);
-  } catch {
-    // ignore removal errors
+  } catch (err) {
+    reportStorageIssue({
+      key,
+      quotaExceeded: false,
+      message: `Could not remove "${key}" from localStorage: ${err instanceof Error ? err.message : String(err)}`
+    });
   }
 }
 

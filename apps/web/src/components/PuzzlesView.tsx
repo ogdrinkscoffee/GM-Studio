@@ -25,7 +25,6 @@ import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
 import { MoveClassificationBadge, CLASSIFICATION_META } from './MoveClassificationBadge';
 import { hasOpenModalDialog, isEditableEventTarget } from '../engine/keyboardShortcuts';
 import { buildClientLocalMoveExplanation } from '../engine/localCoach';
-import { isOfflineAndroidApkRuntime } from '../utils/androidBridge';
 import { readErrorFromResponse } from '../utils/problemDetails';
 import { sounds } from '../utils/sound';
 import {
@@ -225,6 +224,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   const [difficultyBand, setDifficultyBand] = useState<PuzzleDifficultyBand>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loadingDaily, setLoadingDaily] = useState<boolean>(false);
+  const [dailyError, setDailyError] = useState<string | null>(null);
   const [isDailyActive, setIsDailyActive] = useState<boolean>(() => Boolean(initialDailyRequestKey && initialDailyRequestKey > 0));
   const [dailyStreak, setDailyStreak] = useState<DailyStreakSummary>(() =>
     computeDailyPuzzleStreak(loadDailyPuzzleStreakState())
@@ -651,16 +651,27 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     clearPendingTimeouts();
     const gen = ++puzzleGenRef.current;
     setLoadingDaily(true);
+    setDailyError(null);
     setIsDailyActive(true);
     setMode('adaptive');
     setRushActive(false);
     setRushFinished(false);
     const cached = getCachedDailyPuzzle();
     setCurrentPuzzle(prev => (prev.id === cached.id && prev.fen === cached.fen ? prev : cached));
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setDailyError('Offline — showing your cached Daily Challenge. Reconnect to fetch today’s Lichess puzzle.');
+      setLoadingDaily(false);
+      return;
+    }
     try {
       const daily = await fetchDailyLichessPuzzle();
       if (gen !== puzzleGenRef.current) return;
       setCurrentPuzzle(prev => (prev.id === daily.id && prev.fen === daily.fen ? prev : daily));
+      setDailyError(null);
+    } catch {
+      if (gen === puzzleGenRef.current) {
+        setDailyError('Could not reach Lichess — showing your cached Daily Challenge instead.');
+      }
     } finally {
       if (gen === puzzleGenRef.current) {
         setLoadingDaily(false);
@@ -1269,6 +1280,10 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
 
   const handleAskCoachWhy = async () => {
     if (loadingCoachNote) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setCoachNoteError('Offline — Cloud Coach requires an internet connection. Use Local Breakdown instead.');
+      return;
+    }
     const gen = puzzleGenRef.current;
     setLoadingCoachNote(true);
     setCoachNoteError(null);
@@ -1321,47 +1336,17 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
         status === 'failed'
           ? 'blunder'
           : solutionStates.steps[0]?.classification || 'great';
-      if (isOfflineAndroidApkRuntime() && window.location.hostname === 'appassets.androidplatform.net') {
-        const localData = buildClientLocalMoveExplanation({
-          playedSan: tacticalBreakdown.keySan,
-          bestSan: tacticalBreakdown.keySan,
-          classification: primaryClass,
-          evalBeforeCp: tacticalBreakdown.evalBeforeCp,
-          evalAfterCp: tacticalBreakdown.evalAfterCp,
-          pvSan: solutionStates.steps.map(s => s.san)
-        });
-        setCoachNote(localData);
-        setCoachNoteError(null);
-        return;
-      }
-      const res = await fetch('/api/coach/offline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'move',
-          playedSan: tacticalBreakdown.keySan,
-          bestSan: tacticalBreakdown.keySan,
-          classification: primaryClass,
-          evalBeforeCp: tacticalBreakdown.evalBeforeCp,
-          evalAfterCp: tacticalBreakdown.evalAfterCp,
-          pvSan: solutionStates.steps.map(s => s.san)
-        })
+      const localData = buildClientLocalMoveExplanation({
+        playedSan: tacticalBreakdown.keySan,
+        bestSan: tacticalBreakdown.keySan,
+        classification: primaryClass,
+        evalBeforeCp: tacticalBreakdown.evalBeforeCp,
+        evalAfterCp: tacticalBreakdown.evalAfterCp,
+        pvSan: solutionStates.steps.map(s => s.san)
       });
       if (gen !== puzzleGenRef.current) return;
-      if (res.ok) {
-        const data = await res.json();
-        setCoachNote(data);
-        setCoachNoteError(null);
-      } else {
-        setCoachNote({
-          headline: `${tacticalBreakdown.keySan} launches the ${currentPuzzle.theme || 'tactical'} sequence`,
-          whyMoveWorkedOrFailed: tacticalBreakdown.reasons[0] || currentPuzzle.description,
-          bestMoveIdea: `Winning continuation: ${solutionStates.steps.map(s => s.san).join(' ')}.`,
-          coachTip: 'Always scan checks, captures, and undefended pieces before committing.',
-          source: 'local'
-        });
-        setCoachNoteError(null);
-      }
+      setCoachNote(localData);
+      setCoachNoteError(null);
     } catch {
       if (gen === puzzleGenRef.current) {
         setCoachNote({
@@ -2509,6 +2494,11 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
           {loadingDaily && (
             <div aria-busy="true" aria-label="Fetching daily challenge" className="w-full py-1">
               <Skeleton className="h-1.5 w-full rounded-sm" />
+            </div>
+          )}
+          {dailyError && !loadingDaily && (
+            <div role="alert" className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300">
+              {dailyError}
             </div>
           )}
 

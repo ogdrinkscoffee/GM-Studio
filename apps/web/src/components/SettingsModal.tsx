@@ -115,6 +115,12 @@ import {
   pullAndMergeVault,
   pushEncryptedVault
 } from '../utils/cloudSyncClient';
+import {
+  buildLocalDiagnosticReport,
+  createAtomicBackupBundle,
+  exportMatchesAsPgn,
+  validateBackupPayload
+} from '../utils/backupAndDiagnostics';
 import { PWAInstallButton } from './PWAInstallButton';
 import { Skeleton } from './ui/Skeleton';
 import { getAndroidApkDownloadUrl } from '../config/apk';
@@ -2824,23 +2830,87 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   matches?: GameHistoryItem[];
                 };
 
-                const handleExportJsonBackup = () => {
+                const triggerDownload = (content: string, mime: string, filename: string) => {
+                  const blob = new Blob([content], { type: mime });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = filename;
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  URL.revokeObjectURL(url);
+                };
+
+                const handleExportJsonBackup = async () => {
+                  setSyncBusy('push');
                   try {
-                    const json = buildStudioBackupJson(typedPayload);
-                    const blob = new Blob([json], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = url;
-                    link.download = `grandmaster-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    URL.revokeObjectURL(url);
-                    setSyncStatus({ tone: 'ok', text: 'JSON studio backup downloaded.' });
+                    const legacy = JSON.parse(buildStudioBackupJson(typedPayload)) as {
+                      profile?: UserProfile;
+                      matches?: GameHistoryItem[];
+                    };
+                    const bundle = await createAtomicBackupBundle({
+                      profile: legacy.profile,
+                      settings,
+                      matches: Array.isArray(legacy.matches) ? legacy.matches : []
+                    });
+                    triggerDownload(
+                      JSON.stringify(bundle, null, 2),
+                      'application/json',
+                      `grandmaster-studio-backup-${new Date().toISOString().slice(0, 10)}.json`
+                    );
+                    setSyncStatus({ tone: 'ok', text: 'SHA-256 verified JSON backup downloaded.' });
                   } catch (err) {
                     setSyncStatus({
                       tone: 'error',
                       text: err instanceof Error ? err.message : 'Could not export JSON backup.'
+                    });
+                  } finally {
+                    setSyncBusy(null);
+                  }
+                };
+
+                const handleExportPgnArchive = () => {
+                  try {
+                    const pgnText = exportMatchesAsPgn(Array.isArray(typedPayload.matches) ? typedPayload.matches : []);
+                    if (!pgnText) {
+                      setSyncStatus({ tone: 'error', text: 'No saved PGN games available to export yet.' });
+                      return;
+                    }
+                    triggerDownload(
+                      pgnText,
+                      'application/x-chess-pgn',
+                      `grandmaster-studio-games-${new Date().toISOString().slice(0, 10)}.pgn`
+                    );
+                    setSyncStatus({
+                      tone: 'ok',
+                      text: `Exported ${(typedPayload.matches ?? []).filter(m => m?.pgn?.trim()).length} game(s) as PGN.`
+                    });
+                  } catch (err) {
+                    setSyncStatus({
+                      tone: 'error',
+                      text: err instanceof Error ? err.message : 'Could not export PGN archive.'
+                    });
+                  }
+                };
+
+                const handleExportDiagnostics = () => {
+                  try {
+                    const reportJson = buildLocalDiagnosticReport({
+                      engineRuntime: getEngineRuntimeStatus(),
+                      savedMatchesCount: Array.isArray(typedPayload.matches) ? typedPayload.matches.length : 0,
+                      batterySaver: Boolean(settings.batterySaver)
+                    });
+                    triggerDownload(
+                      reportJson,
+                      'application/json',
+                      `grandmaster-studio-diagnostics-${new Date().toISOString().slice(0, 10)}.json`
+                    );
+                    setSyncStatus({ tone: 'ok', text: 'Local diagnostic snapshot downloaded (zero telemetry).' });
+                  } catch (err) {
+                    setSyncStatus({
+                      tone: 'error',
+                      text: err instanceof Error ? err.message : 'Could not export diagnostics.'
                     });
                   }
                 };
@@ -2851,13 +2921,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setSyncStatus(null);
                   try {
                     const raw = await file.text();
-                    const parsed = parseStudioBackupJson(raw);
-                    applyProgressSnapshotToLocalStorage(parsed.progress);
-                    onRestoreDataPayload({ profile: parsed.profile, matches: parsed.matches });
-                    setSyncStatus({
-                      tone: 'ok',
-                      text: `Restored "${parsed.profile.username}" with ${parsed.matches.length} game(s).`
-                    });
+                    const rawObj = JSON.parse(raw) as Record<string, unknown>;
+                    if ('payload' in rawObj && 'schemaVersion' in rawObj) {
+                      const check = await validateBackupPayload(rawObj);
+                      if (!check.valid) {
+                        throw new Error(check.errors.join(' '));
+                      }
+                      onRestoreDataPayload({
+                        ...(check.profile ? { profile: check.profile } : {}),
+                        matches: check.matches
+                      });
+                      setSyncStatus({
+                        tone: 'ok',
+                        text: `Restored ${check.matches.length} game(s)${check.checksumVerified ? ' (SHA-256 verified)' : ''}.`
+                      });
+                    } else {
+                      const parsed = parseStudioBackupJson(raw);
+                      applyProgressSnapshotToLocalStorage(parsed.progress);
+                      onRestoreDataPayload({ profile: parsed.profile, matches: parsed.matches });
+                      setSyncStatus({
+                        tone: 'ok',
+                        text: `Restored "${parsed.profile.username}" with ${parsed.matches.length} game(s).`
+                      });
+                    }
                   } catch (err) {
                     setSyncStatus({
                       tone: 'error',
@@ -2930,7 +3016,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <div className="min-w-0">
                           <div className="font-bold text-xs truncate">Backup &amp; E2EE Cloud Sync</div>
                           <div className="text-[10px] truncate" style={{ color: currentTheme.textMutedHex }}>
-                            Encrypted client-side with AES-GCM before leaving your device
+                            Encrypted client-side with AES-GCM · Server stores up to 500 vaults (LRU)
                           </div>
                         </div>
                       </div>
@@ -3015,7 +3101,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                       <button
                         type="button"
-                        onClick={handleExportJsonBackup}
+                        onClick={() => void handleExportJsonBackup()}
                         disabled={syncBusy !== null}
                         className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         style={{
@@ -3026,6 +3112,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       >
                         <Download className="w-3 h-3 shrink-0" style={{ color: currentTheme.accentHex }} />
                         <span>Export JSON</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleExportPgnArchive}
+                        disabled={syncBusy !== null}
+                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        style={{
+                          backgroundColor: currentTheme.cardHex,
+                          borderColor: currentTheme.cardBorderHex,
+                          color: currentTheme.textPrimary
+                        }}
+                      >
+                        <Download className="w-3 h-3 shrink-0" style={{ color: currentTheme.accentHex }} />
+                        <span>Export PGN</span>
                       </button>
 
                       <button
@@ -3042,6 +3143,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       >
                         <Upload className="w-3 h-3 shrink-0" style={{ color: currentTheme.accentHex }} />
                         <span>Import JSON</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleExportDiagnostics}
+                        disabled={syncBusy !== null}
+                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        style={{
+                          backgroundColor: currentTheme.cardHex,
+                          borderColor: currentTheme.cardBorderHex,
+                          color: currentTheme.textPrimary
+                        }}
+                      >
+                        <Cpu className="w-3 h-3 shrink-0" style={{ color: currentTheme.accentHex }} />
+                        <span>Diagnostics</span>
                       </button>
 
                       <input

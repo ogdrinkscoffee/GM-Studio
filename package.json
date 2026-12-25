@@ -11,10 +11,13 @@
     "clean": "rm -rf apps/web/dist dist",
     "lint": "tsc -p apps/web/tsconfig.json --noEmit",
     "lint:server": "tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --esModuleInterop --skipLibCheck server.ts",
-    "test": "tsx --test apps/web/src/engine/chessEngine.test.ts apps/web/src/engine/reviewTools.test.ts apps/web/src/engine/variantEngine.test.ts apps/web/src/engine/puzzleSession.test.ts apps/web/src/engine/soloChess.test.ts apps/web/src/engine/engineWorkerHardening.test.ts apps/web/src/engine/moveClassifier.test.ts apps/web/src/engine/engineCalibrationAndHardening.test.ts apps/web/src/engine/postGameLoop.test.ts apps/web/src/engine/slice2Fixtures.test.ts apps/web/src/engine/slice3Fixtures.test.ts apps/web/src/theme/arenaColorPresets.test.ts apps/web/src/theme/boardVariantPresets.test.ts apps/web/src/utils/androidUpdate.test.ts apps/web/src/components/ui/skeletonAndSync.test.ts",
+    "test": "tsx --test apps/web/src/engine/chessEngine.test.ts apps/web/src/engine/reviewTools.test.ts apps/web/src/engine/variantEngine.test.ts apps/web/src/engine/puzzleSession.test.ts apps/web/src/engine/soloChess.test.ts apps/web/src/engine/engineWorkerHardening.test.ts apps/web/src/engine/moveClassifier.test.ts apps/web/src/engine/engineCalibrationAndHardening.test.ts apps/web/src/engine/postGameLoop.test.ts apps/web/src/engine/slice2Fixtures.test.ts apps/web/src/engine/slice3Fixtures.test.ts apps/web/src/engine/hardeningGates.test.ts apps/web/src/theme/arenaColorPresets.test.ts apps/web/src/theme/boardVariantPresets.test.ts apps/web/src/utils/androidUpdate.test.ts apps/web/src/components/ui/skeletonAndSync.test.ts",
     "audit:puzzles": "tsx scripts/auditPuzzles.ts"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@google/genai": "^3.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/canvas-confetti": "^1.9.0",

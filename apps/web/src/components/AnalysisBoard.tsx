@@ -42,7 +42,8 @@ import {
 } from './MobileNativeUI';
 import { sounds } from '../utils/sound';
 import { EngineLine, formatEvaluation, GameOverResult, getThreatenedSquares, MATE_SCORE_BASE } from '../engine/chessEngine';
-import { engineSearchCustom, engineTopLines, PreferredEngineId, warmUpEngine } from '../engine/engineClient';
+import { engineSearchCustom, engineTopLines, PreferredEngineId, resetEngineWorkers, warmUpEngine } from '../engine/engineClient';
+import { clampAnalysisMultiPv, isEngineWorkerError } from '../engine/engineGuard';
 import {
   CHESS_VARIANTS,
   STOCKFISH_VARIANTS,
@@ -476,6 +477,8 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
   const [isFlipped, setIsFlipped] = useState(false);
   const [lines, setLines] = useState<EngineLine[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [engineRetryTick, setEngineRetryTick] = useState(0);
   const [selectedLine, setSelectedLine] = useState(0);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
@@ -771,13 +774,16 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
     setSelectedLine(0);
     if (overText) {
       setLines([]);
+      setEngineError(null);
       setIsAnalyzing(false);
       return;
     }
     setIsAnalyzing(true);
+    setEngineError(null);
     const timer = window.setTimeout(() => {
+      const multiPvCount = clampAnalysisMultiPv(analysisSettings.lineCount);
       if (isCustomMode && customReplayState) {
-        engineSearchCustom(customReplayState, variant, 4, analysisSettings.thinkMs, analysisSettings.lineCount)
+        engineSearchCustom(customReplayState, variant, 4, analysisSettings.thinkMs, multiPvCount)
           .then(result => {
             if (requestId !== requestRef.current) return;
             const mapped: EngineLine[] = result.lines.map(l => ({
@@ -792,9 +798,19 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               depth: l.depth
             }));
             setLines(mapped);
+            setEngineError(null);
           })
-          .catch(() => {
-            if (requestId === requestRef.current) setLines([]);
+          .catch(err => {
+            if (requestId === requestRef.current) {
+              setLines([]);
+              setEngineError(
+                isEngineWorkerError(err)
+                  ? err.message
+                  : err instanceof Error
+                    ? err.message
+                    : 'Engine worker failed to respond.'
+              );
+            }
           })
           .finally(() => {
             if (requestId === requestRef.current) setIsAnalyzing(false);
@@ -802,7 +818,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
         return;
       }
 
-      engineTopLines(fen, 3, analysisSettings.lineCount, analysisSettings.thinkMs, {
+      engineTopLines(fen, 3, multiPvCount, analysisSettings.thinkMs, {
         variant,
         allowStockfish: STOCKFISH_VARIANTS.has(variant),
         preferredEngine: analysisSettings.preferredEngine,
@@ -811,10 +827,22 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
         blackChecks
       })
         .then(result => {
-          if (requestId === requestRef.current) setLines(result);
+          if (requestId === requestRef.current) {
+            setLines(result);
+            setEngineError(null);
+          }
         })
-        .catch(() => {
-          if (requestId === requestRef.current) setLines([]);
+        .catch(err => {
+          if (requestId === requestRef.current) {
+            setLines([]);
+            setEngineError(
+              isEngineWorkerError(err)
+                ? err.message
+                : err instanceof Error
+                  ? err.message
+                  : 'Engine worker failed to respond.'
+            );
+          }
         })
         .finally(() => {
           if (requestId === requestRef.current) setIsAnalyzing(false);
@@ -832,7 +860,8 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
     overText,
     analysisSettings.lineCount,
     analysisSettings.thinkMs,
-    analysisSettings.preferredEngine
+    analysisSettings.preferredEngine,
+    engineRetryTick
   ]);
 
   // Arrow keys, Home/End, and F (flip board) shortcuts
@@ -1546,6 +1575,21 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               ) : lines.length === 0 ? (
                 isAnalyzing ? (
                   <ListItemSkeleton count={3} compact label="Analyzing engine lines" />
+                ) : engineError ? (
+                  <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-rose-500">{engineError}</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetEngineWorkers();
+                        setEngineError(null);
+                        setEngineRetryTick(n => n + 1);
+                      }}
+                      className="px-2.5 py-1 rounded-md border border-rose-500/40 text-[11px] font-bold text-rose-500 cursor-pointer"
+                    >
+                      Retry Engine
+                    </button>
+                  </div>
                 ) : (
                   <div className="py-2" style={{ color: 'var(--gm-muted)' }}>
                     Engine paused — resume analysis to compute candidate lines.
@@ -1612,7 +1656,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                 <span className="font-semibold">Engine lines</span>
                 <select
                   value={analysisSettings.lineCount}
-                  onChange={e => setAnalysisSettings(s => ({ ...s, lineCount: Number(e.target.value) }))}
+                  onChange={e => setAnalysisSettings(s => ({ ...s, lineCount: clampAnalysisMultiPv(Number(e.target.value)) }))}
                   className="px-2.5 py-1.5 rounded-lg border font-mono"
                   style={{ backgroundColor: 'var(--gm-card)', borderColor: 'var(--gm-border)' }}
                 >
@@ -2332,7 +2376,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                 <span className="font-semibold">Engine lines</span>
                 <select
                   value={analysisSettings.lineCount}
-                  onChange={e => setAnalysisSettings(s => ({ ...s, lineCount: Number(e.target.value) }))}
+                  onChange={e => setAnalysisSettings(s => ({ ...s, lineCount: clampAnalysisMultiPv(Number(e.target.value)) }))}
                   aria-label="Number of engine lines"
                   className="px-2 py-1 rounded-md border text-[11px] font-mono"
                   style={{ backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex, color: theme.textPrimary }}
@@ -2388,6 +2432,21 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
           ) : lines.length === 0 ? (
             isAnalyzing ? (
               <ListItemSkeleton count={analysisSettings.lineCount || 3} compact label="Analyzing engine lines" />
+            ) : engineError ? (
+              <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 space-y-1.5">
+                <div className="text-[11px] font-semibold text-rose-500">{engineError}</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetEngineWorkers();
+                    setEngineError(null);
+                    setEngineRetryTick(n => n + 1);
+                  }}
+                  className="px-2.5 py-1 rounded-md border border-rose-500/40 text-[11px] font-bold text-rose-500 cursor-pointer"
+                >
+                  Retry Engine
+                </button>
+              </div>
             ) : (
               <div className="text-xs py-2" style={{ color: theme.textMutedHex }}>
                 Engine paused — resume analysis to compute candidate lines.

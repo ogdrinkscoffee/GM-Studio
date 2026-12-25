@@ -50,6 +50,11 @@ export const BoardParticleCanvas = forwardRef<BoardParticleHandle, BoardParticle
     const particlesRef = useRef<Particle[]>([]);
     const animFrameRef = useRef<number | null>(null);
 
+    const prefersReducedMotion = () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     const isEnabled = impactMode !== 'off';
 
     const renderFrame = useCallback(() => {
@@ -226,7 +231,7 @@ export const BoardParticleCanvas = forwardRef<BoardParticleHandle, BoardParticle
       ref,
       () => ({
         emitCaptureBurst: (x, y, pieceType = 'p', color = 'b', options) => {
-          if (!isEnabled) return;
+          if (!isEnabled || prefersReducedMotion()) return;
           const canvas = canvasRef.current;
           if (!canvas) return;
 
@@ -323,7 +328,7 @@ export const BoardParticleCanvas = forwardRef<BoardParticleHandle, BoardParticle
         },
 
         emitCheckmateShockwave: (x, y, options) => {
-          if (!isEnabled) return;
+          if (!isEnabled || prefersReducedMotion()) return;
           const canvas = canvasRef.current;
           if (!canvas) return;
 

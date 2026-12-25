@@ -1,3 +1,11 @@
+import {
+  EngineHashOptions,
+  computeEngineHashMb,
+  detectRuntimeEngineOptions,
+  isCriticalEngineLine,
+  validateUciCommandInput
+} from './engineGuard';
+
 /**
  * Minimal UCI client for Stockfish 19 (lite, single-threaded WASM) running in a Web Worker.
  * Files live in /public/stockfish (GPL-3, see public/stockfish/README.md).
@@ -45,6 +53,8 @@ export interface StockfishClientStatus {
   hasWorker: boolean;
   eloMin: number;
   eloMax: number;
+  hashMb: number;
+  lastError: string | null;
   options: Record<string, string>;
 }
 
@@ -62,8 +72,6 @@ const SEARCH_GRACE_MS = 5000;
 const STOP_GRACE_MS = 1500;
 const MAX_CONSECUTIVE_FAILURES = 3;
 const COOLDOWN_MS = 30000;
-/** Fixed transposition-table size (MB). Large enough for analysis, small enough for phones. */
-const HASH_MB = 64;
 const DEFAULT_UCI_ELO_MIN = 1320;
 const DEFAULT_UCI_ELO_MAX = 3190;
 
@@ -90,6 +98,8 @@ export class StockfishClient {
   private eloMax = DEFAULT_UCI_ELO_MAX;
   private usesNnue = false;
   private generation = 0;
+  private runtimeOptions: EngineHashOptions = detectRuntimeEngineOptions();
+  private lastError: string | null = null;
 
   get isUnavailable(): boolean {
     if (this.unavailable && this.cooldownUntil > 0 && Date.now() >= this.cooldownUntil) {
@@ -107,8 +117,18 @@ export class StockfishClient {
       hasWorker: this.worker !== null,
       eloMin: this.eloMin,
       eloMax: this.eloMax,
+      hashMb: computeEngineHashMb(this.runtimeOptions),
+      lastError: this.lastError,
       options: { ...this.options }
     };
+  }
+
+  setRuntimeOptions(options: EngineHashOptions): void {
+    this.runtimeOptions = { ...this.runtimeOptions, ...options };
+    const nextHash = String(computeEngineHashMb(this.runtimeOptions));
+    if (this.worker && this.options['Hash'] !== nextHash) {
+      this.setOption('Hash', nextHash);
+    }
   }
 
   getDeclaredEloBounds(): { min: number; max: number } {
@@ -154,11 +174,27 @@ export class StockfishClient {
   /** Start downloading/initialising the engine early so the first request is fast. */
   warmUp() {
     if (typeof Worker === 'undefined') return;
-    this.ensureReady().catch(() => undefined);
+    this.ensureReady().catch(err => {
+      this.lastError = err instanceof Error ? err.message : String(err);
+    });
   }
 
   search(req: UciSearchRequest, key?: string): Promise<UciSearchResult> {
-    if (this.isUnavailable) return Promise.reject(new Error('Stockfish unavailable'));
+    if (this.isUnavailable) {
+      return Promise.reject(new Error(this.lastError || 'Stockfish unavailable'));
+    }
+    const validation = validateUciCommandInput(req.fen, req.moves, {
+      allowPockets: false,
+      minRanks: 8,
+      maxRanks: 8,
+      minFiles: 8,
+      maxFiles: 8
+    });
+    if (!validation.valid) {
+      const err = new Error(`Invalid UCI search input: ${validation.reason}`);
+      this.lastError = err.message;
+      return Promise.reject(err);
+    }
     return new Promise<UciSearchResult>((resolve, reject) => {
       if (key) {
         // Drop queued requests for the same purpose, and cut a running one short
@@ -219,7 +255,7 @@ export class StockfishClient {
       this.send('uci');
       this.waitFor(l => l === 'uciok', INIT_TIMEOUT_MS)
         .then(() => {
-          this.setOption('Hash', String(HASH_MB));
+          this.setOption('Hash', String(computeEngineHashMb(this.runtimeOptions)));
           this.send('isready');
           return this.waitFor(l => l === 'readyok', READY_TIMEOUT_MS);
         })
@@ -292,22 +328,25 @@ export class StockfishClient {
     this.unavailable = typeof Worker === 'undefined';
     this.cooldownUntil = 0;
     this.consecutiveFailures = 0;
+    this.lastError = null;
   }
 
   private failInit(err: Error) {
+    this.lastError = err.message;
     this.clearWaiter(err);
     this.clearAllTimers();
     this.terminateWorker();
     this.ready = null;
     const enteredCooldown = this.registerFailure();
     if (enteredCooldown) {
-      const fatal = new Error('Stockfish unavailable');
+      const fatal = new Error(`Stockfish unavailable: ${err.message}`);
       this.queue.forEach(j => j.reject(fatal));
       this.queue = [];
     }
   }
 
   private recoverFromCrash(reason: string) {
+    this.lastError = reason;
     this.clearAllTimers();
     this.clearWaiter(new Error(reason));
     this.terminateWorker();
@@ -366,6 +405,11 @@ export class StockfishClient {
   }
 
   private onLine(line: string) {
+    if (isCriticalEngineLine(line)) {
+      const reason = `Stockfish critical engine error: ${line.slice(0, 180)}`;
+      this.recoverFromCrash(reason);
+      return;
+    }
     this.parseOptionLine(line);
     if (this.waiter && this.waiter.match(line)) {
       const w = this.waiter;
@@ -389,6 +433,7 @@ export class StockfishClient {
       const job = this.current;
       this.current = null;
       this.consecutiveFailures = 0;
+      this.lastError = null;
       const lines = [...this.lines.values()].sort((a, b) => a.multipv - b.multipv);
       this.lines.clear();
       job.resolve({ bestmove: best && best !== '(none)' ? best : null, lines });

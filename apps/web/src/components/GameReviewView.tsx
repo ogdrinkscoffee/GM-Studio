@@ -39,9 +39,9 @@ import {
 } from '../engine/variantReplay';
 import { detectOpening } from '../engine/openings';
 import { getVariantDisplayName } from '../engine/variants';
-import { engineAnalyzeCompletedGame, warmUpEngine } from '../engine/engineClient';
+import { engineAnalyzeCompletedGame, resetEngineWorkers, warmUpEngine } from '../engine/engineClient';
+import { computeAdaptiveReviewBudget, isEngineWorkerError } from '../engine/engineGuard';
 import { buildClientLocalMoveExplanation } from '../engine/localCoach';
-import { isOfflineAndroidApkRuntime } from '../utils/androidBridge';
 import { readErrorFromResponse } from '../utils/problemDetails';
 import {
   ArrowLeft,
@@ -141,9 +141,29 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
   const [refutationPlaying, setRefutationPlaying] = useState<boolean>(false);
   const [refutationExtending, setRefutationExtending] = useState<boolean>(false);
   const refutationTokenRef = React.useRef<number>(0);
-  const [reviewMs, setReviewMs] = useState<number>(90);
+  const adaptiveBudget = useMemo(
+    () =>
+      computeAdaptiveReviewBudget({
+        isMobile: isPhoneViewport || isTabletViewport,
+        lowBattery: Boolean(appSettings.batterySaver),
+        deviceMemoryGb:
+          typeof navigator !== 'undefined' && 'deviceMemory' in navigator
+            ? Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory)
+            : undefined
+      }),
+    [isPhoneViewport, isTabletViewport, appSettings.batterySaver]
+  );
+  const [reviewMs, setReviewMs] = useState<number>(adaptiveBudget.tier === 'desktop' ? 250 : 90);
   const [reviewDepthTouched, setReviewDepthTouched] = useState<boolean>(false);
+  const effectiveReviewMs = reviewDepthTouched ? reviewMs : adaptiveBudget.movetimeMs;
+  useEffect(() => {
+    if (!reviewDepthTouched) {
+      setReviewMs(adaptiveBudget.tier === 'desktop' ? 250 : 90);
+    }
+  }, [adaptiveBudget.tier, reviewDepthTouched]);
   const [isReviewing, setIsReviewing] = useState<boolean>(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewRetryTick, setReviewRetryTick] = useState<number>(0);
   const [pgnExported, setPgnExported] = useState<boolean>(false);
   const [jsonExported, setJsonExported] = useState<boolean>(false);
 
@@ -234,19 +254,31 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
     setEnrichedMoves(baseMoves);
     if (baseMoves.length === 0) return;
     setIsReviewing(true);
+    setReviewError(null);
     engineAnalyzeCompletedGame(
       baseMoves,
       game.startFen,
-      reviewMs,
+      effectiveReviewMs,
       reviewDepthTouched,
       () => cancelled,
       { variant: game.variant, startCustomConfig: game.startCustomConfig }
     )
       .then(result => {
-        if (!cancelled) setEnrichedMoves(result);
+        if (!cancelled) {
+          setEnrichedMoves(result);
+          setReviewError(null);
+        }
       })
-      .catch(() => {
-        /* keep the base analysis */
+      .catch(err => {
+        if (!cancelled) {
+          setReviewError(
+            isEngineWorkerError(err)
+              ? err.message
+              : err instanceof Error
+                ? err.message
+                : 'Game review engine failed — retry to restart workers.'
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setIsReviewing(false);
@@ -254,7 +286,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [baseMoves, game.startFen, game.variant, game.startCustomConfig, reviewMs, reviewDepthTouched]);
+  }, [baseMoves, game.startFen, game.variant, game.startCustomConfig, effectiveReviewMs, reviewDepthTouched, reviewRetryTick]);
 
   useEffect(() => {
     refutationTokenRef.current += 1;
@@ -568,6 +600,13 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
     const payload = buildExplainPayload(customQ);
     if (!payload) return;
     const ply = currentMoveIdx;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setCoachErrorByPly(prev => ({
+        ...prev,
+        [ply]: 'Offline — Cloud Coach requires an internet connection. Use Local Breakdown below.'
+      }));
+      return;
+    }
     setCoachLoadingPly(ply);
     setLastQuestionByPly(prev => ({ ...prev, [ply]: customQ }));
     setCoachErrorByPly(prev => {
@@ -601,36 +640,18 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
     }
   };
 
-  const handleUseOfflineBreakdown = async (ply: number) => {
+  const handleUseOfflineBreakdown = (ply: number) => {
     const payload = buildExplainPayload(lastQuestionByPly[ply]);
     if (!payload) return;
     setCoachLoadingPly(ply);
-    const applyLocal = (data: CoachMoveDetail) => {
+    try {
+      const data = buildClientLocalMoveExplanation({ ...payload, coachId: activeCoach.id });
       setCoachDetailsByPly(prev => ({ ...prev, [ply]: data }));
       setCoachErrorByPly(prev => {
         const next = { ...prev };
         delete next[ply];
         return next;
       });
-    };
-    try {
-      if (isOfflineAndroidApkRuntime() && window.location.hostname === 'appassets.androidplatform.net') {
-        applyLocal(buildClientLocalMoveExplanation({ ...payload, coachId: activeCoach.id }));
-        return;
-      }
-      const res = await fetch('/api/coach/offline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'move', ...payload, coachId: activeCoach.id })
-      });
-      if (res.ok) {
-        const data = (await res.json()) as CoachMoveDetail;
-        applyLocal(data);
-      } else {
-        applyLocal(buildClientLocalMoveExplanation({ ...payload, coachId: activeCoach.id }));
-      }
-    } catch {
-      applyLocal(buildClientLocalMoveExplanation({ ...payload, coachId: activeCoach.id }));
     } finally {
       setCoachLoadingPly(null);
     }
@@ -697,7 +718,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
       });
       if (quick.length > 0) setRefutationSteps(quick);
     }
-    engineTopLines(afterFen, 10, 1, 220, { preferredEngine: 'auto' })
+    engineTopLines(afterFen, adaptiveBudget.depth, 1, adaptiveBudget.movetimeMs, { preferredEngine: 'auto' })
       .then(lines => {
         if (refutationTokenRef.current !== reqToken) return;
         const bestLine = lines[0];
@@ -1463,6 +1484,23 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
             {copiedPgn ? <Check className="w-3.5 h-3.5" style={{ color: '#059669' }} /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedPgn ? 'PGN Copied' : 'Copy PGN'}</span>
           </button>
+          {reviewError && (
+            <div role="alert" className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-500">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{reviewError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  resetEngineWorkers();
+                  setReviewError(null);
+                  setReviewRetryTick(n => n + 1);
+                }}
+                className="px-2 py-0.5 rounded border border-rose-500/40 font-bold cursor-pointer shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

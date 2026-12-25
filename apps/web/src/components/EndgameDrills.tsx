@@ -103,6 +103,7 @@ export const EndgameDrills: React.FC = () => {
   const [showTablebase, setShowTablebase] = useState(false);
   const [tablebaseData, setTablebaseData] = useState<TablebaseResponse | null>(null);
   const [tablebaseLoading, setTablebaseLoading] = useState(false);
+  const [tablebaseError, setTablebaseError] = useState<string | null>(null);
   const [liveEvalCp, setLiveEvalCp] = useState<number | null>(null);
   // Incremented on every restart so late engine replies from an old attempt are ignored
   const attemptRef = useRef(0);
@@ -135,29 +136,40 @@ export const EndgameDrills: React.FC = () => {
     if (!showTablebase || pieceCount > 7 || !isOnline || outcome) {
       setTablebaseData(null);
       setTablebaseLoading(false);
+      setTablebaseError(null);
       return;
     }
     const cached = tablebaseCache.get(currentFen);
     if (cached) {
       setTablebaseData(cached);
+      setTablebaseError(null);
       return;
     }
     let active = true;
     setTablebaseLoading(true);
+    setTablebaseError(null);
     fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(currentFen)}`, {
       signal: AbortSignal.timeout(4500)
     })
       .then(res => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new Error(`Tablebase service returned HTTP ${res.status}.`);
         return res.json() as Promise<TablebaseResponse>;
       })
       .then(data => {
         if (!active) return;
         tablebaseCache.set(currentFen, data);
         setTablebaseData(data);
+        setTablebaseError(null);
       })
-      .catch(() => {
-        if (active) setTablebaseData(null);
+      .catch(err => {
+        if (active) {
+          setTablebaseData(null);
+          setTablebaseError(
+            err instanceof Error && err.message
+              ? `Tablebase unavailable: ${err.message} Local Endgame Engine remains active.`
+              : 'Tablebase service unreachable — local Endgame Engine remains active.'
+          );
+        }
       })
       .finally(() => {
         if (active) setTablebaseLoading(false);
@@ -650,6 +662,10 @@ export const EndgameDrills: React.FC = () => {
               ) : tablebaseLoading ? (
                 <div aria-busy="true" aria-label="Querying Syzygy tablebase">
                   <ListItemSkeleton count={3} compact />
+                </div>
+              ) : tablebaseError ? (
+                <div role="alert" style={{ color: '#fb7185' }}>
+                  {tablebaseError}
                 </div>
               ) : !tablebaseData || tablebaseData.moves.length === 0 ? (
                 <div style={{ color: theme.textMutedHex }}>No tablebase lines available for this state.</div>

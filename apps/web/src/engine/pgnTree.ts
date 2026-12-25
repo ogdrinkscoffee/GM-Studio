@@ -9,7 +9,7 @@ import {
   loadChessLenient
 } from './variantReplay';
 
-export type NagBadge = '' | '!' | '!!' | '?' | '?!' | '!?';
+export type NagBadge = '' | '!' | '!!' | '?' | '??' | '?!' | '!?';
 
 export type PgnWarningCode =
   | 'empty_input'
@@ -69,7 +69,7 @@ const NAG_CODE_MAP: Record<string, NagBadge> = {
   $1: '!',
   $2: '?',
   $3: '!!',
-  $4: '?',
+  $4: '??',
   $5: '!?',
   $6: '?!'
 };
@@ -78,6 +78,7 @@ const BADGE_TO_PGN_NAG: Partial<Record<NagBadge, string>> = {
   '!': '$1',
   '?': '$2',
   '!!': '$3',
+  '??': '$4',
   '!?': '$5',
   '?!': '$6'
 };

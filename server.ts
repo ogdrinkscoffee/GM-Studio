@@ -41,6 +41,9 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('X-Download-Options', 'noopen');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
 
   const envDisabled =
     process.env.DISABLE_COOP_COEP === '1' ||
@@ -488,7 +491,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 const DEFAULT_GITHUB_APK_URL =
-  'https://github.com/ogdrinkstea/GM-Studio/releases/latest/download/Grandmaster-Studio-latest.apk';
+  'https://github.com/ogdrinkscoffee/GM-Studio/releases/latest/download/Grandmaster-Studio-latest.apk';
 
 const APK_SHA256_REGEX = /^[0-9a-fA-F]{64}$/;
 
@@ -552,7 +555,7 @@ async function resolvePublicGithubManifest(): Promise<ResolvedApkManifest | null
   }
 
   const ghToken = (process.env.GITHUB_TOKEN || '').trim();
-  const ghRepo = (process.env.GITHUB_REPOSITORY || 'ogdrinkstea/GM-Studio').trim();
+  const ghRepo = (process.env.GITHUB_REPOSITORY || 'ogdrinkscoffee/GM-Studio').trim();
   if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(ghRepo)) {
     cachedPublicGithubManifest = { fetchedAt: Date.now(), manifest: null };
     return null;

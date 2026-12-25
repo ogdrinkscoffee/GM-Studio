@@ -3,6 +3,9 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { isOfflineAndroidApkRuntime } from './utils/androidBridge';
+import '@fontsource-variable/outfit';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 
 const isApkShell = isOfflineAndroidApkRuntime();

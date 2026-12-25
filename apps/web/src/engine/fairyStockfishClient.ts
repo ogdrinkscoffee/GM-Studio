@@ -1,5 +1,12 @@
 import { VariantId } from '../types/chess';
 import type { UciLine, UciSearchResult, UciStrength } from './stockfishClient';
+import {
+  EngineHashOptions,
+  computeFairyHashMb,
+  detectRuntimeEngineOptions,
+  isCriticalEngineLine,
+  validateUciCommandInput
+} from './engineGuard';
 
 /**
  * UCI client for Fairy-Stockfish WASM (and single-threaded Multi-Variant Stockfish WASM fallback
@@ -32,6 +39,8 @@ export interface FairyStockfishClientStatus {
   hasWorker: boolean;
   eloMin: number;
   eloMax: number;
+  hashMb: number;
+  lastError: string | null;
   options: Record<string, string>;
 }
 
@@ -52,7 +61,6 @@ const SEARCH_GRACE_MS = 5000;
 const STOP_GRACE_MS = 1500;
 const MAX_CONSECUTIVE_FAILURES = 3;
 const COOLDOWN_MS = 30000;
-const HASH_MB = 32;
 const DEFAULT_ELO_MIN = 1320;
 const DEFAULT_ELO_MAX = 2850;
 
@@ -90,7 +98,19 @@ const FULL_FAIRY_VARIANTS: ReadonlySet<string> = new Set([
 ]);
 
 export function hasSharedArrayBufferSupport(): boolean {
-  return typeof SharedArrayBuffer !== 'undefined' && (typeof crossOriginIsolated === 'undefined' || crossOriginIsolated !== false);
+  if (typeof SharedArrayBuffer === 'undefined') return false;
+  if (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated === false) {
+    return false;
+  }
+  if (typeof WebAssembly !== 'undefined' && typeof WebAssembly.Memory === 'function') {
+    try {
+      const probe = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+      return probe.buffer instanceof SharedArrayBuffer;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 /**
@@ -198,6 +218,8 @@ export class FairyStockfishClient {
   private eloMin = DEFAULT_ELO_MIN;
   private eloMax = DEFAULT_ELO_MAX;
   private generation = 0;
+  private runtimeOptions: EngineHashOptions = detectRuntimeEngineOptions();
+  private lastError: string | null = null;
 
   get isUnavailable(): boolean {
     if (this.unavailable && this.cooldownUntil > 0 && Date.now() >= this.cooldownUntil) {
@@ -224,8 +246,18 @@ export class FairyStockfishClient {
       hasWorker: this.worker !== null,
       eloMin: this.eloMin,
       eloMax: this.eloMax,
+      hashMb: computeFairyHashMb(this.runtimeOptions),
+      lastError: this.lastError,
       options: { ...this.options }
     };
+  }
+
+  setRuntimeOptions(options: EngineHashOptions): void {
+    this.runtimeOptions = { ...this.runtimeOptions, ...options };
+    const nextHash = String(computeFairyHashMb(this.runtimeOptions));
+    if (this.worker && this.declaredOptions.has('Hash') && this.options['Hash'] !== nextHash) {
+      this.setOption('Hash', nextHash);
+    }
   }
 
   getDeclaredEloBounds(): { min: number; max: number } {
@@ -277,13 +309,30 @@ export class FairyStockfishClient {
 
   warmUp() {
     if (typeof Worker === 'undefined') return;
-    this.ensureReady().catch(() => undefined);
+    this.ensureReady().catch(err => {
+      this.lastError = err instanceof Error ? err.message : String(err);
+    });
   }
 
   search(req: FairySearchRequest, key?: string): Promise<UciSearchResult> {
-    if (this.isUnavailable) return Promise.reject(new Error('Fairy-Stockfish unavailable'));
+    if (this.isUnavailable) {
+      return Promise.reject(new Error(this.lastError || 'Fairy-Stockfish unavailable'));
+    }
     if (!this.supportsUciVariant(req.variant)) {
       return Promise.reject(new Error(`Fairy-Stockfish backend does not support variant "${req.variant}"`));
+    }
+    const validation = validateUciCommandInput(req.fen, req.moves, {
+      allowPockets: true,
+      allowDrops: true,
+      minRanks: 3,
+      maxRanks: 10,
+      minFiles: 3,
+      maxFiles: 10
+    });
+    if (!validation.valid) {
+      const err = new Error(`Invalid Fairy-Stockfish UCI input: ${validation.reason}`);
+      this.lastError = err.message;
+      return Promise.reject(err);
     }
     return new Promise<UciSearchResult>((resolve, reject) => {
       if (key) {
@@ -369,7 +418,7 @@ export class FairyStockfishClient {
       this.waitFor(l => l === 'uciok', INIT_TIMEOUT_MS)
         .then(() => {
           if (this.declaredOptions.has('Hash')) {
-            this.setOption('Hash', String(HASH_MB));
+            this.setOption('Hash', String(computeFairyHashMb(this.runtimeOptions)));
           }
           if (this.declaredOptions.has('Use NNUE')) {
             // Bundled engine runs classic Fairy-Stockfish eval reliably without large external .nnue downloads
@@ -440,9 +489,11 @@ export class FairyStockfishClient {
     this.unavailable = typeof Worker === 'undefined';
     this.cooldownUntil = 0;
     this.consecutiveFailures = 0;
+    this.lastError = null;
   }
 
   private recoverFromCrash(reason: string) {
+    this.lastError = reason;
     this.clearAllTimers();
     this.clearWaiter(new Error(reason));
     this.terminateWorker(true);
@@ -503,6 +554,11 @@ export class FairyStockfishClient {
   }
 
   private onLine(line: string) {
+    if (isCriticalEngineLine(line)) {
+      const reason = `Fairy-Stockfish critical engine error: ${line.slice(0, 180)}`;
+      this.recoverFromCrash(reason);
+      return;
+    }
     this.parseOptionLine(line);
 
     if (this.waiter && this.waiter.match(line)) {
@@ -527,6 +583,7 @@ export class FairyStockfishClient {
       const job = this.current;
       this.current = null;
       this.consecutiveFailures = 0;
+      this.lastError = null;
       const lines = [...this.lines.values()].sort((a, b) => a.multipv - b.multipv);
       this.lines.clear();
       const resolvedBest = best && best !== '(none)' ? best : null;

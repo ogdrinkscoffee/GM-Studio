@@ -7,11 +7,27 @@ import {
 } from './asyncStorage';
 
 const DB_NAME = 'gm_studio_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'studio_data';
+const GAMES_STORE_NAME = 'games';
 const MATCHES_KEY = 'matches_v1';
 export const LEGACY_MATCHES_LOCALSTORAGE_KEY = 'gm_chess_matches';
 export const CORRUPT_MATCHES_BACKUP_KEY = 'gm_chess_matches_corrupt_backup_v1';
+
+export interface MatchQueryOptions {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  variant?: string;
+}
+
+export interface MatchQueryPageResult {
+  items: GameHistoryItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
 
 function openStudioDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -25,14 +41,40 @@ function openStudioDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
+      if (!db.objectStoreNames.contains(GAMES_STORE_NAME)) {
+        const gamesStore = db.createObjectStore(GAMES_STORE_NAME, { keyPath: 'id' });
+        gamesStore.createIndex('date', 'date', { unique: false });
+        gamesStore.createIndex('opponentName', 'opponentName', { unique: false });
+        gamesStore.createIndex('variant', 'variant', { unique: false });
+        gamesStore.createIndex('result', 'result', { unique: false });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
   });
 }
 
-function readIdbMatches(db: IDBDatabase): Promise<GameHistoryItem[] | null> {
+function readIdbGames(db: IDBDatabase): Promise<GameHistoryItem[]> {
   return new Promise((resolve, reject) => {
+    const tx = db.transaction(GAMES_STORE_NAME, 'readonly');
+    const store = tx.objectStore(GAMES_STORE_NAME);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const rows = Array.isArray(req.result) ? (req.result as GameHistoryItem[]) : [];
+      // Newest first by date, then id.
+      rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id || '').localeCompare(a.id || ''));
+      resolve(rows);
+    };
+    req.onerror = () => reject(req.error ?? new Error('Failed to read IndexedDB games store'));
+  });
+}
+
+function readLegacyIdbArray(db: IDBDatabase): Promise<GameHistoryItem[] | null> {
+  return new Promise((resolve, reject) => {
+    if (!db.objectStoreNames.contains(STORE_NAME)) {
+      resolve(null);
+      return;
+    }
     const tx = db.transaction(STORE_NAME, 'readonly');
     const store = tx.objectStore(STORE_NAME);
     const req = store.get(MATCHES_KEY);
@@ -40,25 +82,33 @@ function readIdbMatches(db: IDBDatabase): Promise<GameHistoryItem[] | null> {
       const res = req.result;
       resolve(Array.isArray(res) ? (res as GameHistoryItem[]) : null);
     };
-    req.onerror = () => reject(req.error ?? new Error('Failed to read IndexedDB matches'));
+    req.onerror = () => reject(req.error ?? new Error('Failed to read legacy IndexedDB matches'));
   });
 }
 
-function writeIdbMatches(db: IDBDatabase, matches: GameHistoryItem[]): Promise<void> {
+function writeIdbMatchesAtomic(db: IDBDatabase, matches: GameHistoryItem[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    store.put(matches, MATCHES_KEY);
+    const tx = db.transaction([GAMES_STORE_NAME, STORE_NAME], 'readwrite');
+    const gamesStore = tx.objectStore(GAMES_STORE_NAME);
+    gamesStore.clear();
+    for (const game of matches) {
+      if (game && typeof game.id === 'string' && game.id.trim().length > 0) {
+        gamesStore.put(game);
+      }
+    }
+    // Keep v1 mirror updated for safe rollback compatibility.
+    tx.objectStore(STORE_NAME).put(matches, MATCHES_KEY);
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('Failed to write IndexedDB matches'));
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to commit IndexedDB matches transaction'));
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB matches transaction aborted'));
   });
 }
 
 function deleteIdbMatches(db: IDBDatabase): Promise<void> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    store.delete(MATCHES_KEY);
+    const tx = db.transaction([GAMES_STORE_NAME, STORE_NAME], 'readwrite');
+    tx.objectStore(GAMES_STORE_NAME).clear();
+    tx.objectStore(STORE_NAME).delete(MATCHES_KEY);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('Failed to clear IndexedDB matches'));
   });
@@ -71,16 +121,64 @@ export function readLegacyMatchesSync(fallback: GameHistoryItem[]): GameHistoryI
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? (parsed as GameHistoryItem[]) : fallback;
-  } catch {
+  } catch (err) {
     if (raw) {
       try {
         localStorage.setItem(CORRUPT_MATCHES_BACKUP_KEY, raw);
-      } catch {
-        // ignore backup write errors
+      } catch (backupErr) {
+        reportStorageIssue({
+          key: CORRUPT_MATCHES_BACKUP_KEY,
+          quotaExceeded: isQuotaExceededError(backupErr),
+          message: `Failed to preserve corrupt match backup: ${backupErr instanceof Error ? backupErr.message : String(backupErr)}`
+        });
       }
     }
+    reportStorageIssue({
+      key: LEGACY_MATCHES_LOCALSTORAGE_KEY,
+      quotaExceeded: false,
+      message: `Legacy match history was corrupt and backed up: ${err instanceof Error ? err.message : String(err)}`
+    });
     return fallback;
   }
+}
+
+export function paginateAndFilterMatches(
+  matches: GameHistoryItem[],
+  options: MatchQueryOptions = {}
+): MatchQueryPageResult {
+  const pageSize = Math.max(1, Math.min(200, Math.floor(options.pageSize ?? 25)));
+  const search = (options.search ?? '').trim().toLowerCase();
+  const variantFilter = (options.variant ?? '').trim().toLowerCase();
+
+  const filtered = matches.filter(game => {
+    if (variantFilter && variantFilter !== 'all' && (game.variant || '').toLowerCase() !== variantFilter) {
+      return false;
+    }
+    if (!search) return true;
+    const hay = `${game.opponentName || ''} ${game.date || ''} ${game.variant || ''} ${game.timeControl || ''} ${game.result || ''}`.toLowerCase();
+    return hay.includes(search);
+  });
+
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.max(1, Math.min(totalPages, Math.floor(options.page ?? 1)));
+  const start = (page - 1) * pageSize;
+
+  return {
+    items: filtered.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    totalPages
+  };
+}
+
+export async function queryMatchesPage(
+  fallback: GameHistoryItem[],
+  options: MatchQueryOptions = {}
+): Promise<MatchQueryPageResult> {
+  const all = await loadMatchesFromStorage(fallback);
+  return paginateAndFilterMatches(all, options);
 }
 
 export async function loadMatchesFromStorage(fallback: GameHistoryItem[]): Promise<GameHistoryItem[]> {
@@ -88,30 +186,43 @@ export async function loadMatchesFromStorage(fallback: GameHistoryItem[]): Promi
   try {
     const db = await openStudioDb();
     try {
-      const idbList = await readIdbMatches(db);
-      if (idbList && idbList.length > 0) {
+      const indexedGames = await readIdbGames(db);
+      const legacyIdbList = indexedGames.length === 0 ? await readLegacyIdbArray(db) : null;
+      const baseList = indexedGames.length > 0 ? indexedGames : (legacyIdbList ?? []);
+
+      if (baseList.length > 0) {
+        let merged = baseList;
         if (legacy.length > 0) {
-          const seen = new Set(idbList.map(g => g.id));
-          const merged = [...idbList, ...legacy.filter(g => !seen.has(g.id))];
-          if (merged.length > idbList.length) {
-            await writeIdbMatches(db, merged);
-          }
+          const seen = new Set(baseList.map(g => g.id));
+          merged = [...baseList, ...legacy.filter(g => !seen.has(g.id))];
+        }
+        if (indexedGames.length === 0 || merged.length > baseList.length) {
+          await writeIdbMatchesAtomic(db, merged);
+        }
+        if (legacy.length > 0) {
           try {
             localStorage.removeItem(LEGACY_MATCHES_LOCALSTORAGE_KEY);
-          } catch {
-            // ignore storage errors
+          } catch (rmErr) {
+            reportStorageIssue({
+              key: LEGACY_MATCHES_LOCALSTORAGE_KEY,
+              quotaExceeded: false,
+              message: `Could not clear migrated legacy matches key: ${rmErr instanceof Error ? rmErr.message : String(rmErr)}`
+            });
           }
-          return merged;
         }
-        return idbList;
+        return merged;
       }
 
       if (legacy.length > 0) {
-        await writeIdbMatches(db, legacy);
+        await writeIdbMatchesAtomic(db, legacy);
         try {
           localStorage.removeItem(LEGACY_MATCHES_LOCALSTORAGE_KEY);
-        } catch {
-          // ignore storage errors
+        } catch (rmErr) {
+          reportStorageIssue({
+            key: LEGACY_MATCHES_LOCALSTORAGE_KEY,
+            quotaExceeded: false,
+            message: `Could not clear migrated legacy matches key: ${rmErr instanceof Error ? rmErr.message : String(rmErr)}`
+          });
         }
         return legacy;
       }
@@ -120,7 +231,12 @@ export async function loadMatchesFromStorage(fallback: GameHistoryItem[]): Promi
     } finally {
       db.close();
     }
-  } catch {
+  } catch (err) {
+    reportStorageIssue({
+      key: MATCHES_KEY,
+      quotaExceeded: isQuotaExceededError(err),
+      message: `IndexedDB match read failed; using available local cache: ${err instanceof Error ? err.message : String(err)}`
+    });
     return legacy.length > 0 ? legacy : fallback;
   }
 }
@@ -129,19 +245,23 @@ export async function saveMatchesToStorage(matches: GameHistoryItem[]): Promise<
   try {
     const db = await openStudioDb();
     try {
-      await writeIdbMatches(db, matches);
+      await writeIdbMatchesAtomic(db, matches);
       try {
         localStorage.removeItem(LEGACY_MATCHES_LOCALSTORAGE_KEY);
-      } catch {
-        // ignore legacy cleanup errors
+      } catch (rmErr) {
+        reportStorageIssue({
+          key: LEGACY_MATCHES_LOCALSTORAGE_KEY,
+          quotaExceeded: false,
+          message: `Could not remove legacy matches key after IndexedDB commit: ${rmErr instanceof Error ? rmErr.message : String(rmErr)}`
+        });
       }
       broadcastCrossTabUpdate('matches');
-      return { ok: true, quotaExceeded: false, key: MATCHES_KEY, backend: 'indexedDB' };
+      return { ok: true, quotaExceeded: false, key: GAMES_STORE_NAME, backend: 'indexedDB' };
     } finally {
       db.close();
     }
   } catch (idbErr) {
-    // Fallback to localStorage if IndexedDB is unavailable (e.g. restricted webview/private mode)
+    // Fallback to localStorage only if IndexedDB itself is unavailable (restricted webview/private mode).
     try {
       localStorage.setItem(LEGACY_MATCHES_LOCALSTORAGE_KEY, JSON.stringify(matches));
       broadcastCrossTabUpdate('matches');
@@ -181,8 +301,12 @@ export async function saveMatchesToStorage(matches: GameHistoryItem[]): Promise<
 export async function clearMatchesStorage(): Promise<void> {
   try {
     localStorage.removeItem(LEGACY_MATCHES_LOCALSTORAGE_KEY);
-  } catch {
-    // ignore storage errors
+  } catch (err) {
+    reportStorageIssue({
+      key: LEGACY_MATCHES_LOCALSTORAGE_KEY,
+      quotaExceeded: false,
+      message: `Failed to clear legacy matches key: ${err instanceof Error ? err.message : String(err)}`
+    });
   }
   try {
     const db = await openStudioDb();
@@ -191,7 +315,11 @@ export async function clearMatchesStorage(): Promise<void> {
     } finally {
       db.close();
     }
-  } catch {
-    // ignore IDB errors
+  } catch (err) {
+    reportStorageIssue({
+      key: GAMES_STORE_NAME,
+      quotaExceeded: false,
+      message: `Failed to clear IndexedDB matches store: ${err instanceof Error ? err.message : String(err)}`
+    });
   }
 }

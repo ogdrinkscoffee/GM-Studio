@@ -330,9 +330,9 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                       <td className="py-2">Server-side proxy only; no API keys on client</td>
                     </tr>
                     <tr>
-                      <td className="py-2 pr-3 font-mono font-semibold" style={{ color: theme.textPrimary }}>Google Fonts</td>
-                      <td className="py-2 pr-3">UI &amp; monospace typography</td>
-                      <td className="py-2">Standard CSS font delivery</td>
+                      <td className="py-2 pr-3 font-mono font-semibold" style={{ color: theme.textPrimary }}>Self-Hosted Fonts</td>
+                      <td className="py-2 pr-3">Outfit, Plus Jakarta Sans &amp; JetBrains Mono</td>
+                      <td className="py-2">Bundled locally (zero CDN network calls)</td>
                     </tr>
                   </tbody>
                 </table>
@@ -355,10 +355,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 <Cpu className="w-4 h-4 shrink-0 mt-0.5" style={{ color: theme.accentHex }} />
                 <div>
                   <div className="font-bold text-xs" style={{ color: theme.textPrimary }}>
-                    Stockfish Engine Notice (GNU GPL v3)
+                    Stockfish &amp; Fairy-Stockfish Engine Notice (GNU GPL v3)
                   </div>
                   <p className="mt-1">
-                    Includes Stockfish 19 WebAssembly compiled engine binaries distributed under the GNU General Public License v3. The full license text is bundled in the application distribution (<code className="font-mono">/stockfish/COPYING.txt</code>).
+                    Includes Stockfish 19 and Fairy-Stockfish WebAssembly compiled engine binaries distributed under the GNU General Public License v3. Full license texts and attributions are bundled in the distribution (<code className="font-mono">/stockfish/COPYING.txt</code>, <code className="font-mono">/fairy-stockfish/Copying.txt</code>, <code className="font-mono">/fairy-stockfish/AUTHORS</code>, and <code className="font-mono">/fairy-stockfish-mv/Copying.txt</code>). Corresponding source code is available at <code className="font-mono">https://github.com/ogdrinkscoffee/GM-Studio</code>.
                   </p>
                 </div>
               </div>

@@ -8,7 +8,6 @@ import { AdaptivePosture, resolveAdaptiveBot } from '../engine/adaptiveBot';
 import { COACH_ROSTER, getCoachDefinition } from '../engine/coaches';
 import { buildClientOfflineCoachReport } from '../engine/localCoach';
 import { engineTopLines } from '../engine/engineClient';
-import { isOfflineAndroidApkRuntime } from '../utils/androidBridge';
 import { readErrorFromResponse } from '../utils/problemDetails';
 import { CoachCardSkeleton, ListItemSkeleton } from './ui/Skeleton';
 import {
@@ -372,6 +371,11 @@ export const CoachView: React.FC<CoachViewProps> = ({
     const reqId = ++coachReqRef.current;
     const effectiveGoal = questionText || userGoal;
     setLastCoachQuestion(effectiveGoal);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setApiNotice(null);
+      setCoachError('Offline — Cloud Coach requires internet access. Use the Local Coach Report button instead.');
+      return;
+    }
     setCoachError(null);
     setApiNotice(null);
     setIsLoading(true);
@@ -454,35 +458,8 @@ export const CoachView: React.FC<CoachViewProps> = ({
     };
 
     try {
-      if (isOfflineAndroidApkRuntime() && window.location.hostname === 'appassets.androidplatform.net') {
-        applyOfflineReport(buildClientOfflineCoachReport(params));
-        return;
-      }
-      const res = await fetch('/api/coach/offline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'analyze',
-          coachId: params.coachId,
-          userRating: params.userRating,
-          userGoal: params.userGoal,
-          pgn: latestGame ? latestGame.pgn : '',
-          variant: params.variant,
-          playerColor: params.playerColor,
-          blunders: latestGame?.blundersCount ? Array(latestGame.blundersCount).fill('blunder') : []
-        })
-      });
-      if (!mountedRef.current) return;
-      if (res.ok) {
-        const data = await res.json();
-        applyOfflineReport(data);
-      } else {
-        applyOfflineReport(buildClientOfflineCoachReport(params));
-      }
-    } catch {
-      if (mountedRef.current) {
-        applyOfflineReport(buildClientOfflineCoachReport(params));
-      }
+      applyOfflineReport(buildClientOfflineCoachReport(params));
+      setApiNotice('Local Grandmaster Coach active (works fully offline).');
     } finally {
       if (mountedRef.current) {
         setLoadingOfflineCoach(false);

@@ -271,10 +271,13 @@ test('engineClient isolates search and analysis worker lane failures cleanly', a
 
   try {
     const chess = new Chess();
-    // 3 search-lane worker crashes put ONLY 'search' into cooldown while falling back cleanly to JS
+    // 3 search-lane worker crashes must reject explicitly (no silent main-thread fallback, Q10)
+    // and put ONLY 'search' into cooldown.
     for (let i = 0; i < 3; i++) {
-      const searchRes = await engineSearch(chess, 1, 60, { allowStockfish: false });
-      assert.ok(searchRes.bestMove, 'Main-thread fallback must still produce a valid search move');
+      await assert.rejects(
+        () => engineSearch(chess, 1, 60, { allowStockfish: false }),
+        /Engine worker lane "search"/i
+      );
     }
 
     const statusAfterSearchErrors = getEngineRuntimeStatus();

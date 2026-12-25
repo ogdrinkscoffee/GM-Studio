@@ -44,6 +44,7 @@ import {
 } from './engineOps';
 import { fairyStockfish, getFairyUciVariantConfig } from './fairyStockfishClient';
 import { UciLine, UciSearchResult, UciStrength, stockfish } from './stockfishClient';
+import { EngineHashOptions, EngineWorkerError } from './engineGuard';
 import {
   CrazyhousePockets,
   addPocketPiece,
@@ -150,7 +151,29 @@ function recordActiveBotConfig(elo: number, playStyle?: BotPlayStyle | string, b
   return cfg;
 }
 
-function runOnMainThread(p: PendingRequest) {
+function isHeadlessNonBrowser(): boolean {
+  return typeof Worker === 'undefined' && typeof window === 'undefined';
+}
+
+function failLaneRequest(
+  lane: Lane,
+  p: PendingRequest,
+  code: EngineWorkerError['code'],
+  message: string
+) {
+  p.reject(new EngineWorkerError(lane, code, message, true));
+}
+
+function runOnMainThreadOnlyInHeadless(lane: Lane, p: PendingRequest) {
+  if (!isHeadlessNonBrowser()) {
+    failLaneRequest(
+      lane,
+      p,
+      'WORKER_UNAVAILABLE',
+      `Engine worker lane "${lane}" is unavailable. Retry or reset the engine.`
+    );
+    return;
+  }
   globalThis.setTimeout(() => {
     try {
       p.resolve(runEngineRequest(p.req));
@@ -201,8 +224,11 @@ function getWorker(lane: Lane): Worker | null {
       state.pending.delete(id);
       clearPendingTimer(p);
       state.consecutiveFailures = 0;
-      if (error !== undefined) runOnMainThread(p);
-      else p.resolve(result);
+      if (error !== undefined) {
+        failLaneRequest(lane, p, 'WORKER_ERROR', error || `Engine worker lane "${lane}" returned an error.`);
+      } else {
+        p.resolve(result);
+      }
     };
     worker.onerror = () => {
       if (state.worker !== worker) return;
@@ -217,9 +243,18 @@ function getWorker(lane: Lane): Worker | null {
       const outstanding = [...state.pending.values()];
       state.pending.clear();
       outstanding.forEach(p => clearPendingTimer(p));
-      registerLaneFailure(state);
-      // Complete affected requests via main-thread fallback; other lanes stay healthy.
-      outstanding.forEach(runOnMainThread);
+      const inCooldown = registerLaneFailure(state);
+      // Surface explicit typed error instead of silently dropping to main thread (Q10, Q39).
+      outstanding.forEach(p =>
+        failLaneRequest(
+          lane,
+          p,
+          inCooldown ? 'WORKER_COOLDOWN' : 'WORKER_CRASHED',
+          inCooldown
+            ? `Engine worker lane "${lane}" crashed repeatedly and entered cooldown. Retry to reset.`
+            : `Engine worker lane "${lane}" crashed unexpectedly. Retry to respawn.`
+        )
+      );
     };
     state.worker = worker;
     return worker;
@@ -242,12 +277,17 @@ function request<T>(lane: Lane, req: EngineRequest): Promise<T> {
       generation: state.generation
     };
     if (state.cooldownUntil > Date.now()) {
-      runOnMainThread(p);
+      failLaneRequest(
+        lane,
+        p,
+        'WORKER_COOLDOWN',
+        `Engine worker lane "${lane}" is temporarily paused after repeated failures. Retry to reset.`
+      );
       return;
     }
     const worker = getWorker(lane);
     if (!worker) {
-      runOnMainThread(p);
+      runOnMainThreadOnlyInHeadless(lane, p);
       return;
     }
     const id = nextId++;
@@ -258,14 +298,24 @@ function request<T>(lane: Lane, req: EngineRequest): Promise<T> {
       if (state.pending.get(id) !== p) return;
       state.pending.delete(id);
       p.timer = null;
-      runOnMainThread(p);
+      failLaneRequest(
+        lane,
+        p,
+        'WORKER_TIMEOUT',
+        `Engine worker lane "${lane}" timed out after ${Math.round(LANE_REQUEST_TIMEOUT_MS / 1000)}s.`
+      );
     }, LANE_REQUEST_TIMEOUT_MS);
     try {
       worker.postMessage({ id, req });
-    } catch {
+    } catch (err) {
       state.pending.delete(id);
       clearPendingTimer(p);
-      runOnMainThread(p);
+      failLaneRequest(
+        lane,
+        p,
+        'WORKER_ERROR',
+        `Failed to dispatch request to "${lane}" worker: ${err instanceof Error ? err.message : String(err)}`
+      );
     }
   });
 }
@@ -369,6 +419,12 @@ export function warmUpEngine(variant?: VariantId) {
   } else {
     stockfish.warmUp();
   }
+}
+
+/** Update dynamic Hash sizing across Stockfish 19 and Fairy-Stockfish (battery/mobile/desktop). */
+export function setEngineRuntimeOptions(options: EngineHashOptions): void {
+  stockfish.setRuntimeOptions(options);
+  fairyStockfish.setRuntimeOptions(options);
 }
 
 /** Stockfish 19 only knows standard chess: one king each, <=16 men and <=8 pawns per side, no back-rank pawns. */

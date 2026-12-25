@@ -39,6 +39,24 @@ export type ParsePgnResult =
 
 const RESULTS: GameHistoryItem['result'][] = ['1-0', '0-1', '1/2-1/2', '*'];
 
+export const MAX_PGN_BYTES = 512 * 1024;
+export const MAX_PGN_PLIES = 1000;
+export const MAX_PGN_COMMENT_CHARS = 2000;
+
+/**
+ * Strip HTML/markup tags and control characters from PGN comments so imported text
+ * is strictly plain text everywhere it is displayed or exported.
+ */
+export function sanitizePgnComment(raw: string): string {
+  if (!raw) return '';
+  const withoutControls = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  const withoutTags = withoutControls.replace(/<[^>]*>/g, '');
+  const collapsed = withoutTags.replace(/\s+/g, ' ').trim();
+  return collapsed.length > MAX_PGN_COMMENT_CHARS
+    ? collapsed.slice(0, MAX_PGN_COMMENT_CHARS)
+    : collapsed;
+}
+
 function formatDate(raw: string | undefined): string {
   const m = raw?.match(/^(\d{4})[.\-/](\d{2})[.\-/](\d{2})$/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -87,6 +105,13 @@ export function parsePgn(text: string, options: ParsePgnOptions = {}): ParsePgnR
   if (!text || !text.trim()) {
     return { ok: false, error: 'Paste a PGN first.' };
   }
+  const byteLength = new TextEncoder().encode(text).byteLength;
+  if (byteLength > MAX_PGN_BYTES) {
+    return {
+      ok: false,
+      error: `PGN is too large (${Math.round(byteLength / 1024)} KB). Maximum allowed size is ${Math.round(MAX_PGN_BYTES / 1024)} KB.`
+    };
+  }
 
   const doc = parsePgnTree(text);
   const headers = doc.headers;
@@ -120,16 +145,27 @@ export function parsePgn(text: string, options: ParsePgnOptions = {}): ParsePgnR
     };
   }
 
-  const moves: MoveAnalysis[] = doc.moves.map(m => ({
-    san: m.san,
-    from: m.from,
-    to: m.to,
-    ...(m.promotion ? { promotion: m.promotion } : {}),
-    classification: 'good',
-    evalBefore: 0,
-    evalAfter: 0,
-    ...(m.comment ? { coachExplanation: m.comment } : {})
-  }));
+  if (doc.moves.length > MAX_PGN_PLIES) {
+    return {
+      ok: false,
+      error: `PGN has ${doc.moves.length} plies, exceeding the safe limit of ${MAX_PGN_PLIES} plies.`,
+      warnings: doc.warnings
+    };
+  }
+
+  const moves: MoveAnalysis[] = doc.moves.map(m => {
+    const cleanComment = m.comment ? sanitizePgnComment(m.comment) : '';
+    return {
+      san: m.san,
+      from: m.from,
+      to: m.to,
+      ...(m.promotion ? { promotion: m.promotion } : {}),
+      classification: 'good',
+      evalBefore: 0,
+      evalAfter: 0,
+      ...(cleanComment ? { coachExplanation: cleanComment } : {})
+    };
+  });
 
   const snap = replayVariantHistory(doc.startFen, doc.variant, moves, moves.length);
   const endResult = resolveVariantGameOverResult(snap.chess, doc.variant, {

@@ -14,20 +14,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'brand-logo.png',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png'
-        ],
+        includeAssets: [],
+        includeManifestIcons: false,
         manifest: {
           id: '/',
           name: 'Grandmaster Studio',
           short_name: 'GM Studio',
           description:
-            'High-performance offline chess dashboard featuring Stockfish analysis, 36 variants, adaptive puzzle trainer, AI coach, and encrypted sync.',
+            'High-performance offline chess dashboard featuring Stockfish analysis, 76 variants, adaptive puzzle trainer, AI coach, and encrypted sync.',
           start_url: '/',
           scope: '/',
           display: 'standalone',
@@ -65,23 +59,10 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
-          globPatterns: ['**/*.{js,css,html,svg,png,ico,wasm,json,webmanifest}'],
+          globPatterns: ['**/*.{js,css,html,svg,png,ico,wasm,woff2,json,webmanifest}'],
           globIgnores: ['**/downloads/**'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts',
-                expiration: {
-                  maxEntries: 20,
-                  maxAgeSeconds: 60 * 60 * 24 * 365
-                }
-              }
-            }
-          ]
+          navigateFallbackDenylist: [/^\/api\//]
         },
         devOptions: {
           enabled: false,

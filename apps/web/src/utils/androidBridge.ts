@@ -97,9 +97,9 @@ declare global {
 }
 
 export const DEV_AI_STUDIO_APP_URL =
-  'https://ais-dev-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app';
+  'https://ais-dev-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app';
 export const SHARED_AI_STUDIO_APP_URL =
-  'https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app';
+  'https://ais-pre-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app';
 
 export function getTrustedAiStudioHosts(): string[] {
   const hosts = new Set<string>();

@@ -59,6 +59,11 @@ export const OnlineGamesModal: React.FC<OnlineGamesModalProps> = ({ isOpen, user
   if (!isOpen) return null;
 
   const loadGames = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setGames(null);
+      setError('You are offline. Reconnect to load games from Chess.com or Lichess.');
+      return;
+    }
     setLoading(true);
     setError(null);
     setSelectedIdx(null);

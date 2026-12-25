@@ -222,10 +222,10 @@ test('normalizeUpdateState validates statuses, clamps progress, and sanitizes sh
   const githubFallback = normalizeUpdateState({
     status: 'available',
     updateSource: 'github_release',
-    releaseUrl: 'https://github.com/ogdrinkstea/GM-Studio/releases/latest'
+    releaseUrl: 'https://github.com/ogdrinkscoffee/GM-Studio/releases/latest'
   });
   assert.equal(githubFallback.updateSource, 'github_release');
-  assert.equal(githubFallback.releaseUrl, 'https://github.com/ogdrinkstea/GM-Studio/releases/latest');
+  assert.equal(githubFallback.releaseUrl, 'https://github.com/ogdrinkscoffee/GM-Studio/releases/latest');
 
   const rejectedInsecure = normalizeUpdateState({
     updateSource: 'evil_source' as never,

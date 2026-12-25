@@ -11,13 +11,13 @@ val resolvedVersionName = (project.findProperty("appVersionName") as String?)?.t
 val resolvedGithubRepo = (
     (project.findProperty("githubRepo") as String?)?.takeIf { it.isNotBlank() }
         ?: System.getenv("GITHUB_REPOSITORY")?.takeIf { it.isNotBlank() }
-        ?: "ogdrinkstea/GM-Studio"
+        ?: "ogdrinkscoffee/GM-Studio"
     ).replace("\"", "")
 val resolvedWebAppUrl = (
     (project.findProperty("webAppUrl") as String?)?.takeIf { it.isNotBlank() }
         ?: System.getenv("VITE_WEB_APP_URL")?.takeIf { it.isNotBlank() }
         ?: System.getenv("WEB_APP_URL")?.takeIf { it.isNotBlank() }
-        ?: "https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app"
+        ?: "https://ais-pre-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app"
     ).trimEnd('/').replace("\"", "")
 val resolvedWebAppHost = try {
     (URI(resolvedWebAppUrl).host ?: "").lowercase().replace("\"", "")
@@ -26,11 +26,11 @@ val resolvedWebAppHost = try {
 }
 val devWebAppHost = (
     (project.findProperty("devWebAppHost") as String?)?.takeIf { it.isNotBlank() }
-        ?: "ais-dev-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app"
+        ?: "ais-dev-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app"
     ).replace("\"", "")
 val preWebAppHost = (
     (project.findProperty("preWebAppHost") as String?)?.takeIf { it.isNotBlank() }
-        ?: "ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app"
+        ?: "ais-pre-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app"
     ).replace("\"", "")
 
 val releaseKeystorePath = (project.findProperty("releaseKeystorePath") as String?)?.takeIf { it.isNotBlank() }
@@ -152,7 +152,20 @@ android {
         jvmTarget = "17"
     }
 
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
+        }
+    }
+
     packaging {
+        jniLibs {
+            // Uncompressed native libraries enable 16KB page-size alignment on Android 15+.
+            useLegacyPackaging = false
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

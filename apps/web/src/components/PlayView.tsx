@@ -36,8 +36,9 @@ import {
 import { PROGRESS_EVENT } from '../engine/progressEvents';
 import { hasOpenModalDialog, resolvePlayViewShortcut } from '../engine/keyboardShortcuts';
 import { buildClientLocalMoveExplanation } from '../engine/localCoach';
-import { engineAnalyzeCustomMove, engineAnalyzeMove, engineGetAIMove, engineGetCustomAIMove, engineSearch, engineSearchCustom, warmUpEngine } from '../engine/engineClient';
-import { isOfflineAndroidApkRuntime } from '../utils/androidBridge';
+import { engineAnalyzeCustomMove, engineAnalyzeMove, engineGetAIMove, engineGetCustomAIMove, engineSearch, engineSearchCustom, resetEngineWorkers, warmUpEngine } from '../engine/engineClient';
+import { isEngineWorkerError } from '../engine/engineGuard';
+import { AutomaticDrawReason, ClaimableDrawReason, evaluateDrawState } from '../engine/drawRules';
 import { readErrorFromResponse } from '../utils/problemDetails';
 import {
   CHESS_VARIANTS,
@@ -98,6 +99,33 @@ import {
   resolveBoardFlippedForMatch,
   useActiveMatchPersistence
 } from '../hooks/useActiveMatchPersistence';
+
+function formatAutoDrawReason(reason: AutomaticDrawReason | null): string {
+  switch (reason) {
+    case 'stalemate':
+      return 'stalemate';
+    case 'insufficient_material':
+      return 'draw (insufficient material)';
+    case 'fivefold_repetition':
+      return 'draw (fivefold repetition)';
+    case 'seventyfive_move':
+      return 'draw (75-move rule)';
+    default:
+      return 'draw';
+  }
+}
+
+function formatClaimableDrawNotice(reasons: ClaimableDrawReason[]): string {
+  const label = reasons.includes('threefold_repetition')
+    ? 'threefold repetition'
+    : '50-move rule';
+  return `Draw claimable (${label}) — click Draw to claim.`;
+}
+
+function isMandatoryChessGameOver(board: Chess): boolean {
+  if (board.isCheckmate()) return true;
+  return evaluateDrawState(board).isAutomaticDraw;
+}
 
 interface PlayViewProps {
   initialVariant?: VariantId;
@@ -1774,15 +1802,20 @@ export const PlayView: React.FC<PlayViewProps> = ({
         setIsPlacingDuck(true);
       }
 
-      if (activeChess.isGameOver()) {
+      if (activeChess.isCheckmate()) {
         updatePremoveQueue([]);
-        if (activeChess.isCheckmate()) {
-          const result = activeChess.turn() === 'w' ? '0-1' : '1-0';
-          finishGame(result, 'checkmate');
-        } else if (activeChess.isDraw()) {
-          finishGame('1/2-1/2', 'stalemate / draw');
-        }
+        const result = activeChess.turn() === 'w' ? '0-1' : '1-0';
+        finishGame(result, 'checkmate');
         return;
+      }
+      const moveDrawState = evaluateDrawState(activeChess);
+      if (moveDrawState.isAutomaticDraw) {
+        updatePremoveQueue([]);
+        finishGame('1/2-1/2', formatAutoDrawReason(moveDrawState.automaticReason));
+        return;
+      }
+      if (moveDrawState.isClaimableDraw) {
+        setHintText(formatClaimableDrawNotice(moveDrawState.claimableReasons));
       }
 
       if (
@@ -1886,9 +1919,17 @@ export const PlayView: React.FC<PlayViewProps> = ({
     aiRequestTokenRef.current += 1;
     const requestToken = aiRequestTokenRef.current;
     const requestFen = currentBoard.fen();
+    let botErrorMessage: string | null = null;
     const botMoveRequest = openingBookMove
       ? Promise.resolve(openingBookMove)
-      : engineGetAIMove(currentBoard, liveBot, engineOpts()).catch(() => null);
+      : engineGetAIMove(currentBoard, liveBot, engineOpts()).catch(err => {
+          botErrorMessage = isEngineWorkerError(err)
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : 'Engine worker failed to compute a reply.';
+          return null;
+        });
     const effectiveDelay = delay;
 
     aiTimerRef.current = setTimeout(() => {
@@ -1897,7 +1938,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
       if (
         requestToken !== aiRequestTokenRef.current ||
         gen !== matchGenRef.current ||
-        currentBoard.isGameOver() ||
+        isMandatoryChessGameOver(currentBoard) ||
         gameOverRef.current ||
         currentBoard.fen() !== requestFen
       ) {
@@ -1905,6 +1946,12 @@ export const PlayView: React.FC<PlayViewProps> = ({
         return;
       }
       setIsEvaluating(false);
+
+      if (!botMove && botErrorMessage) {
+        resetEngineWorkers();
+        setHintText(`Engine error: ${botErrorMessage}`);
+        return;
+      }
 
       if (botMove) {
         handleMakeMoveRef.current({
@@ -1941,7 +1988,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
         if (
           gen === matchGenRef.current &&
           !gameOverRef.current &&
-          !currentBoard.isGameOver() &&
+          !isMandatoryChessGameOver(currentBoard) &&
           currentBoard.turn() === activeColor &&
           selectedVariantRef.current !== 'duck_chess' &&
           premoveQueueRef.current.length > 0
@@ -1954,7 +2001,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
               gen !== matchGenRef.current ||
               gameOverRef.current ||
               queue.length === 0 ||
-              currentBoard.isGameOver() ||
+              isMandatoryChessGameOver(currentBoard) ||
               currentBoard.turn() !== colorNow
             ) {
               return;
@@ -2418,14 +2465,19 @@ export const PlayView: React.FC<PlayViewProps> = ({
     pendingAnalysesRef.current.add(dropJob);
     dropJob.finally(() => pendingAnalysesRef.current.delete(dropJob));
 
-    if (droppedBoard.isGameOver()) {
+    if (droppedBoard.isCheckmate()) {
       updatePremoveQueue([]);
-      if (droppedBoard.isCheckmate()) {
-        finishGame(droppedBoard.turn() === 'w' ? '0-1' : '1-0', 'checkmate');
-      } else if (droppedBoard.isDraw()) {
-        finishGame('1/2-1/2', 'stalemate / draw');
-      }
+      finishGame(droppedBoard.turn() === 'w' ? '0-1' : '1-0', 'checkmate');
       return;
+    }
+    const dropDrawState = evaluateDrawState(droppedBoard);
+    if (dropDrawState.isAutomaticDraw) {
+      updatePremoveQueue([]);
+      finishGame('1/2-1/2', formatAutoDrawReason(dropDrawState.automaticReason));
+      return;
+    }
+    if (dropDrawState.isClaimableDraw) {
+      setHintText(formatClaimableDrawNotice(dropDrawState.claimableReasons));
     }
 
     if (opponentModeRef.current !== 'local_2p' && droppedBoard.turn() !== playerColorRef.current) {
@@ -2463,6 +2515,10 @@ export const PlayView: React.FC<PlayViewProps> = ({
 
   const handleAskCoachDeepLive = async () => {
     if (!coachLesson || loadingCoachDeep) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setCoachDeepError('Offline — Cloud Coach requires an internet connection. Use Local Breakdown below.');
+      return;
+    }
     setLoadingCoachDeep(true);
     setCoachDeepError(null);
     try {
@@ -2498,44 +2554,22 @@ export const PlayView: React.FC<PlayViewProps> = ({
     }
   };
 
-  const handleUseLocalDeepLive = async () => {
+  const handleUseLocalDeepLive = () => {
     if (!coachLesson || loadingCoachOffline) return;
     setLoadingCoachOffline(true);
     setCoachDeepError(null);
-    const params = {
-      playedSan: coachLesson.san,
-      bestSan: coachLesson.bestMoveSan,
-      classification: coachLesson.classification,
-      evalBeforeCp: coachLesson.evalBeforeCp,
-      evalAfterCp: coachLesson.evalAfterCp,
-      moveAccuracy: coachLesson.moveAccuracy,
-      pvSan: coachLesson.pvSan,
-      threats: coachLesson.threats,
-      coachId: activeCoach.id
-    };
     try {
-      if (isOfflineAndroidApkRuntime() && window.location.hostname === 'appassets.androidplatform.net') {
-        const localData = buildClientLocalMoveExplanation(params);
-        setCoachLesson(prev => (prev ? { ...prev, aiDeepNote: localData } : prev));
-        return;
-      }
-      const res = await fetch('/api/coach/offline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'move',
-          ...params
-        })
+      const localData = buildClientLocalMoveExplanation({
+        playedSan: coachLesson.san,
+        bestSan: coachLesson.bestMoveSan,
+        classification: coachLesson.classification,
+        evalBeforeCp: coachLesson.evalBeforeCp,
+        evalAfterCp: coachLesson.evalAfterCp,
+        moveAccuracy: coachLesson.moveAccuracy,
+        pvSan: coachLesson.pvSan,
+        threats: coachLesson.threats,
+        coachId: activeCoach.id
       });
-      if (res.ok) {
-        const data = await res.json();
-        setCoachLesson(prev => (prev ? { ...prev, aiDeepNote: data } : prev));
-      } else {
-        const localData = buildClientLocalMoveExplanation(params);
-        setCoachLesson(prev => (prev ? { ...prev, aiDeepNote: localData } : prev));
-      }
-    } catch {
-      const localData = buildClientLocalMoveExplanation(params);
       setCoachLesson(prev => (prev ? { ...prev, aiDeepNote: localData } : prev));
     } finally {
       setLoadingCoachOffline(false);
@@ -3034,6 +3068,21 @@ export const PlayView: React.FC<PlayViewProps> = ({
   const handleRequestDraw = () => {
     if (gameOverResult) return;
     setMobileSheet('none');
+    if (!isCustomMode) {
+      const drawState = evaluateDrawState(chessRef.current);
+      if (drawState.isAutomaticDraw) {
+        finishGame('1/2-1/2', formatAutoDrawReason(drawState.automaticReason));
+        return;
+      }
+      if (drawState.isClaimableDraw) {
+        sounds.playMove();
+        const reason = drawState.claimableReasons.includes('threefold_repetition')
+          ? 'Draw claimed — threefold repetition'
+          : 'Draw claimed — 50-move rule';
+        finishGame('1/2-1/2', reason);
+        return;
+      }
+    }
     if (opponentMode === 'local_2p') {
       finishGame('1/2-1/2', 'Draw agreement (Mutual consent)');
       return;

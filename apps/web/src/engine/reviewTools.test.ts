@@ -463,15 +463,15 @@ test('extractProblemMessage and scrubStackTrace enforce clean RFC 9457 error pre
 
 test('dual AI Studio hosts ais-dev and ais-pre are both recognized as trusted origins', () => {
   const trustedHosts = getTrustedAiStudioHosts();
-  assert.equal(trustedHosts.includes('ais-dev-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app'), true);
-  assert.equal(trustedHosts.includes('ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app'), true);
+  assert.equal(trustedHosts.includes('ais-dev-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app'), true);
+  assert.equal(trustedHosts.includes('ais-pre-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app'), true);
 
   assert.equal(
-    isTrustedAiStudioOrigin('https://ais-dev-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app'),
+    isTrustedAiStudioOrigin('https://ais-dev-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app'),
     true
   );
   assert.equal(
-    isTrustedAiStudioOrigin('https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app'),
+    isTrustedAiStudioOrigin('https://ais-pre-juhglasbie3ax5ryqh7h6s-528486795455.europe-west1.run.app'),
     true
   );
   assert.equal(isTrustedAiStudioOrigin('https://evil-phishing-chess.com'), false);
