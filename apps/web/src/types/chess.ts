@@ -384,8 +384,6 @@ export type AppThemeId =
 export type ColorMode = 'dark' | 'light';
 
 export type PieceSetId =
-  | 'basic'
-  | 'basic_neo'
   | 'basic_cburnett'
   | 'basic_merida'
   | 'basic_cases'

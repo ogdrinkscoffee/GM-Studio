@@ -2713,71 +2713,98 @@
   }
 }
 
-.gm-skeleton-hairline {
+.gm-skeleton-hairline,
+.gm-skeleton-hairline-vertical {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--gm-accent) 22%, transparent 78%);
+}
+
+.gm-skeleton-hairline::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
   background: linear-gradient(
     90deg,
     transparent 0%,
     var(--gm-accent) 50%,
     transparent 100%
   );
-  background-size: 200% 100%;
   animation: gmSkeletonHairlineSlide 1.3s linear infinite;
+  will-change: transform;
 }
 
-.gm-skeleton-hairline-vertical {
+.gm-skeleton-hairline-vertical::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateY(-100%);
   background: linear-gradient(
     180deg,
     transparent 0%,
     var(--gm-accent) 50%,
     transparent 100%
   );
-  background-size: 100% 200%;
   animation: gmSkeletonHairlineSlideV 1.3s linear infinite;
+  will-change: transform;
 }
 
 @keyframes gmSkeletonHairlineSlide {
   0% {
-    background-position: 200% 0;
+    transform: translateX(-100%);
   }
   100% {
-    background-position: -200% 0;
+    transform: translateX(100%);
   }
 }
 
 @keyframes gmSkeletonHairlineSlideV {
   0% {
-    background-position: 0 200%;
+    transform: translateY(-100%);
   }
   100% {
-    background-position: 0 -200%;
+    transform: translateY(100%);
   }
+}
+
+.gm-tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 [data-battery-saver='true'] .gm-skeleton::after,
 [data-battery-saver='true'] .gm-skeleton-pulse,
-[data-battery-saver='true'] .gm-skeleton-hairline,
-[data-battery-saver='true'] .gm-skeleton-hairline-vertical,
+[data-battery-saver='true'] .gm-skeleton-hairline::after,
+[data-battery-saver='true'] .gm-skeleton-hairline-vertical::after,
 .gm-battery-saver .gm-skeleton::after,
 .gm-battery-saver .gm-skeleton-pulse,
-.gm-battery-saver .gm-skeleton-hairline,
-.gm-battery-saver .gm-skeleton-hairline-vertical {
+.gm-battery-saver .gm-skeleton-hairline::after,
+.gm-battery-saver .gm-skeleton-hairline-vertical::after {
   animation: none !important;
+  transition-duration: 0ms !important;
 }
 
 [data-battery-saver='true'] .gm-skeleton::after,
-.gm-battery-saver .gm-skeleton::after {
+[data-battery-saver='true'] .gm-skeleton-hairline::after,
+[data-battery-saver='true'] .gm-skeleton-hairline-vertical::after,
+.gm-battery-saver .gm-skeleton::after,
+.gm-battery-saver .gm-skeleton-hairline::after,
+.gm-battery-saver .gm-skeleton-hairline-vertical::after {
   display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gm-skeleton::after,
   .gm-skeleton-pulse,
-  .gm-skeleton-hairline,
-  .gm-skeleton-hairline-vertical {
+  .gm-skeleton-hairline::after,
+  .gm-skeleton-hairline-vertical::after {
     animation: none !important;
+    transition-duration: 0ms !important;
   }
 
-  .gm-skeleton::after {
+  .gm-skeleton::after,
+  .gm-skeleton-hairline::after,
+  .gm-skeleton-hairline-vertical::after {
     display: none;
   }
 }

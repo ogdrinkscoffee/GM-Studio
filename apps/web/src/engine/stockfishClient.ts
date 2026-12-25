@@ -46,6 +46,8 @@ export interface UciSearchRequest {
   strength?: UciStrength;
 }
 
+export type StockfishAssetMode = 'full_threaded' | 'full_single' | 'lite_single';
+
 export interface StockfishClientStatus {
   unavailable: boolean;
   inCooldown: boolean;
@@ -54,6 +56,8 @@ export interface StockfishClientStatus {
   eloMin: number;
   eloMax: number;
   hashMb: number;
+  assetMode: StockfishAssetMode;
+  scriptUrl: string;
   lastError: string | null;
   options: Record<string, string>;
 }
@@ -66,7 +70,9 @@ interface Job {
 }
 
 const STOCKFISH_BASE = `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}stockfish/`;
-const ENGINE_URL = `${STOCKFISH_BASE}stockfish-19-lite-single.js`;
+const FULL_THREADED_URL = `${STOCKFISH_BASE}stockfish-19.js`;
+const FULL_SINGLE_URL = `${STOCKFISH_BASE}stockfish-19-single.js`;
+const LITE_SINGLE_URL = `${STOCKFISH_BASE}stockfish-19-lite-single.js`;
 const INIT_TIMEOUT_MS = 20000;
 const READY_TIMEOUT_MS = 5000;
 const SEARCH_GRACE_MS = 5000;
@@ -75,6 +81,45 @@ const MAX_CONSECUTIVE_FAILURES = 3;
 const COOLDOWN_MS = 30000;
 const DEFAULT_UCI_ELO_MIN = 1320;
 const DEFAULT_UCI_ELO_MAX = 3190;
+
+export async function resolveStockfishRuntimeAsset(): Promise<{
+  scriptUrl: string;
+  assetMode: StockfishAssetMode;
+}> {
+  if (typeof fetch !== 'function') {
+    return { scriptUrl: LITE_SINGLE_URL, assetMode: 'lite_single' };
+  }
+  const probeJsAndWasm = async (jsUrl: string, wasmUrl: string): Promise<boolean> => {
+    try {
+      const [jsRes, wasmRes] = await Promise.all([
+        fetch(jsUrl, { method: 'HEAD', cache: 'no-store' }),
+        fetch(wasmUrl, { method: 'HEAD', cache: 'no-store' })
+      ]);
+      const jsCt = (jsRes.headers.get('content-type') ?? '').toLowerCase();
+      const wasmCt = (wasmRes.headers.get('content-type') ?? '').toLowerCase();
+      const wasmBytes = Number(wasmRes.headers.get('content-length') ?? '0');
+      if (!jsRes.ok || jsCt.includes('text/html')) return false;
+      if (!wasmRes.ok || wasmCt.includes('text/html')) return false;
+      if (Number.isFinite(wasmBytes) && wasmBytes > 0 && wasmBytes < 20_000_000) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const canThread =
+    typeof globalThis !== 'undefined' &&
+    Boolean((globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated) &&
+    typeof SharedArrayBuffer !== 'undefined';
+
+  if (canThread && (await probeJsAndWasm(FULL_THREADED_URL, `${STOCKFISH_BASE}stockfish-19.wasm`))) {
+    return { scriptUrl: FULL_THREADED_URL, assetMode: 'full_threaded' };
+  }
+  if (await probeJsAndWasm(FULL_SINGLE_URL, `${STOCKFISH_BASE}stockfish-19-single.wasm`)) {
+    return { scriptUrl: FULL_SINGLE_URL, assetMode: 'full_single' };
+  }
+  return { scriptUrl: LITE_SINGLE_URL, assetMode: 'lite_single' };
+}
 
 type TimerHandle = ReturnType<typeof setTimeout>;
 
@@ -101,6 +146,8 @@ export class StockfishClient {
   private generation = 0;
   private runtimeOptions: EngineHashOptions = detectRuntimeEngineOptions();
   private lastError: string | null = null;
+  private assetMode: StockfishAssetMode = 'lite_single';
+  private scriptUrl: string = LITE_SINGLE_URL;
 
   get isUnavailable(): boolean {
     if (this.unavailable && this.cooldownUntil > 0 && Date.now() >= this.cooldownUntil) {
@@ -119,6 +166,8 @@ export class StockfishClient {
       eloMin: this.eloMin,
       eloMax: this.eloMax,
       hashMb: computeEngineHashMb(this.runtimeOptions),
+      assetMode: this.assetMode,
+      scriptUrl: this.scriptUrl,
       lastError: this.lastError,
       options: { ...this.options }
     };
@@ -215,18 +264,21 @@ export class StockfishClient {
     if (this.isUnavailable) return Promise.reject(new Error('Stockfish unavailable'));
     if (this.ready) return this.ready;
 
-    const promise = new Promise<void>((resolve, reject) => {
-      let settled = false;
-      let worker: Worker;
-      try {
-        worker = new Worker(ENGINE_URL);
-      } catch (err) {
-        settled = true;
-        this.failInit(err instanceof Error ? err : new Error(String(err)));
-        reject(err instanceof Error ? err : new Error(String(err)));
-        return;
-      }
-      this.worker = worker;
+    const promise = resolveStockfishRuntimeAsset().then(({ scriptUrl, assetMode }) => {
+      this.scriptUrl = scriptUrl;
+      this.assetMode = assetMode;
+      return new Promise<void>((resolve, reject) => {
+        let settled = false;
+        let worker: Worker;
+        try {
+          worker = new Worker(scriptUrl);
+        } catch (err) {
+          settled = true;
+          this.failInit(err instanceof Error ? err : new Error(String(err)));
+          reject(err instanceof Error ? err : new Error(String(err)));
+          return;
+        }
+        this.worker = worker;
       const gen = this.generation;
       const timer = this.setTimer(() => {
         if (settled) return;
@@ -274,6 +326,7 @@ export class StockfishClient {
           this.failInit(error);
           reject(error);
         });
+      });
     });
     this.ready = promise;
     promise.catch(() => {

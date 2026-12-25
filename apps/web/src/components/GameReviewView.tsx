@@ -78,7 +78,13 @@ import {
   TickerMoveItem,
   useImmersiveBoardMode
 } from './MobileNativeUI';
-import { CoachCardSkeleton, Skeleton } from './ui/Skeleton';
+import {
+  CoachCardSkeleton,
+  InlineRefreshHairline,
+  REVIEW_TIMELINE_FRAME_CLASSES,
+  Skeleton,
+  SyncRegion
+} from './ui/Skeleton';
 import { buildAnnotatedPgn, computeAverageCpl, downloadPgn } from '../engine/annotatedPgn';
 import { getCoachDefinition } from '../engine/coaches';
 import { loadCustomRepertoire } from '../engine/openingRepertoire';
@@ -823,7 +829,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 color: currentTheme.accentHex
               }}
             >
-              {isReviewing ? <Skeleton width={12} height={12} rounded="full" /> : <BarChart3 className="w-3.5 h-3.5" />}
+              {isReviewing ? <Skeleton width={14} height={14} rounded="full" /> : <BarChart3 className="w-3.5 h-3.5" />}
               <span>{isReviewing ? 'Scan' : 'Report'}</span>
             </button>
           }
@@ -1248,9 +1254,11 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 </div>
               )}
 
-              {coachLoadingPly === currentMoveIdx && (
+              {coachLoadingPly === currentMoveIdx && !activeCoachDetail ? (
                 <CoachCardSkeleton lines={2} label="Generating AI move insight" />
-              )}
+              ) : coachLoadingPly === currentMoveIdx ? (
+                <InlineRefreshHairline active reserveSpace label="Refreshing AI move insight" />
+              ) : null}
 
               <button
                 type="button"
@@ -1421,7 +1429,6 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
             title="Per-position think time used by the engine game report"
           >
             Review depth
-            {isReviewing && <Skeleton width={16} height={6} rounded="full" />}
             <select
               value={reviewMs}
               onChange={e => {
@@ -1748,10 +1755,12 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
             )}
           </div>
 
-          {/* Interactive Evaluation Timeline Chart */}
-          {enrichedMoves.length > 1 && (
-            <div
-              className="w-full rounded-xl p-3 border"
+          {/* Interactive Evaluation Timeline Chart (geometry pre-reserved during scan for zero CLS) */}
+          {(enrichedMoves.length > 1 || isReviewing) && (
+            <SyncRegion
+              isBusy={isReviewing}
+              label="Evaluation timeline"
+              className={REVIEW_TIMELINE_FRAME_CLASSES}
               style={{
                 maxWidth: boardPlateMaxWidth,
                 backgroundColor: currentTheme.cardHex,
@@ -1822,7 +1831,10 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                   );
                 })()}
               </svg>
-            </div>
+              {isReviewing && (
+                <InlineRefreshHairline active reserveSpace={false} label="Computing evaluation timeline" className="mt-1" />
+              )}
+            </SyncRegion>
           )}
         </div>
 
@@ -2203,9 +2215,11 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                     </button>
                   </div>
 
-                  {coachLoadingPly === currentMoveIdx && (
+                  {coachLoadingPly === currentMoveIdx && !activeCoachDetail ? (
                     <CoachCardSkeleton lines={2} label="Generating AI move insight" />
-                  )}
+                  ) : coachLoadingPly === currentMoveIdx ? (
+                    <InlineRefreshHairline active reserveSpace label="Refreshing AI move insight" />
+                  ) : null}
 
                   {/* Custom Follow-up Question */}
                   <form

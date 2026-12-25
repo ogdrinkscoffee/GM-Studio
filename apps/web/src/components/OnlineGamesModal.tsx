@@ -7,7 +7,7 @@ import { engineAnalyzeCompletedGame } from '../engine/engineClient';
 import { calculateAccuracyFromMoves } from '../engine/chessEngine';
 import { fetchOnlineGames, OnlineGame, OnlinePlatform, platformLabel } from '../engine/onlineGames';
 import { RefreshCw, Search, Upload, X } from 'lucide-react';
-import { ListItemSkeleton, Skeleton } from './ui/Skeleton';
+import { InlineRefreshHairline, ListItemSkeleton, SyncRegion } from './ui/Skeleton';
 
 interface OnlineGamesModalProps {
   isOpen: boolean;
@@ -223,9 +223,9 @@ export const OnlineGamesModal: React.FC<OnlineGamesModalProps> = ({ isOpen, user
         )}
 
         {loading && (
-          <div aria-busy="true" aria-label="Fetching online games" className="flex flex-col gap-2">
+          <SyncRegion isBusy label="Fetching online games" className="flex flex-col gap-2">
             <ListItemSkeleton count={4} />
-          </div>
+          </SyncRegion>
         )}
 
         {games && (
@@ -297,11 +297,7 @@ export const OnlineGamesModal: React.FC<OnlineGamesModalProps> = ({ isOpen, user
           </div>
         )}
 
-        {importing && (
-          <div aria-busy="true" aria-label="Analyzing selected game" className="flex flex-col gap-1.5">
-            <Skeleton className="h-1.5 w-full rounded-sm" />
-          </div>
-        )}
+        <InlineRefreshHairline active={importing} reserveSpace label="Analyzing selected game" />
 
         <div
           className="flex flex-wrap items-center justify-end gap-2 pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] border-t"

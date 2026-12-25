@@ -87,7 +87,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   boardGradient: false,
   matchBoardToPieces: false,
   customBoards: [],
-  pieceSet: 'basic',
+  pieceSet: 'basic_cburnett',
   kingFinial: 'crescent',
   activeCoachId: 'coach_mateo',
   themeMigratedCarbonVolt: true,

@@ -64,7 +64,7 @@ const defaultSettings: UserSettings = {
   themeMigratedStudioCharcoal: true,
   matchBoardToPieces: false,
   customBoards: [],
-  pieceSet: 'basic',
+  pieceSet: 'basic_cburnett',
   kingFinial: 'crescent',
   soundEnabled: true,
   soundVolume: 0.6,
@@ -95,13 +95,13 @@ const defaultBoardTheme = resolveBoardTheme(defaultSettings);
 const defaultContext: ThemeContextType = {
   theme: defaultTheme,
   boardTheme: defaultBoardTheme,
-  pieceSet: 'basic',
+  pieceSet: 'basic_cburnett',
   kingFinial: 'crescent',
   settings: defaultSettings
 };
 
 const defaultPieceDisplayContext: PieceDisplayContextType = {
-  pieceSet: 'basic',
+  pieceSet: 'basic_cburnett',
   kingFinial: 'crescent',
   batterySaver: false
 };
@@ -113,7 +113,7 @@ const defaultBoardRuntimeContext: BoardRuntimeContextType = {
   matchBoardToPieces: false,
   boardGradient: false,
   customBoards: [],
-  pieceSet: 'basic',
+  pieceSet: 'basic_cburnett',
   kingFinial: 'crescent',
   boardSize: 100,
   canUseBoardPlating: false,
@@ -147,7 +147,7 @@ export const ThemeProvider: React.FC<{
   const matchBoardToPieces = settings.matchBoardToPieces === true;
   const boardGradient = Boolean(settings.boardGradient);
   const customBoards = settings.customBoards || [];
-  const pieceSet: PieceSetId = settings.pieceSet || 'basic';
+  const pieceSet: PieceSetId = settings.pieceSet || 'basic_cburnett';
   const kingFinial: KingFinialStyle = settings.kingFinial || 'crescent';
   const batterySaver = Boolean(settings.batterySaver);
   const boardSize = settings.boardSize ?? 100;

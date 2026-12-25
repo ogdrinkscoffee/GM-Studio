@@ -1,22 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  BOARD_STAGE_FRAME_CLASSES,
+  BOARD_WORKSPACE_COLUMNS_CLASSES,
+  BOARD_WORKSPACE_RAIL_CLASSES,
+  BOARD_WORKSPACE_SHELL_CLASSES,
+  BOARD_WORKSPACE_STAGE_CLASSES,
   BoardWorkspaceSkeleton,
   CardsWorkspaceSkeleton,
   ChessStudioSkeleton,
   CoachCardSkeleton,
+  DEFAULT_ANTI_FLASH_MS,
+  DLC_PACK_CARD_CLASSES,
+  EVAL_BAR_HORIZONTAL_FRAME_CLASSES,
+  EVAL_BAR_VERTICAL_FRAME_CLASSES,
   EvalBarSkeleton,
+  InlineRefreshHairline,
   ListItemSkeleton,
   ModalContentSkeleton,
   MoveListSkeleton,
+  REVIEW_TIMELINE_FRAME_CLASSES,
   Skeleton,
   SkeletonCard,
   SkeletonRow,
   SkeletonText,
-  resolveStudioSkeletonKind
+  SyncRegion,
+  resolveStudioSkeletonKind,
+  resolveSubsystemLoadingView
 } from './Skeleton';
+import { BoardWorkspaceLayout } from '../BoardWorkspaceLayout';
 import {
   AndroidUpdateBannerModal,
   shouldDisplayAndroidUpdateModal
@@ -370,4 +386,149 @@ test('Cookie consent defaults to allowed and hides popup on Android APK first la
       delete (globalThis as { localStorage?: Storage }).localStorage;
     }
   }
+});
+
+test('Shared geometry Single Source of Truth matches loading skeletons with ready containers (0px class drift)', () => {
+  const readyWorkspaceHtml = render(
+    React.createElement(BoardWorkspaceLayout, {
+      boardStage: React.createElement('div', { className: BOARD_STAGE_FRAME_CLASSES }, 'board'),
+      rail: React.createElement('div', null, 'rail')
+    })
+  );
+  const loadingWorkspaceHtml = render(
+    React.createElement(BoardWorkspaceSkeleton, { showSubNav: false })
+  );
+
+  for (const sharedTrack of [
+    BOARD_WORKSPACE_SHELL_CLASSES,
+    BOARD_WORKSPACE_COLUMNS_CLASSES,
+    BOARD_WORKSPACE_STAGE_CLASSES,
+    BOARD_WORKSPACE_RAIL_CLASSES,
+    BOARD_STAGE_FRAME_CLASSES
+  ]) {
+    assert.ok(
+      readyWorkspaceHtml.includes(sharedTrack),
+      `BoardWorkspaceLayout ready markup missing shared track: ${sharedTrack}`
+    );
+    assert.ok(
+      loadingWorkspaceHtml.includes(sharedTrack),
+      `BoardWorkspaceSkeleton loading markup missing shared track: ${sharedTrack}`
+    );
+  }
+
+  const evalVerticalHtml = render(React.createElement(EvalBarSkeleton, { horizontal: false }));
+  const evalHorizontalHtml = render(React.createElement(EvalBarSkeleton, { horizontal: true }));
+  assert.ok(evalVerticalHtml.includes(EVAL_BAR_VERTICAL_FRAME_CLASSES));
+  assert.ok(evalHorizontalHtml.includes(EVAL_BAR_HORIZONTAL_FRAME_CLASSES));
+
+  // Verify ready EvalBar, DlcManagerPanel, and GameReviewView reference the exact same exported constants
+  const evalBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'apps/web/src/components/EvalBar.tsx'), 'utf8');
+  assert.match(evalBarSrc, /EVAL_BAR_VERTICAL_FRAME_CLASSES/);
+  assert.match(evalBarSrc, /EVAL_BAR_HORIZONTAL_FRAME_CLASSES/);
+
+  const dlcPanelSrc = fs.readFileSync(path.resolve(process.cwd(), 'apps/web/src/components/DlcManagerPanel.tsx'), 'utf8');
+  assert.ok(DLC_PACK_CARD_CLASSES.length > 0);
+  assert.match(dlcPanelSrc, /DLC_PACK_CARD_CLASSES/);
+
+  const reviewSrc = fs.readFileSync(path.resolve(process.cwd(), 'apps/web/src/components/GameReviewView.tsx'), 'utf8');
+  assert.ok(REVIEW_TIMELINE_FRAME_CLASSES.includes('min-h-[106px]'));
+  assert.match(reviewSrc, /REVIEW_TIMELINE_FRAME_CLASSES/);
+});
+
+test('Deterministic subsystem state sync: 120ms threshold, cold-start skeleton, and zero revert of ready views', () => {
+  assert.equal(DEFAULT_ANTI_FLASH_MS, 120);
+
+  // 1. Cold start with zero cache -> immediate skeleton
+  const coldStart = resolveSubsystemLoadingView({
+    state: 'LOADING',
+    isLoading: true,
+    hasCachedData: false,
+    pastThreshold: false,
+    immediateOnColdStart: true
+  });
+  assert.equal(coldStart.showSkeleton, true);
+  assert.equal(coldStart.showInlineRefresh, false);
+  assert.equal(coldStart.isBusy, true);
+
+  // 2. Gated load under 120ms threshold -> suppresses skeleton flash
+  const underThreshold = resolveSubsystemLoadingView({
+    state: 'LOADING',
+    isLoading: true,
+    hasCachedData: false,
+    pastThreshold: false,
+    immediateOnColdStart: false
+  });
+  assert.equal(underThreshold.showSkeleton, false);
+  assert.equal(underThreshold.isBusy, true);
+
+  const overThreshold = resolveSubsystemLoadingView({
+    state: 'LOADING',
+    isLoading: true,
+    hasCachedData: false,
+    pastThreshold: true,
+    immediateOnColdStart: false
+  });
+  assert.equal(overThreshold.showSkeleton, true);
+
+  // 3. Background refresh / cursor scrub with cached data -> NEVER reverts to skeleton
+  const backgroundRefresh = resolveSubsystemLoadingView({
+    state: 'LOADING',
+    isLoading: true,
+    hasCachedData: true,
+    pastThreshold: true,
+    immediateOnColdStart: true
+  });
+  assert.equal(backgroundRefresh.showSkeleton, false);
+  assert.equal(backgroundRefresh.showInlineRefresh, true);
+  assert.equal(backgroundRefresh.isBusy, true);
+
+  // 4. READY / ERROR / DEGRADED terminal transitions clear busy flags
+  for (const terminal of ['READY', 'DEGRADED', 'ERROR'] as const) {
+    const res = resolveSubsystemLoadingView({
+      state: terminal,
+      isLoading: false,
+      hasCachedData: true,
+      pastThreshold: false
+    });
+    assert.equal(res.showSkeleton, false);
+    assert.equal(res.showInlineRefresh, false);
+    assert.equal(res.isBusy, false);
+  }
+});
+
+test('InlineRefreshHairline, SyncRegion, and CSS enforce GPU transform-only animations and reduced motion', () => {
+  const activeHairline = render(
+    React.createElement(InlineRefreshHairline, { active: true, reserveSpace: true, label: 'Updating evaluation' })
+  );
+  const idleHairline = render(
+    React.createElement(InlineRefreshHairline, { active: false, reserveSpace: true, label: 'Updating evaluation' })
+  );
+  assert.match(activeHairline, /h-\[2px\]/);
+  assert.match(activeHairline, /gm-skeleton-hairline/);
+  assert.match(activeHairline, /aria-busy="true"/);
+  assert.match(activeHairline, /aria-live="polite"/);
+  assert.match(idleHairline, /h-\[2px\]/);
+  assert.match(idleHairline, /opacity-0/);
+
+  const syncHtml = render(
+    React.createElement(SyncRegion, {
+      isBusy: true,
+      liveMessage: 'Engine lines ready.',
+      label: 'Engine panel',
+      children: React.createElement('div', null, 'content')
+    })
+  );
+  assert.match(syncHtml, /aria-busy="true"/);
+  assert.match(syncHtml, /aria-live="polite"/);
+  assert.match(syncHtml, /Engine lines ready\./);
+
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), 'apps/web/src/index.css'), 'utf8');
+  const skeletonCssStart = cssSrc.indexOf('Theme-Aware Skeleton Loading System');
+  assert.ok(skeletonCssStart >= 0, 'Skeleton CSS section must exist');
+  const skeletonCss = cssSrc.slice(skeletonCssStart);
+  assert.doesNotMatch(skeletonCss, /background-position:/, 'Skeleton CSS must not animate background-position');
+  assert.match(skeletonCss, /\.gm-skeleton-hairline::after/);
+  assert.match(skeletonCss, /transform:\s*translateX/);
+  assert.match(skeletonCss, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(skeletonCss, /\[data-battery-saver='true'\] \.gm-skeleton-hairline::after/);
 });

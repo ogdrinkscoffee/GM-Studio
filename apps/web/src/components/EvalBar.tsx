@@ -6,6 +6,10 @@ import {
   formatEvalLine
 } from '../engine/chessEngine';
 import { useAppTheme, useBoardRuntime } from '../context/ThemeContext';
+import {
+  EVAL_BAR_HORIZONTAL_FRAME_CLASSES,
+  EVAL_BAR_VERTICAL_FRAME_CLASSES
+} from './ui/Skeleton';
 
 interface EvalBarProps {
   scoreCp: number;
@@ -75,7 +79,7 @@ export const EvalBar: React.FC<EvalBarProps> = ({
 
     return (
       <div
-        className="flex flex-row items-center justify-between h-[22px] w-full rounded-md overflow-hidden relative select-none shrink-0"
+        className={EVAL_BAR_HORIZONTAL_FRAME_CLASSES}
         style={{
           border: `1px solid ${theme.cardBorderHex}`,
           backgroundColor: rightSection.bg
@@ -150,7 +154,7 @@ export const EvalBar: React.FC<EvalBarProps> = ({
 
   return (
     <div
-      className="flex flex-col items-stretch justify-between self-stretch min-h-[200px] w-[30px] sm:w-[32px] rounded-md overflow-hidden relative select-none shrink-0"
+      className={EVAL_BAR_VERTICAL_FRAME_CLASSES}
       style={{
         border: `1px solid ${theme.cardBorderHex}`,
         backgroundColor: bottomSection.bg

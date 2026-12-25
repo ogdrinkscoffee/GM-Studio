@@ -5,7 +5,7 @@ This application bundles (or provides staging slots for) open-source engines, ne
 ---
 
 ## 1. Stockfish 19 (GPL-3.0)
-- **Role:** Primary classical chess engine (full SFNNv16 slot; current repo starter includes `stockfish-19-lite-single.wasm`).
+- **Role:** Primary classical chess engine (full native `SFNNv16` engine in Android/Windows Base + full `stockfish-19.wasm` / starter Lite fallback on Web).
 - **License:** GNU General Public License v3.0 (GPL-3.0)
 - **License text in repo:** `apps/web/public/stockfish/COPYING.txt`
 - **Upstream Source:** https://github.com/official-stockfish/Stockfish
@@ -18,19 +18,19 @@ This application bundles (or provides staging slots for) open-source engines, ne
 - **Upstream Source:** https://github.com/fairy-stockfish/Fairy-Stockfish
 
 ## 3. Maia-3 79M ONNX Human-Style Model (AGPL-3.0)
-- **Role:** Staged human-style move prediction & WDL head (`maia3-79m.onnx`, ~316 MB — optional staging slot, never silently mocked).
+- **Role:** Opt-in DLC human-style move prediction & WDL head (`maia3-79m.onnx`, ~311.72 MB — isolated from Base bundles and loaded lazily on demand).
 - **License:** GNU Affero General Public License v3.0 (AGPL-3.0)
 - **Upstream Source:** https://github.com/CSSLab/maia-chess (CSSLab / Maia Chess project)
 - **Compliance Notice:** If you serve Maia-3 over a network or redistribute modified versions, you must provide complete corresponding source code and model-serving modifications under AGPL-3.0.
 
 ## 4. Lichess Puzzle Database (CC0-1.0)
-- **Role:** Pre-indexed tactical puzzle database (`lichess_puzzles.sqlite`, derived from `lichess_db_puzzle.csv.zst`, ~6.2M puzzles) and starter puzzle bank (`puzzleBank.ts` / `puzzleBankExtra.ts`).
+- **Role:** Curated Base starter SQLite database (`starter_puzzles.sqlite`, ~350k puzzles bundled in Windows Base), opt-in full pre-indexed SQLite DLC (`lichess_puzzles.sqlite.zst`, ~6.2M puzzles), and embedded starter bank (`puzzleBank.ts` / `puzzleBankExtra.ts`).
 - **License:** Creative Commons CC0 1.0 Universal (Public Domain Dedication)
 - **Upstream Source:** https://database.lichess.org/#puzzles
 
 ## 5. Polyglot Opening Book (`book.bin`)
-- **Role:** Staged ~169.7 MB (~11.1M entries) binary Polyglot opening book queried via O(log N) binary seek.
-- **Format Reference:** Fabien Letouzey / Harm Geert Muller Polyglot specification. Verify the license of your chosen `book.bin` source before redistribution (commonly CC0 / ODbL-1.0 depending on the game corpus used to compile it).
+- **Role:** Bundled in Base (`177,973,984 B` / `177.98 MB`, `11,123,374` sorted 16-byte big-endian entries queried via O(log N) binary seek).
+- **Format Reference:** Fabien Letouzey / Harm Geert Muller Polyglot specification (official 781-entry `Random64` Zobrist keys in `apps/web/src/core/book/polyglotRandom64.ts`). Verify the license of your chosen `book.bin` source before redistribution (ODbL-1.0 / CC0 depending on game corpus).
 
 ## 6. Core Libraries & Workspace Code
 - **`crates/app-core`, `crates/app-wasm`, `crates/app-ffi`:** MIT License (kept decoupled from GPL-3.0 / AGPL-3.0 external binaries).

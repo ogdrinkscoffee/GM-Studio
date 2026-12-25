@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, Square } from 'chess.js';
 import { Award, Check, ChevronRight, Database, Flag, Lightbulb, Play, RotateCcw, Star, Target, X } from 'lucide-react';
 import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
-import { ListItemSkeleton, Skeleton } from './ui/Skeleton';
+import {
+  InlineRefreshHairline,
+  ListItemSkeleton,
+  Skeleton,
+  SyncRegion
+} from './ui/Skeleton';
 import { useAppTheme } from '../context/ThemeContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useSpatialView } from '../hooks/useSpatialMotion';
@@ -398,8 +403,8 @@ export const EndgameDrills: React.FC = () => {
           className="gm-panel w-full flex items-center justify-between px-3.5 py-2 rounded-xl border text-xs font-semibold"
           style={{ maxWidth: plateMaxWidth, backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex }}
         >
-          <span className="flex items-center gap-1.5" style={{ color: theme.textPrimary }} aria-busy={isThinking}>
-            {isThinking && <Skeleton className="w-3 h-3 rounded-sm shrink-0" />}
+          <span className="flex items-center gap-1.5" style={{ color: theme.textPrimary }} aria-busy={isThinking} aria-live="polite">
+            {isThinking && <Skeleton width={12} height={12} rounded="sm" />}
             {outcome ? (outcome.status === 'success' ? 'Drill complete' : 'Drill failed') : isThinking ? 'Engine is thinking…' : 'Your move'}
           </span>
           <span className="font-mono tabular-nums flex items-center gap-2" style={{ color: theme.accentHex }}>
@@ -660,9 +665,10 @@ export const EndgameDrills: React.FC = () => {
                   Tablebase server unreachable offline — local Endgame Engine remains active.
                 </div>
               ) : tablebaseLoading ? (
-                <div aria-busy="true" aria-label="Querying Syzygy tablebase">
+                <SyncRegion isBusy label="Querying Syzygy tablebase" className="space-y-2">
+                  <InlineRefreshHairline active reserveSpace label="Querying Syzygy tablebase" />
                   <ListItemSkeleton count={3} compact />
-                </div>
+                </SyncRegion>
               ) : tablebaseError ? (
                 <div role="alert" style={{ color: '#fb7185' }}>
                   {tablebaseError}

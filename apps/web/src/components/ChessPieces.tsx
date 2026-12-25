@@ -39,30 +39,6 @@ interface PieceStyleConfig {
 }
 
 const PIECE_STYLE_CONFIGS: Record<PieceSetId, PieceStyleConfig> = {
-  // Alpha: Eric Bentzen high-contrast tournament vectors with subtle sculpted charcoal shading
-  basic: {
-    whiteFillGrad: ['#ffffff', '#fbfbfc', '#efeff3'],
-    blackFillGrad: ['#2C2C33', '#222228', '#16161A'],
-    whiteStroke: '#14151A',
-    blackStroke: '#0D0E12',
-    whiteInner: '#181920',
-    blackInner: '#e4e6ee',
-    whiteHighlight: 'rgba(255, 255, 255, 0.45)',
-    blackHighlight: 'rgba(226, 232, 240, 0.20)',
-    strokeWidth: 1.25
-  },
-  // Neo: crisp Chess.com Neo two-tone cel-shaded tournament vectors
-  basic_neo: {
-    whiteFillGrad: ['#fafafa', '#f7f7f7', '#ededeb'],
-    blackFillGrad: ['#56565B', '#46464C', '#38383E'],
-    whiteStroke: '#2C2B2A',
-    blackStroke: '#141418',
-    whiteInner: '#474645',
-    blackInner: '#e6e6e4',
-    whiteHighlight: '#ffffff',
-    blackHighlight: '#7c7d85',
-    strokeWidth: 1.28
-  },
   // Cburnett: warm cream-shaded club vectors vs. sculpted obsidian charcoal
   basic_cburnett: {
     whiteFillGrad: ['#fcfbf2', '#f4f0dc', '#dcd5b8'],
@@ -354,7 +330,7 @@ export const ChessPieceIcon: React.FC<{
   kingFinial?: KingFinialStyle;
   className?: string;
   disableShadowFilter?: boolean;
-}> = React.memo(({ type, color, set = 'basic', kingFinial, className = 'w-full h-full', disableShadowFilter = false }) => {
+}> = React.memo(({ type, color, set = 'basic_cburnett', kingFinial, className = 'w-full h-full', disableShadowFilter = false }) => {
   const { kingFinial: contextKingFinial } = usePieceDisplay();
   const activeKingFinial: KingFinialStyle = kingFinial || contextKingFinial || 'crescent';
   const isWhite = color === 'w';
@@ -503,8 +479,6 @@ export const ChessPieceIcon: React.FC<{
             <circle cx="7.6" cy="7.2" r="0.4" fill={inner} opacity="0.4" />
           </pattern>
         );
-      case 'basic':
-      case 'basic_neo':
       case 'basic_cburnett':
       case 'basic_merida':
       case 'basic_cases':
@@ -517,7 +491,7 @@ export const ChessPieceIcon: React.FC<{
     }
   };
 
-  const isBasicNeo = set === 'basic_neo';
+  const isBasicNeo = false;
   const isNeoTournament = set === 'neo';
   const shadowRx = contactShadowRx(type);
   const showContactShadow = !disableShadowFilter && type !== 'd';
@@ -764,10 +738,6 @@ export const ChessPieceIcon: React.FC<{
             stopOpacity={
               set === 'basic_cburnett' || isBasicNeo
                 ? '0'
-                : set === 'basic'
-                ? isWhite
-                  ? '0.06'
-                  : '0.10'
                 : isNeoTournament
                 ? isWhite
                   ? '0.16'

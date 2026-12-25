@@ -87,7 +87,7 @@ export const DEFAULT_DLC_MANIFEST: DlcManifest = {
     {
       id: 'book_full',
       name: 'Full Polyglot Opening Book',
-      description: 'Complete Polyglot book.bin (~11.1M sorted entries) for instant offline opening exploration.',
+      description: 'Complete Polyglot book.bin (~11.1M sorted entries). Bundled in Android/Windows Base; download or verify here for Web/custom repair.',
       version: '1.0.0',
       url: `${DLC_RELEASE_BASE_URL}/book.bin`,
       sha256: '5b2f1794c20f095e23364a966f682b1c235afd46ec1f1acbc6e4bf72f1f92bfe',

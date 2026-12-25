@@ -17,7 +17,7 @@ import {
   LogIn
 } from 'lucide-react';
 import { useAppTheme } from '../context/ThemeContext';
-import { Skeleton } from './ui/Skeleton';
+import { InlineRefreshHairline } from './ui/Skeleton';
 import { OnlinePlayerPublic } from '../engine/onlineClassic';
 import { GameHistoryItem, UserProfile } from '../types/chess';
 import {
@@ -354,11 +354,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {loading && (
-          <div aria-busy="true" aria-label="Updating local session">
-            <Skeleton className="h-1 w-full rounded-sm" />
-          </div>
-        )}
+        <InlineRefreshHairline active={loading} reserveSpace label="Updating local session" />
 
         {!authUser ? (
           <div className="flex flex-col gap-4">

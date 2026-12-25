@@ -26,11 +26,18 @@ export const DlcPackBanner: React.FC<DlcPackBannerProps> = ({ packId, compact = 
   }
 
   const sizeLabel = pack.compressedBytes > 0 ? formatDlcBytes(pack.compressedBytes) : 'Optional';
+  const baseSubtitle =
+    packId === 'book_full'
+      ? 'Native Base builds bundle book.bin offline; use Offline Packs to stage or repair custom web paths.'
+      : packId === 'puzzles_full'
+        ? 'Using Base curated starter puzzles offline. Install optional 6.2M+ DLC pack for complete database coverage.'
+        : 'Using Stockfish 19 Base engine. Download optional Maia-3 79M pack for human-style neural emulation.';
 
   return (
     <div
       role="status"
-      className={`rounded-xl border flex flex-wrap items-center justify-between gap-2.5 ${
+      aria-live="polite"
+      className={`rounded-xl border flex flex-wrap items-center justify-between gap-2.5 min-h-[44px] ${
         compact ? 'px-2.5 py-2' : 'px-3.5 py-2.5'
       }`}
       style={{
@@ -54,7 +61,7 @@ export const DlcPackBanner: React.FC<DlcPackBannerProps> = ({ packId, compact = 
           </span>
           {!compact && (
             <span className="block mt-0.5" style={{ color: theme.textSecondary }}>
-              Using compact Base starter dataset. Download optional pack for full offline coverage.
+              {baseSubtitle}
             </span>
           )}
         </div>

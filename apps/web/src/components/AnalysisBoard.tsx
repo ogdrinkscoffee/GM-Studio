@@ -25,7 +25,14 @@ import {
   Trash2,
   ArrowUp
 } from 'lucide-react';
-import { ListItemSkeleton, Skeleton } from './ui/Skeleton';
+import {
+  InlineRefreshHairline,
+  ListItemSkeleton,
+  Skeleton,
+  SyncRegion,
+  TABULAR_NUM_CLASSES,
+  useSubsystemLoadingState
+} from './ui/Skeleton';
 import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
 import { EvalBar } from './EvalBar';
 import { useAppTheme, useBoardRuntime } from '../context/ThemeContext';
@@ -501,6 +508,14 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
   const [saveSide, setSaveSide] = useState<'w' | 'b'>('w');
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
+  const engineSync = useSubsystemLoadingState({
+    isLoading: isAnalyzing,
+    hasCachedData: lines.length > 0,
+    delayMs: 120,
+    immediateOnColdStart: true,
+    label: 'Engine analysis lines'
+  });
+
   const activePrefixNodes = useMemo(
     () => getPathToNode(variationTree.nodes, variationTree.currentNodeId),
     [variationTree.nodes, variationTree.currentNodeId]
@@ -723,6 +738,14 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
       hasRealWinStats: c.hasRealWinStats
     }));
   }, [explorerSource, remoteExplorerMoves, bookContinuations]);
+
+  const explorerSync = useSubsystemLoadingState({
+    isLoading: explorerLoading,
+    hasCachedData: openingContinuations.length > 0,
+    delayMs: 120,
+    immediateOnColdStart: false,
+    label: 'Opening explorer'
+  });
 
   const threatenedSquares = useMemo(
     () => (!isCustomMode && analysisSettings.showThreats && !overText ? getThreatenedSquares(board, board.turn()) : []),
@@ -1384,7 +1407,6 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                 color: theme.accentHex
               }}
             >
-              {isAnalyzing && <Skeleton width={10} height={10} rounded="full" />}
               <span>{evalDisplayText}</span>
             </button>
           }
@@ -1569,11 +1591,13 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
           subtitle={opening ? `${opening.eco} · ${opening.name}` : `Eval ${evalDisplayText}`}
         >
           <div className="space-y-3 text-xs">
-            <div className="space-y-2">
+            <SyncRegion isBusy={engineSync.isBusy} liveMessage={engineSync.ariaLiveMessage} label="Engine lines" className="space-y-3">
+              <InlineRefreshHairline active={isAnalyzing} reserveSpace label="Updating engine lines" />
+              <div className="space-y-2">
               {overText ? (
                 <div className="py-2">{overText}.</div>
               ) : lines.length === 0 ? (
-                isAnalyzing ? (
+                engineSync.showSkeleton ? (
                   <ListItemSkeleton count={3} compact label="Analyzing engine lines" />
                 ) : engineError ? (
                   <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 space-y-1.5">
@@ -1636,6 +1660,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                 })
               )}
             </div>
+          </SyncRegion>
 
             <div className="p-3 rounded-xl border space-y-2" style={{ backgroundColor: 'var(--gm-card-2)', borderColor: 'var(--gm-border)' }}>
               <label className="flex items-center justify-between gap-2">
@@ -1841,14 +1866,15 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                   ))}
                 </div>
               )
-            ) : explorerLoading ? (
+            ) : explorerSync.showSkeleton && openingContinuations.length === 0 ? (
               <ListItemSkeleton count={4} compact label="Loading opening explorer moves" />
             ) : openingContinuations.length === 0 ? (
               <div className="py-4" style={{ color: 'var(--gm-muted)' }}>
                 Out of book lines — check Engine Lines.
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <SyncRegion isBusy={explorerSync.isBusy} liveMessage={explorerSync.ariaLiveMessage} className="space-y-1.5">
+                <InlineRefreshHairline active={explorerSync.showInlineRefresh} reserveSpace={false} label="Refreshing opening moves" />
                 {openingContinuations.map(cont => (
                   <button
                     key={cont.san}
@@ -1877,7 +1903,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                     </span>
                   </button>
                 ))}
-              </div>
+              </SyncRegion>
             )}
 
             {currentSanHistory.length >= 2 && (
@@ -2337,7 +2363,6 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               )}
             </span>
             <span className="flex items-center gap-1.5">
-              {isAnalyzing && <Skeleton width={28} height={6} rounded="full" />}
               <button
                 type="button"
                 onClick={() => setShowSettings(s => !s)}
@@ -2351,6 +2376,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               </button>
             </span>
           </div>
+          <InlineRefreshHairline active={isAnalyzing} reserveSpace label="Analyzing position" />
 
           {showSettings && (
             <div
@@ -2430,7 +2456,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               {overText}.
             </div>
           ) : lines.length === 0 ? (
-            isAnalyzing ? (
+            engineSync.showSkeleton ? (
               <ListItemSkeleton count={analysisSettings.lineCount || 3} compact label="Analyzing engine lines" />
             ) : engineError ? (
               <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 space-y-1.5">
@@ -2449,48 +2475,50 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               </div>
             ) : (
               <div className="text-xs py-2" style={{ color: theme.textMutedHex }}>
-                Engine paused — resume analysis to compute candidate lines.
+                {isAnalyzing ? 'Starting analysis…' : 'Engine paused — resume analysis to compute candidate lines.'}
               </div>
             )
           ) : (
-            lines.map((line, idx) => {
-              const active = idx === selectedLine;
-              return (
-                <button
-                  key={`${line.san}-${idx}`}
-                  type="button"
-                  onClick={() => setSelectedLine(idx)}
-                  className="text-left rounded-lg px-3 py-2 border transition"
-                  style={{
-                    backgroundColor: active ? `${theme.accentHex}14` : theme.cardSecondaryHex,
-                    borderColor: active ? `${theme.accentHex}66` : theme.cardBorderHex,
-                    opacity: isAnalyzing ? 0.6 : 1
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-[10px] font-bold" style={{ color: theme.textMutedHex }}>
-                        #{idx + 1}
+            <SyncRegion isBusy={engineSync.isBusy} liveMessage={engineSync.ariaLiveMessage} label="Candidate lines" className="flex flex-col gap-2">
+              {lines.map((line, idx) => {
+                const active = idx === selectedLine;
+                return (
+                  <button
+                    key={`${line.san}-${idx}`}
+                    type="button"
+                    onClick={() => setSelectedLine(idx)}
+                    className="text-left rounded-lg px-3 py-2 border transition"
+                    style={{
+                      backgroundColor: active ? `${theme.accentHex}14` : theme.cardSecondaryHex,
+                      borderColor: active ? `${theme.accentHex}66` : theme.cardBorderHex,
+                      opacity: isAnalyzing ? 0.72 : 1
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className={`${TABULAR_NUM_CLASSES} text-[10px] font-bold`} style={{ color: theme.textMutedHex }}>
+                          #{idx + 1}
+                        </span>
+                        <span className="font-bold text-sm" style={{ color: theme.textPrimary }}>
+                          {line.san}
+                        </span>
+                        <span className="font-mono text-[11px] truncate" style={{ color: theme.textMutedHex }}>
+                          {line.pvSan.slice(1).join(' ')}
+                        </span>
                       </span>
-                      <span className="font-bold text-sm" style={{ color: theme.textPrimary }}>
-                        {line.san}
+                      <span className={`${TABULAR_NUM_CLASSES} text-xs font-bold shrink-0`} style={{ color: theme.accentHex }}>
+                        {line.formattedEval}
                       </span>
-                      <span className="font-mono text-[11px] truncate" style={{ color: theme.textMutedHex }}>
-                        {line.pvSan.slice(1).join(' ')}
-                      </span>
-                    </span>
-                    <span className="font-mono text-xs font-bold shrink-0" style={{ color: theme.accentHex }}>
-                      {line.formattedEval}
-                    </span>
-                  </div>
-                  {active && line.reasons[0] && (
-                    <div className="text-[11px] mt-1" style={{ color: theme.textSecondary }}>
-                      {line.reasons[0]}
                     </div>
-                  )}
-                </button>
-              );
-            })
+                    {active && line.reasons[0] && (
+                      <div className="text-[11px] mt-1" style={{ color: theme.textSecondary }}>
+                        {line.reasons[0]}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </SyncRegion>
           )}
 
           <div className="flex flex-wrap gap-2">
@@ -2682,14 +2710,15 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                   ))}
                 </div>
               )
-            ) : explorerLoading ? (
+            ) : explorerSync.showSkeleton && openingContinuations.length === 0 ? (
               <ListItemSkeleton count={4} compact label={`Loading ${explorerSource === 'masters' ? 'Masters' : 'Lichess'} continuations`} />
             ) : openingContinuations.length === 0 ? (
               <div className="text-xs py-1.5" style={{ color: theme.textMutedHex }}>
                 Out of book lines — rely on Stockfish candidate lines above.
               </div>
             ) : (
-              <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto">
+              <SyncRegion isBusy={explorerSync.isBusy} liveMessage={explorerSync.ariaLiveMessage} className="flex flex-col gap-1.5 max-h-56 overflow-y-auto">
+                <InlineRefreshHairline active={explorerSync.showInlineRefresh} reserveSpace={false} label="Updating explorer continuations" />
                 {openingContinuations.map(cont => (
                   <button
                     key={cont.san}
@@ -2742,7 +2771,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                     </div>
                   </button>
                 ))}
-              </div>
+              </SyncRegion>
             )}
 
             {currentSanHistory.length >= 2 && (

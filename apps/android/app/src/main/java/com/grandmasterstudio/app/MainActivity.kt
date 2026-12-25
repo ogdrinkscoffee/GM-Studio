@@ -48,6 +48,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.grandmasterstudio.app.auth.LocalAuthRepository
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.FileInputStream
+import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -197,6 +200,7 @@ class MainActivity : ComponentActivity() {
                     if (!APP_HOST.equals(uri.host, ignoreCase = true)) {
                         return null
                     }
+                    tryServeRangeAsset(request, uri.path)?.let { return it }
                     return assetLoader.shouldInterceptRequest(uri)
                 }
 
@@ -433,6 +437,142 @@ class MainActivity : ComponentActivity() {
             .build()
     }
 
+    private fun tryServeRangeAsset(
+        request: WebResourceRequest,
+        rawPath: String?
+    ): WebResourceResponse? {
+        val cleanPath = rawPath?.trimStart('/') ?: return null
+        val lower = cleanPath.lowercase()
+        if (!lower.endsWith(".bin") && !lower.endsWith(".sqlite")) {
+            return null
+        }
+        val method = request.method?.uppercase() ?: "GET"
+        val rangeHeader = request.requestHeaders?.entries
+            ?.firstOrNull { it.key.equals("Range", ignoreCase = true) }
+            ?.value
+        if (method != "HEAD" && rangeHeader.isNullOrBlank()) {
+            return null
+        }
+        val mime = resolveMimeType(cleanPath) ?: "application/octet-stream"
+        val afd = try {
+            assets.openFd(cleanPath)
+        } catch (_: Exception) {
+            return null
+        }
+        val totalLen = afd.length
+        if (totalLen <= 0L) {
+            try {
+                afd.close()
+            } catch (_: Exception) {
+            }
+            return null
+        }
+        if (method == "HEAD") {
+            try {
+                afd.close()
+            } catch (_: Exception) {
+            }
+            val headers = mapOf(
+                "Accept-Ranges" to "bytes",
+                "Content-Length" to totalLen.toString(),
+                "Cache-Control" to "public, max-age=86400"
+            )
+            return WebResourceResponse(mime, null, 200, "OK", headers, ByteArrayInputStream(ByteArray(0)))
+        }
+
+        val match = Regex("^bytes=(\\d*)-(\\d*)$", RegexOption.IGNORE_CASE).matchEntire(rangeHeader!!.trim())
+        if (match == null) {
+            try {
+                afd.close()
+            } catch (_: Exception) {
+            }
+            return null
+        }
+        val startGroup = match.groupValues[1]
+        val endGroup = match.groupValues[2]
+        if (startGroup.isEmpty() && endGroup.isEmpty()) {
+            try {
+                afd.close()
+            } catch (_: Exception) {
+            }
+            return null
+        }
+        val (start, end) = if (startGroup.isEmpty()) {
+            val suffix = endGroup.toLongOrNull() ?: 0L
+            if (suffix <= 0L) {
+                try {
+                    afd.close()
+                } catch (_: Exception) {
+                }
+                return WebResourceResponse("text/plain", "utf-8", 416, "Range Not Satisfiable", mapOf("Content-Range" to "bytes */$totalLen"), ByteArrayInputStream(ByteArray(0)))
+            }
+            maxOf(0L, totalLen - suffix) to (totalLen - 1L)
+        } else {
+            val parsedStart = startGroup.toLongOrNull() ?: 0L
+            val parsedEnd = endGroup.toLongOrNull() ?: (totalLen - 1L)
+            parsedStart to minOf(parsedEnd, totalLen - 1L)
+        }
+        if (start < 0L || start >= totalLen || end < start) {
+            try {
+                afd.close()
+            } catch (_: Exception) {
+            }
+            val headers = mapOf("Content-Range" to "bytes */$totalLen")
+            return WebResourceResponse("text/plain", "utf-8", 416, "Range Not Satisfiable", headers, ByteArrayInputStream(ByteArray(0)))
+        }
+        val sliceLen = (end - start) + 1L
+
+        val fis = try {
+            FileInputStream(afd.fileDescriptor).also { stream ->
+                stream.channel.position(afd.startOffset + start)
+            }
+        } catch (_: Exception) {
+            try {
+                afd.close()
+            } catch (_: Exception) {
+            }
+            return null
+        }
+        var remaining = sliceLen
+        var closed = false
+        val boundedStream = object : InputStream() {
+
+            override fun read(): Int {
+                if (remaining <= 0L) return -1
+                val b = fis.read()
+                if (b >= 0) remaining -= 1L
+                return b
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining <= 0L) return -1
+                val toRead = minOf(len.toLong(), remaining).toInt()
+                val n = fis.read(b, off, toRead)
+                if (n > 0) remaining -= n.toLong()
+                return n
+            }
+
+            override fun close() {
+                if (!closed) {
+                    closed = true
+                    try {
+                        fis.close()
+                    } finally {
+                        afd.close()
+                    }
+                }
+            }
+        }
+
+        val headers = mapOf(
+            "Accept-Ranges" to "bytes",
+            "Content-Length" to sliceLen.toString(),
+            "Content-Range" to "bytes $start-$end/$totalLen",
+            "Cache-Control" to "public, max-age=86400"
+        )
+        return WebResourceResponse(mime, null, 206, "Partial Content", headers, boundedStream)
+    }
+
     private fun resolveMimeType(path: String): String? {
         val lower = path.substringBefore('?').substringBefore('#').lowercase()
         return when {
@@ -446,6 +586,8 @@ class MainActivity : ComponentActivity() {
             lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
             lower.endsWith(".webp") -> "image/webp"
             lower.endsWith(".woff2") -> "font/woff2"
+            lower.endsWith(".bin") -> "application/octet-stream"
+            lower.endsWith(".sqlite") -> "application/vnd.sqlite3"
             lower.endsWith(".txt") -> "text/plain"
             else -> null
         }

@@ -3,11 +3,13 @@
 Build-time pre-indexer for Lichess puzzle DB (lichess_db_puzzle.csv.zst or .csv).
 Creates an indexed SQLite database so the app NEVER decompresses .csv.zst on launch.
 
+Supports both full 6.2M+ DLC builds and curated Base starter builds (--starter-tier)
+stratified evenly across Elo rating bands [400..2600] with strict popularity & play gates.
+
 Usage:
-  python3 scripts/build-lichess-puzzle-db.py <input.csv|.csv.zst> <output.sqlite> [--limit N]
+  python3 scripts/build-lichess-puzzle-db.py <input.csv|.csv.zst> <output.sqlite> [--limit N] [--starter-tier]
 """
 import argparse
-import csv
 import hashlib
 import io
 import os
@@ -50,6 +52,11 @@ CREATE INDEX IF NOT EXISTS idx_puzzles_popularity ON puzzles(popularity DESC);
 CREATE INDEX IF NOT EXISTS idx_puzzle_progress_due ON puzzle_progress(due_at);
 """
 
+STARTER_BAND_START = 400
+STARTER_BAND_END = 2600
+STARTER_BAND_STEP = 100
+STARTER_BAND_COUNT = (STARTER_BAND_END - STARTER_BAND_START) // STARTER_BAND_STEP + 1
+
 
 def open_csv_stream(path: Path):
     if str(path) == "-":
@@ -72,12 +79,41 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def rating_band_index(rating: int) -> int:
+    if rating <= STARTER_BAND_START:
+        return 0
+    if rating >= STARTER_BAND_END:
+        return STARTER_BAND_COUNT - 1
+    return (rating - STARTER_BAND_START) // STARTER_BAND_STEP
+
+
 def main():
     parser = argparse.ArgumentParser(description="Pre-index Lichess puzzle CSV/ZST into SQLite.")
     parser.add_argument("input_path", type=Path)
     parser.add_argument("output_sqlite", type=Path)
     parser.add_argument("--limit", type=int, default=0, help="Optional row cap for bounded builds.")
+    parser.add_argument(
+        "--min-popularity",
+        type=int,
+        default=-100,
+        help="Minimum Lichess puzzle popularity score (-100..100).",
+    )
+    parser.add_argument(
+        "--min-plays",
+        type=int,
+        default=0,
+        help="Minimum nb_plays count required to include a puzzle.",
+    )
+    parser.add_argument(
+        "--starter-tier",
+        action="store_true",
+        help="Build balanced curated Base starter DB (enforces popularity >= 60, nb_plays >= 500, and even Elo band quotas).",
+    )
     args = parser.parse_args()
+
+    min_pop = max(args.min_popularity, 60) if args.starter_tier else args.min_popularity
+    min_plays = max(args.min_plays, 500) if args.starter_tier else args.min_plays
+    limit = args.limit if args.limit > 0 else (350000 if args.starter_tier else 0)
 
     if str(args.input_path) != "-" and not args.input_path.is_file():
         print(f"ERROR: Input file not found: {args.input_path}", file=sys.stderr)
@@ -100,6 +136,8 @@ def main():
     puzzle_batch = []
     theme_batch = []
     inserted = 0
+    band_counts = [0] * STARTER_BAND_COUNT
+    per_band_cap = max(1, (limit + STARTER_BAND_COUNT - 1) // STARTER_BAND_COUNT) if (args.starter_tier and limit > 0) else 0
 
     try:
         header = stream.readline()
@@ -118,6 +156,17 @@ def main():
             nb_plays = int(cols[6])
             themes_raw = cols[7]
             game_url = cols[8] if len(cols) > 8 else ""
+
+            if pop < min_pop or nb_plays < min_plays:
+                continue
+
+            if args.starter_tier and per_band_cap > 0:
+                band_idx = rating_band_index(rating)
+                if band_counts[band_idx] >= per_band_cap:
+                    if all(c >= per_band_cap for c in band_counts):
+                        break
+                    continue
+                band_counts[band_idx] += 1
 
             puzzle_batch.append((pid, fen, moves, rating, rd, pop, nb_plays, themes_raw, game_url))
             for theme in themes_raw.split(" "):
@@ -139,7 +188,7 @@ def main():
                 if inserted % 250000 == 0:
                     print(f"Indexed {inserted:,} puzzles...", flush=True)
 
-            if args.limit > 0 and inserted >= args.limit:
+            if limit > 0 and inserted >= limit:
                 break
 
         if puzzle_batch:

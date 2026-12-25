@@ -1,4 +1,10 @@
 import React from 'react';
+import {
+  BOARD_WORKSPACE_COLUMNS_CLASSES,
+  BOARD_WORKSPACE_RAIL_CLASSES,
+  BOARD_WORKSPACE_SHELL_CLASSES,
+  BOARD_WORKSPACE_STAGE_CLASSES
+} from './ui/Skeleton';
 
 export interface BoardWorkspaceLayoutProps {
   /** Optional compact top strip (header / tier selector / notices) pinned above the columns */
@@ -29,18 +35,18 @@ export const BoardWorkspaceLayout: React.FC<BoardWorkspaceLayoutProps> = ({
   rail,
   railFooter,
   className = '',
-  railWidthClassName = 'lg:w-[360px] xl:w-[392px]',
+  railWidthClassName = BOARD_WORKSPACE_RAIL_CLASSES,
   style
 }) => {
   return (
     <div
-      className={`gm-stage flex-1 min-h-0 flex flex-col w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-2 gap-2 overflow-y-auto md:overflow-hidden ${className}`}
+      className={`${BOARD_WORKSPACE_SHELL_CLASSES} ${className}`}
       style={style}
     >
       {header && <div className="shrink-0 min-w-0">{header}</div>}
 
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-stretch gap-3 lg:gap-5 overflow-visible md:overflow-hidden">
-        <section className="flex-1 min-w-0 min-h-0 flex flex-col items-center justify-center gap-2 overflow-visible md:overflow-hidden">
+      <div className={BOARD_WORKSPACE_COLUMNS_CLASSES}>
+        <section className={BOARD_WORKSPACE_STAGE_CLASSES}>
           {boardStage}
         </section>
 

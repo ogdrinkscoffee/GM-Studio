@@ -16,6 +16,11 @@ import {
 import { SubsystemSnapshot, studioSubsystemStore } from '../core/types/subsystem';
 import { useAppTheme } from '../context/ThemeContext';
 import { DlcPackBanner } from './DlcPackBanner';
+import {
+  InlineRefreshHairline,
+  SyncRegion,
+  useSubsystemLoadingState
+} from './ui/Skeleton';
 
 export interface StockfishLineSummary {
   multiPv: number;
@@ -75,6 +80,21 @@ export const EngineVsMaiaPanel: React.FC<EngineVsMaiaPanelProps> = ({
     });
   }, []);
 
+  const engineSync = useSubsystemLoadingState({
+    state: engineSnap.state,
+    hasCachedData: stockfishLines.length > 0,
+    delayMs: 120,
+    label: 'Stockfish 19 search'
+  });
+
+  const maiaSync = useSubsystemLoadingState({
+    state: loadingMaia ? 'LOADING' : maiaSnap.state,
+    isLoading: loadingMaia,
+    hasCachedData: Boolean(maiaResult),
+    delayMs: 120,
+    label: 'Maia-3 79M neural prediction'
+  });
+
   const clampedMultiPv = clampMultiPv(multiPv);
   const visibleLines = stockfishLines.slice(0, clampedMultiPv);
 
@@ -110,14 +130,18 @@ export const EngineVsMaiaPanel: React.FC<EngineVsMaiaPanelProps> = ({
       className="grid grid-cols-1 md:grid-cols-2 gap-3"
     >
       {/* Objective Stockfish 19 Card */}
-      <div
-        className="rounded-[14px] border p-4 flex flex-col gap-3"
+      <SyncRegion
+        isBusy={engineSync.isBusy}
+        liveMessage={engineSync.ariaLiveMessage}
+        label="Stockfish 19 evaluation"
+        className="rounded-[14px] border p-4 flex flex-col gap-3 min-h-[240px]"
         style={{
           backgroundColor: theme.cardHex || '#201F1C',
           borderColor: theme.cardBorderHex || 'rgba(255,255,255,0.06)',
           color: theme.textPrimary || '#E6E4DF'
         }}
       >
+        <InlineRefreshHairline active={engineSync.isBusy} reserveSpace label="Searching engine lines" />
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Cpu className="w-4 h-4 shrink-0" style={{ color: theme.accentHex || '#4E78C9' }} aria-hidden="true" />
@@ -202,17 +226,21 @@ export const EngineVsMaiaPanel: React.FC<EngineVsMaiaPanelProps> = ({
             ))}
           </ol>
         )}
-      </div>
+      </SyncRegion>
 
       {/* Distinct Maia-3 79M Human Prediction Card */}
-      <div
-        className="rounded-[14px] border p-4 flex flex-col gap-3"
+      <SyncRegion
+        isBusy={maiaSync.isBusy}
+        liveMessage={maiaSync.ariaLiveMessage}
+        label="Maia-3 79M human prediction"
+        className="rounded-[14px] border p-4 flex flex-col gap-3 min-h-[240px]"
         style={{
           backgroundColor: theme.cardHex || '#201F1C',
           borderColor: theme.cardBorderHex || 'rgba(255,255,255,0.06)',
           color: theme.textPrimary || '#E6E4DF'
         }}
       >
+        <InlineRefreshHairline active={maiaSync.isBusy} reserveSpace label="Loading Maia-3 79M" />
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Brain className="w-4 h-4 shrink-0" style={{ color: '#fcd34d' }} aria-hidden="true" />
@@ -385,7 +413,7 @@ export const EngineVsMaiaPanel: React.FC<EngineVsMaiaPanelProps> = ({
             </div>
           </div>
         )}
-      </div>
+      </SyncRegion>
     </section>
   );
 };

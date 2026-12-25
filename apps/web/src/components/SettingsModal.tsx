@@ -127,7 +127,7 @@ import {
   validateBackupPayload
 } from '../utils/backupAndDiagnostics';
 import { PWAInstallButton } from './PWAInstallButton';
-import { Skeleton } from './ui/Skeleton';
+import { InlineRefreshHairline } from './ui/Skeleton';
 import { getAndroidApkDownloadUrl } from '../config/apk';
 import {
   getAndroidUpdateStateSnapshot,
@@ -438,7 +438,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [syncStatus, setSyncStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const [lastBasicPieceSet, setLastBasicPieceSet] = useState<PieceSetId>(() =>
-    isBasicPieceSet(settings.pieceSet) ? settings.pieceSet : 'basic'
+    isBasicPieceSet(settings.pieceSet) ? settings.pieceSet : 'basic_cburnett'
   );
   const [arenaState, setArenaState] = useState<ArenaColorState>(() => readArenaColorState());
   const [customHexDraft, setCustomHexDraft] = useState<string>(() => readArenaColorState().customHex.toUpperCase());
@@ -3110,11 +3110,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
 
-                    {syncBusy && (
-                      <div aria-busy="true" aria-label="Syncing studio vault">
-                        <Skeleton className="h-1.5 w-full rounded-sm" />
-                      </div>
-                    )}
+                    <InlineRefreshHairline active={Boolean(syncBusy)} reserveSpace label="Syncing studio vault" />
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button

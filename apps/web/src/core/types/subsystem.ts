@@ -73,11 +73,11 @@ export const MAXED_ASSET_SLOTS: readonly MaxedAssetSlotDescriptor[] = [
     license: 'ODbL-1.0',
     targetPaths: {
       web: 'apps/web/public/books/book.bin',
-      desktop: 'apps/desktop/src-tauri/resources/book.bin',
-      android: 'apps/android/app/src/main/assets/book.bin'
+      desktop: 'apps/desktop/src-tauri/resources/books/book.bin',
+      android: 'apps/android/app/src/main/assets/books/book.bin'
     },
     stagedSha256: '5b2f1794c20f095e23364a966f682b1c235afd46ec1f1acbc6e4bf72f1f92bfe',
-    notes: '11,123,374 sorted 16-byte big-endian Polyglot entries queried via O(log N) binary seek.'
+    notes: 'Promoted to Base (177.98 MB, 11,123,374 sorted 16-byte big-endian Polyglot entries queried via O(log N) binary seek).'
   },
   {
     id: 'maia3_79m_onnx',

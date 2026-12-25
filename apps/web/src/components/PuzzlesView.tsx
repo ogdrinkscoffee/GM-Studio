@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { HorizontalScrollRow } from './HorizontalScrollRow';
-import { CoachCardSkeleton, Skeleton } from './ui/Skeleton';
+import {
+  CoachCardSkeleton,
+  InlineRefreshHairline,
+  SyncRegion
+} from './ui/Skeleton';
 import { Chess, Square } from 'chess.js';
 import confetti from 'canvas-confetti';
 import { GameHistoryItem, Puzzle, PuzzleCategory, MoveClassification } from '../types/chess';
@@ -2493,11 +2497,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             </button>
           </div>
 
-          {loadingDaily && (
-            <div aria-busy="true" aria-label="Fetching daily challenge" className="w-full py-1">
-              <Skeleton className="h-1.5 w-full rounded-sm" />
-            </div>
-          )}
+          <InlineRefreshHairline active={loadingDaily} reserveSpace label="Fetching daily challenge" />
           {dailyError && !loadingDaily && (
             <div role="alert" className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300">
               {dailyError}
@@ -3239,9 +3239,18 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                   </div>
                 )}
 
-                {(loadingCoachNote || loadingCoachOffline) && !coachNote && (
-                  <CoachCardSkeleton />
-                )}
+                <SyncRegion
+                  isBusy={loadingCoachNote || loadingCoachOffline}
+                  label="Puzzle coach explanation"
+                  className="space-y-1.5"
+                >
+                  {(loadingCoachNote || loadingCoachOffline) && (
+                    <InlineRefreshHairline active reserveSpace label="Generating coach note" />
+                  )}
+                  {(loadingCoachNote || loadingCoachOffline) && !coachNote && (
+                    <CoachCardSkeleton />
+                  )}
+                </SyncRegion>
 
                 {coachNote && (
                   <div

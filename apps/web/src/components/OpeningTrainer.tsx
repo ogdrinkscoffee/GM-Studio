@@ -17,7 +17,11 @@ import {
 } from 'lucide-react';
 import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
 import { DlcPackBanner } from './DlcPackBanner';
-import { SkeletonText } from './ui/Skeleton';
+import {
+  InlineRefreshHairline,
+  SkeletonText,
+  SyncRegion
+} from './ui/Skeleton';
 import { useAppTheme } from '../context/ThemeContext';
 import { useSpatialView } from '../hooks/useSpatialMotion';
 import { computeLockedBoardOffsetPx, useViewportInfo } from '../hooks/useViewportTier';
@@ -773,7 +777,9 @@ export const OpeningTrainer: React.FC<OpeningTrainerProps> = ({ initialLineReque
             )}
 
             {(deviationLoading || deviationEval) && (
-              <div
+              <SyncRegion
+                isBusy={deviationLoading}
+                label="Opening deviation evaluation"
                 className="rounded-lg px-3 py-2 text-[11px] flex flex-col gap-1 border"
                 style={{
                   backgroundColor: theme.cardSecondaryHex,
@@ -787,12 +793,15 @@ export const OpeningTrainer: React.FC<OpeningTrainerProps> = ({ initialLineReque
                       : theme.cardBorderHex
                 }}
               >
-                {deviationLoading ? (
+                {deviationLoading && !deviationEval ? (
                   <div aria-busy="true" aria-label="Evaluating opening deviation">
                     <SkeletonText lines={2} />
                   </div>
                 ) : deviationEval ? (
                   <>
+                    {deviationLoading && (
+                      <InlineRefreshHairline active reserveSpace={false} label="Updating deviation eval" />
+                    )}
                     <div className="flex items-center justify-between gap-2 font-semibold">
                       <span
                         className="inline-flex items-center gap-1"
@@ -832,7 +841,7 @@ export const OpeningTrainer: React.FC<OpeningTrainerProps> = ({ initialLineReque
                     )}
                   </>
                 ) : null}
-              </div>
+              </SyncRegion>
             )}
 
             <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: theme.textMutedHex }}>

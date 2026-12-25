@@ -23,20 +23,6 @@ export interface DuckThemePalette {
  * the unique personality, warmth, and luster of each theme.
  */
 export const DUCK_THEME_PALETTES: Record<PieceSetId, DuckThemePalette> = {
-  // Alpha: crisp high-contrast tournament canary-gold
-  basic: {
-    gradStops: ['#fef9c3', '#facc15', '#eab308'],
-    celShadow: '#ca8a04',
-    baseShadow: 'rgba(161, 98, 7, 0.44)',
-    topHighlight: '#ffffff'
-  },
-  // Neo: punchy two-tone saturated tournament yellow
-  basic_neo: {
-    gradStops: ['#fff566', '#fed31a', '#e6a800'],
-    celShadow: '#b88200',
-    baseShadow: 'rgba(184, 130, 0, 0.50)',
-    topHighlight: '#ffffff'
-  },
   // Cburnett: warm heirloom cream-yellow to rich honey-amber
   basic_cburnett: {
     gradStops: ['#fef8d8', '#f6d354', '#df9f20'],
@@ -188,7 +174,7 @@ function renderThemedCushionBase(
   palette: DuckThemePalette
 ): React.ReactNode {
   const { uid, set, inner, sw, cutoutSw, join, cap } = p;
-  const sheenOpacity = set === 'basic_neo' ? 0.45 : 0.72;
+  const sheenOpacity = 0.72;
 
   // Chamfered architectural shoulder for cyber & orbital_horizon
   if (set === 'cyber' || set === 'orbital_horizon') {

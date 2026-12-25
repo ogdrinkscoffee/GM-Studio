@@ -142,14 +142,28 @@ jobs:
           cp -r apps/web/dist/. apps/android/app/src/main/assets/
           # Remove PWA service-worker files not used inside WebView shell.
           rm -f apps/android/app/src/main/assets/sw.js apps/android/app/src/main/assets/workbox-*.js apps/android/app/src/main/assets/registerSW.js
-          # BASE + DLC HARD BAN: Android Base APK ships native arm64-v8a libstockfish19.so ONLY.
-          # Strip all duplicate Stockfish WASM/JS bundles and any optional DLC directories.
+          # BASE + DLC HARD BAN: Android Base APK ships native arm64-v8a libstockfish19.so + bundled book.bin.
+          # Strip all duplicate Stockfish WASM/JS bundles and remaining opt-in DLC directories (models, puzzles).
           rm -f apps/android/app/src/main/assets/stockfish/stockfish-19*.wasm
           rm -f apps/android/app/src/main/assets/stockfish/stockfish-19*.js
           rm -rf apps/android/app/src/main/assets/books \
                  apps/android/app/src/main/assets/models \
                  apps/android/app/src/main/assets/puzzles \
                  apps/android/app/src/main/assets/downloads
+
+          # Stage verified Base Polyglot opening book (~177.98 MB, ODbL-1.0) into uncompressed assets/books/book.bin
+          mkdir -p apps/android/app/src/main/assets/books
+          EXPECTED_BOOK_SHA="5b2f1794c20f095e23364a966f682b1c235afd46ec1f1acbc6e4bf72f1f92bfe"
+          BOOK_ZIP="${RUNNER_TEMP}/book.zip"
+          curl -fSL -o "$BOOK_ZIP" "https://github.com/ChrisWhittington/polyglot-books/releases/download/v1.0/book.zip"
+          unzip -o -j "$BOOK_ZIP" "book.bin" -d apps/android/app/src/main/assets/books
+          rm -f "$BOOK_ZIP"
+          ACTUAL_BOOK_SHA="$(sha256sum apps/android/app/src/main/assets/books/book.bin | awk '{print $1}')"
+          if [ "$ACTUAL_BOOK_SHA" != "$EXPECTED_BOOK_SHA" ]; then
+            echo "::error::Android Base book.bin SHA-256 mismatch: expected ${EXPECTED_BOOK_SHA}, got ${ACTUAL_BOOK_SHA}"
+            exit 1
+          fi
+
           bash scripts/check-base-leak.sh apps/android/app/src/main/assets --mode android
 
       - name: Set up JDK 17
@@ -286,8 +300,8 @@ jobs:
           # Android 15+ 16KB page-alignment verification.
           "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 "$FINAL_APK" | tail -n 25
 
-          # Leak guard: fail if DLC blobs, duplicate SF19 WASM, or non-arm64-v8a ABIs appear.
-          bash scripts/check-base-leak.sh "$FINAL_APK" --mode android
+          # Leak guard + Base byte bounds (180 MiB - 280 MiB): fail if DLC blobs, duplicate SF19 WASM, or non-arm64-v8a ABIs appear.
+          bash scripts/check-base-leak.sh "$FINAL_APK" --mode android --min-base-bytes 188743680 --max-base-bytes 293601280
 
           # Emit apkanalyzer size report when available.
           if [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer" ]; then
@@ -358,7 +372,7 @@ jobs:
           echo "Verified Base APK file SHA-256: ${APK_SHA256}"
 
           RELEASE_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-          RELEASE_NOTES="Grandmaster Studio Base APK v${VERSION_NAME} (build ${VERSION_CODE}, arm64-v8a, native Stockfish 19, opt-in DLC)"
+          RELEASE_NOTES="Grandmaster Studio Base APK v${VERSION_NAME} (build ${VERSION_CODE}, arm64-v8a, native Stockfish 19 + SFNNv16, bundled Polyglot book.bin, opt-in DLC)"
           cat > release-artifacts/apk-version.json <<EOF
           {
             "versionCode": ${VERSION_CODE},

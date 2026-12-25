@@ -19,3 +19,6 @@ coverage/
 !.env.example
 .data/
 .dyad/
+apps/desktop/src-tauri/resources/books/
+apps/desktop/src-tauri/resources/puzzles/
+apps/desktop/src-tauri/binaries/*.exe

@@ -819,7 +819,7 @@ export function resolveBoardTheme(
   const useGradient = Boolean(settings.boardGradient);
   if (settings.matchBoardToPieces !== false) {
     return signatureBoardFor(
-      pieceSetOverride || settings.pieceSet || 'basic',
+      pieceSetOverride || settings.pieceSet || 'basic_cburnett',
       settings.basicClassicBoardId,
       useGradient
     );
@@ -1265,8 +1265,6 @@ export function normalizeThemeSettings<T extends Partial<UserSettings>>(s: T): T
 /* ------------------------------------------------------------------ */
 
 export const BASIC_PIECE_SET_IDS: readonly PieceSetId[] = [
-  'basic',
-  'basic_neo',
   'basic_cburnett',
   'basic_merida',
   'basic_cases'
@@ -1277,8 +1275,6 @@ export function isBasicPieceSet(id?: PieceSetId | string | null): boolean {
 }
 
 export const BASIC_CLASSIC_PIECE_SETS: PieceSetConfig[] = [
-  { id: 'basic', name: 'Alpha', tagline: 'Crisp classic tournament silhouettes', icon: '♟' },
-  { id: 'basic_neo', name: 'Neo', tagline: 'Soft rounded contours with slate shading', icon: '♟' },
   { id: 'basic_cburnett', name: 'Cburnett', tagline: 'Warm cream-shaded club vectors', icon: '♟' },
   { id: 'basic_merida', name: 'Merida', tagline: 'Slender flat tournament Staunton', icon: '♟' },
   { id: 'basic_cases', name: 'Cases', tagline: 'Bold saucer-collar classic vectors', icon: '♟' }

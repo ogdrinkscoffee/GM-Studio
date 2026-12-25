@@ -1,16 +1,17 @@
 import { ChessRulesAdapter } from '../rules/chessRulesAdapter';
 import { SubsystemStore, studioSubsystemStore } from '../types/subsystem';
+import { POLYGLOT_RANDOM64 } from './polyglotRandom64';
 
 /**
  * Polyglot book.bin binary reader + exact Zobrist hashing engine.
  *
  * - Queries 16-byte big-endian sorted entries via O(log N) binary seek (ByteRangeReader)
- *   so ~169.7 MB (~11.1M entries) never needs to load into JS heap memory.
+ *   so ~177.98 MB (~11.12M entries) never needs to load into JS heap memory.
+ * - Uses the official 781-entry Fabien Letouzey Polyglot Random64 Zobrist table by default.
  * - Implements the exact Polyglot en-passant invariant: XOR Random64[772 + epFile]
  *   ONLY when an enemy pawn is actually adjacent on the capture rank.
  * - Decodes Polyglot castling encodings (king-captures-rook e1h1 -> e1g1, etc.).
- * - Fails closed explicitly (DEGRADED) when book.bin or the official 781-entry Random64
- *   table is not staged — never fabricates Zobrist constants or opening moves.
+ * - Fails closed explicitly (DEGRADED) when book.bin is missing — never fabricates opening moves.
  */
 
 export const POLYGLOT_ENTRY_BYTES = 16;
@@ -147,7 +148,10 @@ export function hasCapturableEnPassantPawn(
 /**
  * Exact 64-bit Polyglot Zobrist hash calculation given the official 781-entry Random64 table.
  */
-export function computePolyglotHash(fen: string, randomTable: readonly bigint[]): bigint {
+export function computePolyglotHash(
+  fen: string,
+  randomTable: readonly bigint[] = POLYGLOT_RANDOM64
+): bigint {
   if (randomTable.length !== POLYGLOT_TABLE_LENGTH) {
     throw new Error(
       `Polyglot Random64 table must contain exactly ${POLYGLOT_TABLE_LENGTH} entries (got ${randomTable.length}).`
@@ -279,7 +283,13 @@ export class OpeningBookAdapter {
   } = {}) {
     this.store = options.store ?? studioSubsystemStore;
     this.reader = options.reader ?? null;
-    this.randomTable = options.randomTable ?? null;
+    this.randomTable =
+      options.randomTable === undefined ? POLYGLOT_RANDOM64 : options.randomTable;
+  }
+
+  attachReader(reader: ByteRangeReader | null): void {
+    this.reader = reader;
+    this.init();
   }
 
   init(): void {
@@ -287,7 +297,7 @@ export class OpeningBookAdapter {
       this.store.update('openingBook', {
         state: 'DEGRADED',
         mode: 'asset_missing',
-        reason: 'Polyglot book.bin (~169.7 MB) is not staged locally.',
+        reason: 'Polyglot book.bin (~177.98 MB) is not staged locally.',
         error: {
           code: 'BOOK_ASSET_MISSING',
           message: 'book.bin not found in staged assets.',
@@ -306,7 +316,7 @@ export class OpeningBookAdapter {
           code: 'ZOBRIST_TABLE_MISSING',
           message: 'Missing official 781-entry Polyglot Random64 table.',
           retryable: true,
-          hint: 'Generate polyglot-random64.json during asset staging.'
+          hint: 'Verify apps/web/src/core/book/polyglotRandom64.ts exports 781 entries.'
         }
       });
       return;
@@ -367,6 +377,58 @@ export function createInMemoryRangeReader(buffer: Uint8Array): ByteRangeReader {
       const start = Math.max(0, Math.min(buffer.byteLength, offset));
       const end = Math.max(start, Math.min(buffer.byteLength, start + length));
       return buffer.subarray(start, end);
+    }
+  };
+}
+
+/**
+ * Block-cached HTTP Byte-Range reader for Base bundled `/books/book.bin` (~177.98 MB).
+ * Works across Vite web origin and Capacitor Android WebViewAssetLoader without buffering the file in RAM.
+ */
+export function createHttpByteRangeReader(
+  url: string,
+  totalBytes: number,
+  pageSizeBytes = 4096
+): ByteRangeReader {
+  const safeTotal = Math.max(0, Math.floor(totalBytes));
+  const safePageSize = Math.max(POLYGLOT_ENTRY_BYTES, Math.floor(pageSizeBytes));
+  const pageCache = new Map<number, Uint8Array>();
+
+  return {
+    totalBytes: safeTotal,
+    async readRange(offset: number, length: number): Promise<Uint8Array> {
+      if (safeTotal <= 0 || length <= 0 || offset >= safeTotal) {
+        return new Uint8Array(0);
+      }
+      const start = Math.max(0, Math.floor(offset));
+      const end = Math.min(safeTotal, start + Math.floor(length));
+      const pageStart = Math.floor(start / safePageSize) * safePageSize;
+
+      if (end <= pageStart + safePageSize && pageCache.has(pageStart)) {
+        const cached = pageCache.get(pageStart)!;
+        const localStart = start - pageStart;
+        return cached.subarray(localStart, localStart + (end - start));
+      }
+
+      const fetchEnd = Math.min(safeTotal - 1, Math.max(end - 1, pageStart + safePageSize - 1));
+      const res = await fetch(url, {
+        headers: { Range: `bytes=${pageStart}-${fetchEnd}` }
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP Range request failed for ${url} (${res.status})`);
+      }
+      const chunk = new Uint8Array(await res.arrayBuffer());
+      if (res.status === 206) {
+        if (pageCache.size >= 64) {
+          const oldestKey = pageCache.keys().next().value;
+          if (oldestKey !== undefined) pageCache.delete(oldestKey);
+        }
+        pageCache.set(pageStart, chunk);
+        const localStart = start - pageStart;
+        return chunk.subarray(localStart, Math.min(chunk.byteLength, localStart + (end - start)));
+      }
+      // Server returned 200 full body fallback
+      return chunk.subarray(start, Math.min(chunk.byteLength, end));
     }
   };
 }

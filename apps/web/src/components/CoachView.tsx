@@ -9,7 +9,12 @@ import { COACH_ROSTER, getCoachDefinition } from '../engine/coaches';
 import { buildClientOfflineCoachReport } from '../engine/localCoach';
 import { engineTopLines } from '../engine/engineClient';
 import { readErrorFromResponse } from '../utils/problemDetails';
-import { CoachCardSkeleton, ListItemSkeleton } from './ui/Skeleton';
+import {
+  CoachCardSkeleton,
+  InlineRefreshHairline,
+  ListItemSkeleton,
+  SyncRegion
+} from './ui/Skeleton';
 import {
   evaluateBoard,
   formatEvaluation,
@@ -1100,7 +1105,10 @@ export const CoachView: React.FC<CoachViewProps> = ({
               )}
             </div>
 
-            <div className="flex flex-col gap-2">
+            <SyncRegion isBusy={isDecoding} label="Candidate moves" className="flex flex-col gap-2">
+              {decodedLines.length > 0 && isDecoding && (
+                <InlineRefreshHairline active reserveSpace={false} label="Refreshing candidate moves" />
+              )}
               {decodedLines.length === 0 ? (
                 isDecoding ? (
                   <div aria-busy="true" aria-label="Analyzing candidate moves">
@@ -1172,7 +1180,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
                   );
                 })
               )}
-            </div>
+            </SyncRegion>
           </div>
         </div>
       </div>
@@ -1238,20 +1246,26 @@ export const CoachView: React.FC<CoachViewProps> = ({
           </div>
         )}
 
-        {(isLoading || loadingOfflineCoach) ? (
-          <CoachCardSkeleton />
-        ) : (
-          <p
-            className="text-sm leading-relaxed p-4 rounded-lg border"
-            style={{
-              backgroundColor: currentTheme.cardSecondaryHex,
-              borderColor: currentTheme.cardBorderHex,
-              color: currentTheme.textPrimary
-            }}
-          >
-            &ldquo;{coachResponse.coachSummary}&rdquo;
-          </p>
-        )}
+        <SyncRegion isBusy={isLoading || loadingOfflineCoach} label="Coach assessment" className="space-y-2">
+          {(isLoading || loadingOfflineCoach) && coachResponse.coachSummary && (
+            <InlineRefreshHairline active reserveSpace={false} label="Refreshing coach briefing" />
+          )}
+          {(isLoading || loadingOfflineCoach) && !coachResponse.coachSummary ? (
+            <CoachCardSkeleton />
+          ) : (
+            <p
+              className="text-sm leading-relaxed p-4 rounded-lg border transition-opacity"
+              style={{
+                backgroundColor: currentTheme.cardSecondaryHex,
+                borderColor: currentTheme.cardBorderHex,
+                color: currentTheme.textPrimary,
+                opacity: isLoading || loadingOfflineCoach ? 0.72 : 1
+              }}
+            >
+              &ldquo;{coachResponse.coachSummary}&rdquo;
+            </p>
+          )}
+        </SyncRegion>
 
         {/* Strengths & Improvement Areas */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

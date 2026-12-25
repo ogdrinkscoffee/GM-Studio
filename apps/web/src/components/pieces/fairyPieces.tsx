@@ -5,7 +5,6 @@ import {
   ClippedRect,
   ClippedShape,
   PieceRenderProps,
-  neoTokens,
   themedFacetShadow,
   themedStroke,
   tournamentTokens
@@ -24,10 +23,9 @@ function thinBorder(sw: number, scale: number = 1): number {
 function resolveRightShade(p: PieceRenderProps): string {
   const { set, isWhite } = p;
   if (set === 'neo') return tournamentTokens(isWhite).shadowSide;
-  if (set === 'basic_neo') return neoTokens(isWhite).celShadow;
   if (isThemedGroupA(set) || isThemedGroupB(set)) return themedFacetShadow(isWhite, set);
   if (isWhite) {
-    return set === 'basic' ? 'rgba(110, 118, 134, 0.14)' : 'rgba(120, 110, 88, 0.14)';
+    return 'rgba(120, 110, 88, 0.14)';
   }
   return 'rgba(8, 10, 16, 0.28)';
 }

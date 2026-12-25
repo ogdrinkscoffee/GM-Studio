@@ -34,6 +34,11 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -47,21 +52,42 @@ jobs:
           npm run lint
           npm test
 
-      - name: Build Base web bundle (strictly strip DLC & duplicate Stockfish WASM)
+      - name: Build Base web bundle & stage Windows Base offline resources
         shell: bash
         env:
           VITE_IS_TAURI: 'true'
         run: |
           set -euo pipefail
           npm run build
-          # BASE + DLC HARD BAN: Windows Base ships native stockfish-19 sidecar ONLY.
-          # Strip duplicate WASM/JS bundles and any optional DLC directories from dist/.
+          # BASE + DLC HARD BAN: Windows Base ships native stockfish-19 sidecar + Tauri Base resources (book.bin, starter_puzzles.sqlite).
+          # Strip duplicate WASM/JS bundles and opt-in DLC directories from web dist/.
           rm -f apps/web/dist/stockfish/stockfish-19*.wasm
           rm -f apps/web/dist/stockfish/stockfish-19*.js
           rm -rf apps/web/dist/books \
                  apps/web/dist/models \
                  apps/web/dist/puzzles \
                  apps/web/dist/downloads
+
+          # 1. Stage verified Polyglot book.bin (~177.98 MB) into Tauri resources/books/book.bin
+          mkdir -p apps/desktop/src-tauri/resources/books apps/desktop/src-tauri/resources/puzzles
+          EXPECTED_BOOK_SHA="5b2f1794c20f095e23364a966f682b1c235afd46ec1f1acbc6e4bf72f1f92bfe"
+          BOOK_ZIP="${RUNNER_TEMP}/book.zip"
+          curl -fSL -o "$BOOK_ZIP" "https://github.com/ChrisWhittington/polyglot-books/releases/download/v1.0/book.zip"
+          unzip -o -j "$BOOK_ZIP" "book.bin" -d apps/desktop/src-tauri/resources/books
+          rm -f "$BOOK_ZIP"
+          ACTUAL_BOOK_SHA="$(sha256sum apps/desktop/src-tauri/resources/books/book.bin | awk '{print $1}')"
+          if [ "$ACTUAL_BOOK_SHA" != "$EXPECTED_BOOK_SHA" ]; then
+            echo "::error::Windows Base book.bin SHA-256 mismatch: expected ${EXPECTED_BOOK_SHA}, got ${ACTUAL_BOOK_SHA}"
+            exit 1
+          fi
+
+          # 2. Build balanced curated ~350k starter SQLite puzzle DB into Tauri resources/puzzles/starter_puzzles.sqlite
+          PUZ_ZST="${RUNNER_TEMP}/lichess_db_puzzle.csv.zst"
+          curl -fSL -o "$PUZ_ZST" "https://database.lichess.org/lichess_db_puzzle.csv.zst"
+          node scripts/stream-zst-to-stdout.mjs "$PUZ_ZST" \
+            | python3 scripts/build-lichess-puzzle-db.py - apps/desktop/src-tauri/resources/puzzles/starter_puzzles.sqlite --starter-tier --limit 350000
+          rm -f "$PUZ_ZST"
+
           bash scripts/check-base-leak.sh apps/web/dist --mode windows
           bash scripts/check-base-leak.sh apps/desktop/src-tauri/resources --mode windows
 
@@ -120,9 +146,10 @@ jobs:
           echo "Windows Base NSIS installer bytes: ${EXE_BYTES}"
           echo "Windows Base NSIS installer SHA-256: ${EXE_SHA256}"
 
-          # Final leak-guard verification on staged inputs.
+          # Final leak-guard + Base byte bound verification (220 MiB - 340 MiB).
           bash scripts/check-base-leak.sh apps/web/dist --mode windows
           bash scripts/check-base-leak.sh apps/desktop/src-tauri/resources --mode windows
+          bash scripts/check-base-leak.sh "$FINAL_EXE" --mode windows --min-base-bytes 230686720 --max-base-bytes 356515840
 
           RELEASE_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
           cat > release-artifacts/windows-version.json <<EOF

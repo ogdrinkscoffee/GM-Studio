@@ -237,16 +237,16 @@ test('15 classic + 16 signature boards, 10 app themes (dark & light), and 5 Basi
     }
   }
 
-  // All 5 Basic Classic styles use frameless classic board; every Signature piece style has a framed signature board
-  assert.equal(BASIC_CLASSIC_PIECE_SETS.length, 5, 'Should have 5 Basic Classic piece styles');
+  // All 3 Basic Classic styles use frameless classic board; every Signature piece style has a framed signature board
+  assert.equal(BASIC_CLASSIC_PIECE_SETS.length, 3, 'Should have 3 Basic Classic piece styles');
   assert.deepEqual(
     BASIC_CLASSIC_PIECE_SETS.map(p => p.id),
-    ['basic', 'basic_neo', 'basic_cburnett', 'basic_merida', 'basic_cases']
+    ['basic_cburnett', 'basic_merida', 'basic_cases']
   );
-  assert.equal(BASIC_CLASSIC_PIECE_SETS[0].name, 'Alpha');
+  assert.equal(BASIC_CLASSIC_PIECE_SETS[0].name, 'Cburnett');
   assert.equal(SIGNATURE_PIECE_SETS.length, 16, 'Should have 16 Signature piece styles');
   assert.equal(SIGNATURE_BOARDS.length, 16, 'Should have 16 framed signature boards');
-  assert.equal(ALL_15_PIECE_SETS[0].id, 'basic');
+  assert.equal(ALL_15_PIECE_SETS[0].id, 'basic_cburnett');
   for (const p of ALL_15_PIECE_SETS) {
     const sig = signatureBoardFor(p.id, 'emerald');
     if (isBasicPieceSet(p.id)) {
@@ -284,10 +284,10 @@ test('15 classic + 16 signature boards, 10 app themes (dark & light), and 5 Basi
   assert.equal(replaced.appTheme, 'coral_reef');
   assert.equal(replaced.colorMode, 'light');
 
-  // Verify 5 Basic + 16 Signature Piece Sets (21 total)
-  assert.equal(ALL_15_PIECE_SETS.length, 21, 'Should have 5 Basic + 16 Signature piece styles');
+  // Verify 3 Basic + 16 Signature Piece Sets (19 total)
+  assert.equal(ALL_15_PIECE_SETS.length, 19, 'Should have 3 Basic + 16 Signature piece styles');
   const pieceIds = new Set(ALL_15_PIECE_SETS.map(p => p.id));
-  assert.equal(pieceIds.size, 21, 'All 21 piece set IDs must be unique');
+  assert.equal(pieceIds.size, 19, 'All 19 piece set IDs must be unique');
   for (const p of ALL_15_PIECE_SETS) {
     assert.ok(p.name && p.tagline && p.tagline.length > 0);
     assert.ok(p.icon && p.icon.length > 0);
@@ -1509,7 +1509,7 @@ test('Studio Charcoal is the default theme with one-time migration and Basic boa
   assert.ok(APP_THEME_FAMILIES.some(t => t.id === 'ink_vermilion'));
   assert.ok(APP_THEME_FAMILIES.some(t => t.id === 'lichess_obsidian'));
   assert.ok(APP_THEME_FAMILIES.some(t => t.id === 'carbon_volt'));
-  assert.equal(ALL_15_PIECE_SETS[0].id, 'basic');
+  assert.equal(ALL_15_PIECE_SETS[0].id, 'basic_cburnett');
   assert.equal(ALL_15_BOARD_THEMES[0].id, 'emerald');
 
   const basicResolved = getBoardTheme('basic', [], 'emerald');
@@ -1521,7 +1521,7 @@ test('Studio Charcoal is the default theme with one-time migration and Basic boa
   const resolvedFromSettings = resolveBoardTheme({
     boardTheme: 'basic',
     matchBoardToPieces: true,
-    pieceSet: 'basic',
+    pieceSet: 'basic_cburnett',
     basicClassicBoardId: 'obsidian'
   });
   assert.equal(resolvedFromSettings.id, 'obsidian');
@@ -1587,7 +1587,7 @@ test('Studio Charcoal is the default theme with one-time migration and Basic boa
   const gradientFromBasicSettings = resolveBoardTheme({
     boardTheme: 'basic',
     matchBoardToPieces: true,
-    pieceSet: 'basic',
+    pieceSet: 'basic_cburnett',
     basicClassicBoardId: 'obsidian',
     boardGradient: true
   });
@@ -1599,7 +1599,7 @@ test('Studio Charcoal is the default theme with one-time migration and Basic boa
   const solidFromBasicSettings = resolveBoardTheme({
     boardTheme: 'basic',
     matchBoardToPieces: true,
-    pieceSet: 'basic',
+    pieceSet: 'basic_cburnett',
     basicClassicBoardId: 'obsidian',
     boardGradient: false
   });
@@ -1682,7 +1682,7 @@ test('Aimchess 360 scouting computes 6 pillars and extracts Weakness Workouts', 
       activeCoachId: 'coach_mateo',
       matchBoardToPieces: true,
       customBoards: [],
-      pieceSet: 'basic',
+      pieceSet: 'basic_cburnett',
       kingFinial: 'crescent',
       soundEnabled: true,
       soundVolume: 0.5,
@@ -2959,7 +2959,7 @@ test('Glicko-2 puzzle RD and volatility hydrate from UserProfile and merge deter
     boardTheme: 'basic',
     matchBoardToPieces: false,
     customBoards: [],
-    pieceSet: 'basic',
+    pieceSet: 'basic_cburnett',
     kingFinial: 'crescent',
     soundEnabled: true,
     soundVolume: 0.6,

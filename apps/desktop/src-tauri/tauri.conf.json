@@ -28,6 +28,10 @@
     "active": true,
     "targets": ["nsis"],
     "externalBin": ["binaries/stockfish-19"],
-    "resources": ["resources/starter/*"]
+    "resources": [
+      "resources/starter/*",
+      "resources/books/*",
+      "resources/puzzles/*"
+    ]
   }
 }

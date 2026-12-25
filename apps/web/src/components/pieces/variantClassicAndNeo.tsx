@@ -6,7 +6,6 @@ import {
   ClippedShape,
   PieceRenderProps,
   crescentPath,
-  neoTokens,
   plinthRightShade,
   star5Path,
   tournamentTokens,
@@ -34,8 +33,6 @@ function subtleClassicRoyalInlay(p: PieceRenderProps, cx: number, cy: number, r:
 }
 
 export type ClassicAndNeoSetId =
-  | 'basic'
-  | 'basic_neo'
   | 'neo'
   | 'basic_cburnett'
   | 'basic_merida'
@@ -43,8 +40,6 @@ export type ClassicAndNeoSetId =
 
 export function isClassicOrNeoSet(set: string): set is ClassicAndNeoSetId {
   return (
-    set === 'basic' ||
-    set === 'basic_neo' ||
     set === 'neo' ||
     set === 'basic_cburnett' ||
     set === 'basic_merida' ||
@@ -66,63 +61,9 @@ export function classicBaseAndCollar(
   const xR = 22.5 + skirtTopW / 2;
   const bL = 22.5 - skirtBotW / 2;
   const bR = 22.5 + skirtBotW / 2;
-  const shBasic = isWhite ? 'rgba(110, 118, 134, 0.14)' : 'rgba(8, 10, 16, 0.28)';
   const shWarm = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
 
   switch (set) {
-    case 'basic': // Alpha: flat collar band + trapezoidal skirt + crisp double-stepped plinth
-      return (
-        <>
-          <ClippedShape
-            uid={uid}
-            part="vb_collar"
-            d={`M${xL - 0.6} ${collarY}h${skirtTopW + 1.2}l.8 2.2H${xL - 1.4}z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          />
-          <ClippedShape
-            uid={uid}
-            part="vb_skirt"
-            d={`M${xL - 0.8} ${skirtTopY}h${skirtTopW + 1.6}L${bR} 34.4H${bL}z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          >
-            <path d={`M24.2 ${skirtTopY}h${(xR - 24.2 + 0.8).toFixed(1)}L${bR} 34.4h-4.6c-.8-2.6-1.2-5.4-1.4-8.4z`} fill={shBasic} />
-            {accentNode}
-          </ClippedShape>
-          <ClippedShape
-            uid={uid}
-            part="vb_b1"
-            d={`M${bL - 1.8} 34.4h${skirtBotW + 3.6}l1.0 2.6H${bL - 2.8}z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          >
-            {plinthRightShade(p, { x: bL - 2.8, y: 34.4, w: skirtBotW + 5.6, h: 2.6 })}
-          </ClippedShape>
-          <ClippedShape
-            uid={uid}
-            part="vb_b2"
-            d={`M${bL - 2.8} 37.0h${skirtBotW + 5.6}l.6 3.2H${bL - 3.4}z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          >
-            {plinthRightShade(p, { x: bL - 3.4, y: 37.0, w: skirtBotW + 6.8, h: 3.2 })}
-          </ClippedShape>
-        </>
-      );
-
     case 'basic_cburnett': // Cburnett: sweeping curved double-arc base & rounded torus collar
       return (
         <>
@@ -234,44 +175,6 @@ export function classicBaseAndCollar(
         </>
       );
 
-    case 'basic_neo': {
-      const { celShadow } = neoTokens(isWhite);
-      const plinth = 'M9.4 40.3V37.4c0-2.0 1.4-3.4 3.6-3.4h19.0c2.2 0 3.6 1.4 3.6 3.4v2.9z';
-      return (
-        <>
-          <ClippedEllipse
-            uid={uid}
-            part="vb_collar"
-            cx={22.5}
-            cy={collarY + 1.2}
-            rx={skirtTopW / 2 + 1.2}
-            ry={1.45}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          />
-          <ClippedShape
-            uid={uid}
-            part="vb_skirt"
-            d={`M${xL} ${skirtTopY}h${skirtTopW}l${(skirtBotW - skirtTopW) / 2 + 1.2} 8.4H${bL - 1.2}z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          >
-            <path d={`M25.4 ${skirtTopY}h${xR - 25.4}l${(skirtBotW - skirtTopW) / 2 + 1.2} 8.4h-4.8c-.8-2.6-1.1-5.4-1.4-8.4z`} fill={celShadow} opacity="0.9" />
-            {accentNode}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="vb_base" d={plinth} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M27.8 34.0h4.2c2.2 0 3.6 1.4 3.6 3.4v2.9h-6.0c0-2.5-.4-4.7-1.8-6.3z" fill={celShadow} opacity="0.92" />
-          </ClippedShape>
-        </>
-      );
-    }
-
     case 'neo': {
       const { shadowSide, deepShadow } = tournamentTokens(isWhite);
       const collar = `M${xL - 0.6} ${collarY}h${skirtTopW + 1.2}c1.1 0 1.8.58 1.8 1.3s-.7 1.3-1.8 1.3H${xL - 0.6}c-1.1 0-1.8-.58-1.8-1.3s.7-1.3 1.8-1.3z`;
@@ -305,39 +208,29 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
   const sh =
     set === 'neo'
       ? tournamentTokens(isWhite).shadowSide
-      : set === 'basic_neo'
-      ? neoTokens(isWhite).celShadow
       : isWhite
-      ? set === 'basic'
-        ? 'rgba(110, 118, 134, 0.14)'
-        : 'rgba(120, 110, 88, 0.14)'
+      ? 'rgba(120, 110, 88, 0.14)'
       : 'rgba(8, 10, 16, 0.28)';
 
   switch (type) {
     /* -------------------- ELEPHANT (Left-Facing Upright Bust) -------------------- */
     case 'e': {
       const howdah =
-        set === 'basic'
-          ? 'M18.4 9.6l1.4-3.0h5.4l1.4 3.0z'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M18.8 9.6c0-2.0 1.4-3.2 3.7-3.2s3.7 1.2 3.7 3.2z'
           : set === 'basic_merida'
           ? 'M18.2 9.6l1.6-3.4h5.4l1.6 3.4z'
           : 'M18.6 9.5l1.5-3.1h4.8l1.5 3.1z';
 
       const head =
-        set === 'basic'
-          ? 'M18.0 9.6C21.8 8.6 26.2 9.2 28.8 11.4C30.8 13.6 31.2 18.2 29.6 23.4H16.6C16.2 21.4 15.4 19.6 14.2 18.6C11.8 20.4 8.2 19.6 7.6 16.8C7.2 14.8 8.6 13.4 10.2 13.6C11.3 13.7 11.7 14.7 11.2 15.6C10.8 16.4 12.6 16.2 13.8 13.8C14.8 11.6 16.2 10.2 18.0 9.6Z'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M18.2 9.6c3.8-1.0 8.2-.2 10.6 2.0 2.2 2.2 2.4 6.8.8 11.4H16.6c-.4-1.8-1.2-3.4-2.2-4.4-2.6 1.8-6.4 1.2-7.2-1.8-.4-1.8.8-3.4 2.4-3.2 1.2.1 1.6 1.2 1.0 2.0-.6.8 1.6.8 2.8-1.6 1.0-2.2 2.6-3.8 4.8-4.4z'
           : set === 'basic_cases'
           ? 'M17.8 9.5c4.0-1.0 8.6-.4 11.2 1.8 2.0 2.2 2.4 7.0.8 11.8H16.2c-.3-1.8-1.0-3.4-2.0-4.4-2.4 1.6-6.0 1.2-6.8-1.6-.4-1.8.8-3.4 2.4-3.3 1.1.1 1.6 1.1 1.1 2.0-.5.8 1.4.8 2.6-1.6 1.0-2.2 2.4-3.9 4.3-4.7z'
           : 'M18.0 9.5C21.5 8.5 25.8 9.0 28.6 11.0C30.8 13.2 31.4 18.2 29.6 23.2H16.4C16.2 21.4 15.6 19.8 14.6 18.8C12.2 20.4 8.6 19.8 7.8 17.0C7.4 15.2 8.5 13.8 10.0 13.8C11.1 13.8 11.7 14.7 11.2 15.7C10.8 16.6 12.6 16.4 13.8 14.0C14.8 11.8 16.2 10.2 18.0 9.5Z';
 
       const ear =
-        set === 'basic'
-          ? 'M22.8 12.2c2.8-1.6 6.8-1.0 8.8 1.4 1.2 1.6 1.0 4.6-.8 6.4-1.8 1.6-4.6 1.6-6.6 0-.8-.7-1.2-1.8-1.4-3.0'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M22.2 12.6c3.2-2.0 7.8-1.2 9.8 1.6 1.2 1.8.8 5.0-1.2 6.6-2.0 1.6-5.2 1.4-7.2-.4-.8-.8-1.2-1.8-1.4-3.2'
           : 'M22.4 12.4c3.0-2.0 7.4-1.4 9.6 1.2 1.4 1.7 1.2 5.0-.8 6.8-2.0 1.8-5.0 1.8-7.2 0-.8-.7-1.4-1.8-1.6-3.2';
 
@@ -390,9 +283,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
     /* -------------------- FERZ (Centered Counselor Diadem) -------------------- */
     case 'f': {
       const crownPath =
-        set === 'basic'
-          ? 'M15.4 22.8L16.4 13.2l6.1-3.8 6.1 3.8 1.0 9.6z'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M14.8 22.8c-1.8-4.2 0-9.2 7.7-12.4 7.7 3.2 9.5 8.2 7.7 12.4z'
           : set === 'basic_merida'
           ? 'M15.2 22.8c-1.4-4.8.4-10.0 7.3-13.2 6.9 3.2 8.7 8.4 7.3 13.2z'
@@ -427,9 +318,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
           : 'M20.4 7.7l-1.2-2.6 2.8 1.9 2.1-1.8.8 2.6c5.3 1.6 7.6 6.3 6.6 11.8H15.6c.6-2.4 2.2-4.4 4.7-5.9-1.5 1.4-3.5 2.0-5.8 1.8-1.4-.1-2.2-.6-2.4-1.4 0-.4.2-.7.6-.8-1.3.1-2.5-.4-2.6-1.4-.1-1.1 1.0-2.5 2.6-4.0 1.6-1.6 2.9-3.1 4.1-4.5 1.0-1.1 2.2-1.8 3.6-2.1z';
 
       const turret =
-        set === 'basic'
-          ? 'M12.2 19.6h3.8v2.2h3.6v-2.2h5.8v2.2h3.6v-2.2h3.8v4.2H12.2z'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M12.0 19.6h3.8v2.1h3.6v-2.1h6.2v2.1h3.6v-2.1h3.8v4.0l-2.0 2.0H14.0z'
           : 'M12.2 19.6h3.8v2.1h3.6v-2.1h5.8v2.1h3.6v-2.1h3.8v4.2H12.2z';
 
@@ -451,9 +340,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
     /* -------------------- ARCHBISHOP (Centered Mitre + Winged Knight Crests) -------------------- */
     case 'a': {
       const wings =
-        set === 'basic'
-          ? 'M17.4 23.0l-4.6-6.2 2.0-3.4 2.7 2.8zM27.6 23.0l4.6-6.2-2.0-3.4-2.7 2.8z'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M17.4 22.8c-3.4-2.0-5.0-5.4-3.6-9.4l3.6 3.0zM27.6 22.8c3.4-2.0 5.0-5.4 3.6-9.4l-3.6 3.0z'
           : 'M17.6 22.8l-4.8-6.8 2.4-3.6 2.5 2.8zM27.4 22.8l4.8-6.8-2.4-3.6-2.5 2.8z';
 
@@ -479,9 +366,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
     /* -------------------- AMAZON (Centered Coronet + Winged Knight Crests) -------------------- */
     case 'z': {
       const coronet =
-        set === 'basic'
-          ? 'M10.4 12.6l4.4 10.2h15.4l4.4-10.2-5.4 6.2-1.4-9.0-3.6 8.2-1.7-9.6-1.7 9.6-3.6-8.2-1.4 9.0z'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M9.8 12.8l5.4 10.2h14.6l5.4-10.2-5.2 7.4-1.6-10.0-5.9 8.6-5.9-8.6-1.6 10.0z'
           : 'M11.0 12.6l4.2 10.0h14.6l4.2-10.0-5.2 5.8-1.6-8.4-4.7 6.8-4.7-6.8-1.6 8.4z';
 
@@ -509,9 +394,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
     /* -------------------- CANNON (Centered Upright Mortar & Trunnion) -------------------- */
     case 'o': {
       const barrel =
-        set === 'basic'
-          ? 'M17.8 11.8h9.4l1.4 11.4H16.4z'
-          : set === 'basic_cburnett'
+        set === 'basic_cburnett'
           ? 'M18.2 11.8h8.6c.4 3.8 1.0 7.6 1.8 11.2H16.4c.8-3.6 1.4-7.4 1.8-11.2z'
           : 'M17.8 11.9h9.4l1.4 11.2H16.4z';
 
@@ -542,9 +425,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
     /* -------------------- GUARD / MANN (Centered Plumed Helm Guard) -------------------- */
     case 'm': {
       const helm =
-        set === 'basic'
-          ? 'M15.4 22.8l1.4-9.2 5.7-3.0 5.7 3.0 1.4 9.2z'
-          : set === 'basic_cases'
+        set === 'basic_cases'
           ? 'M14.8 23.0c-.2-6.8 2.8-12.4 7.7-12.4s7.9 5.6 7.7 12.4z'
           : 'M15.2 22.8c0-6.8 2.8-12.2 7.3-12.2s7.3 5.4 7.3 12.2H15.2z';
 

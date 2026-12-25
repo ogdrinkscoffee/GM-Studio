@@ -29,6 +29,11 @@ import {
   configureStudioDlcPlatform,
   getNativeDlcRuntimeKind
 } from '../core/dlc/nativeDlcDriver';
+import {
+  DLC_PACK_CARD_CLASSES,
+  InlineRefreshHairline,
+  SyncRegion
+} from './ui/Skeleton';
 
 interface DlcManagerPanelProps {
   focusedPackId?: DlcPackId | null;
@@ -158,7 +163,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
         ref={(el) => {
           packRefs.current[pack.id] = el;
         }}
-        className="rounded-xl p-3 space-y-2.5 border transition-colors"
+        className={`${DLC_PACK_CARD_CLASSES} min-h-[116px]`}
         style={{
           backgroundColor: theme.cardSecondaryHex,
           borderColor: isFocused ? theme.accentHex : theme.cardBorderHex
@@ -394,7 +399,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
             </span>
           </div>
           <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-            Base app stays lightweight with Stockfish 19 + starter book &amp; puzzles. Heavy datasets install here on demand.
+            Base install includes Stockfish 19 (SFNNv16), bundled 177.98 MB Polyglot opening book, and curated starter puzzles. Heavy neural models &amp; full 6.2M+ datasets install here on demand.
           </p>
         </div>
 
@@ -413,6 +418,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
           <button
             type="button"
             disabled={manifestBusy}
+            aria-busy={manifestBusy || undefined}
             onClick={() => void handleRefreshManifest()}
             className="min-h-[36px] px-3 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
@@ -429,6 +435,8 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
           </button>
         </div>
       </div>
+
+      <InlineRefreshHairline active={manifestBusy} reserveSpace label="Refreshing DLC manifest" />
 
       {!isNativeShell && (
         <div
@@ -448,6 +456,8 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
 
       {manifestNotice && (
         <div
+          role="status"
+          aria-live="polite"
           className="rounded-lg border px-3 py-1.5 text-[11px]"
           style={{
             borderColor: theme.cardBorderHex,
@@ -461,6 +471,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
 
       {hydrateError && (
         <div
+          role="alert"
           className="rounded-lg border px-3 py-1.5 text-[11px]"
           style={{
             borderColor: 'rgba(252,165,165,0.4)',
@@ -472,7 +483,14 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
         </div>
       )}
 
-      <div className="space-y-2.5">{manifest.packs.map(renderPackCard)}</div>
+      <SyncRegion
+        isBusy={manifestBusy}
+        liveMessage={manifestNotice ?? ''}
+        label="Offline DLC pack list"
+        className="space-y-2.5"
+      >
+        {manifest.packs.map(renderPackCard)}
+      </SyncRegion>
     </div>
   );
 };
