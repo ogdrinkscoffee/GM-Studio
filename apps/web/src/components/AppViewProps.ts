@@ -107,8 +107,8 @@ export interface AppViewProps {
   onDismissToast: () => void;
 
   isSettingsOpen: boolean;
-  settingsInitialTab?: 'customization' | 'gameplay' | 'sync';
-  onOpenSettings: (tab?: 'customization' | 'gameplay' | 'sync') => void;
+  settingsInitialTab?: 'customization' | 'gameplay' | 'sync' | 'dlc';
+  onOpenSettings: (tab?: 'customization' | 'gameplay' | 'sync' | 'dlc') => void;
   onCloseSettings: () => void;
 
   isShortcutsOpen: boolean;

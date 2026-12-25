@@ -3,6 +3,8 @@ use app_core::puzzles::{get_local_daily_puzzle, puzzle_database};
 use app_core::{new_shared_hub, run_engine_request_json, FastRng, PlainMove, SharedEngineHub};
 use serde::Serialize;
 
+mod dlc;
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSessionSnapshot {
@@ -98,15 +100,26 @@ async fn engine_catalog_meta() -> Result<serde_json::Value, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let hub = new_shared_hub();
+    let dlc_state = dlc::DlcState::default();
     if let Err(err) = tauri::Builder::default()
         .manage(hub)
+        .manage(dlc_state)
         .invoke_handler(tauri::generate_handler![
             engine_snapshot,
             engine_reset,
             engine_load_fen,
             engine_make_move,
             engine_run_request,
-            engine_catalog_meta
+            engine_catalog_meta,
+            dlc::dlc_get_available_disk_bytes,
+            dlc::dlc_get_temp_file_size,
+            dlc::dlc_download_to_temp,
+            dlc::dlc_abort_download,
+            dlc::dlc_hash_file,
+            dlc::dlc_finalize_atomically,
+            dlc::dlc_delete_temp_file,
+            dlc::dlc_delete_installed_pack,
+            dlc::dlc_exists_installed
         ])
         .run(tauri::generate_context!())
     {

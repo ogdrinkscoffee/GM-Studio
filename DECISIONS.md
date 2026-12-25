@@ -1,50 +1,51 @@
-# Locked Architectural Decisions (`GM-Studio`)
+# Locked Architectural Decisions (`GM-Studio` Clean-Room Rewrite)
 
-**Status:** LOCKED (40/40 answered via `ask_question` on 2026-12-25)
+**Status:** LOCKED (40/40 answered via `ask_question` popup gate on 2026-12-25)
 **Source Audit:** `/AUDIT.md`
-**Rule:** Zero application source drift outside the decisions recorded below.
+**Visual Freeze:** `/DESIGN_SPEC.md`
+**Rule:** Zero silent fallbacks, zero Lite substitutions for maxed slots, and zero application source drift outside the decisions recorded below.
 
 ---
 
 | ID | Decision | Chosen Option | Architectural Impact | Verification Check |
 | --- | --- | --- | --- | --- |
-| Q01 | Platform Priority | Web PWA primary with Android and Tauri kept aligned | Focus runtime hardening on `apps/web` + `server.ts`; keep `apps/android` and `apps/desktop` configs aligned | `npm run build` + config review (`Unverified` native builds) |
-| Q02 | Licensing Mode | Accept GPL-3.0 with full source offer and notices | Retain Stockfish/Fairy-Stockfish GPL-3.0 assets with complete `COPYING.txt`, `AUTHORS`, and Legal modal source-offer notice | Audit `LegalModal.tsx` & `public/*/COPYING.txt` |
-| Q03 | Canonical Repo URL | Update all references to `ogdrinkscoffee/GM-Studio` | Replace `ogdrinkstea/GM-Studio` in `server.ts` and `apps/android/app/build.gradle.kts` | `grep -rn 'ogdrinkstea' .` returns 0 |
-| Q04 | Production Origin | Update hardcoded `europe-west2` hosts to active `europe-west1` | Replace stale `europe-west2` URLs in `apps/web/src/utils/androidBridge.ts` and `apps/android/app/build.gradle.kts` | `grep -rn 'europe-west2' .` returns 0 |
-| Q05 | Distribution Channel | Direct GitHub APK and web hosting (no store yet) | Align updater and manifest for direct APK + PWA install | Config review + `Unverified` APK install |
-| Q06 | Engine Stack | Keep Stockfish 19 plus Fairy-Stockfish for all modes | Retain `stockfish-19-lite-single.wasm`, `fairy-stockfish`, and `fairy-stockfish-mv` | Engine router unit tests |
-| Q07 | Threading & COOP/COEP | Keep COOP/COEP opt-in and probe `SharedArrayBuffer` safely | Add shared `WebAssembly.Memory` probe in `fairyStockfishClient.ts`; keep iframe-safe default in `server.ts` | Unit test probing fallback paths |
-| Q08 | NNUE Tier | Ship 1.8 MB lite Stockfish default plus optional full net | Keep 1.8 MB lite default; support manifest-driven optional full NNUE download with SHA-256 check | Download manager unit tests |
-| Q09 | Resource Caps | Scale `Hash` dynamically (16 MB battery, 64 MB mobile, 128 MB desktop) | Replace fixed `HASH_MB = 64` in `stockfishClient.ts` with device/battery-aware helper | Unit test for `computeEngineHashMb` |
-| Q10 | Engine Failure Policy | Show explicit error and retry state when workers fail | Remove silent main-thread fallback in `engineClient.ts`; surface typed error + retry UI | Unit test for worker failure propagation |
-| Q11 | Size Budget | Cap base precached web bundle at 12 MB total | Enforce Workbox `maximumFileSizeToCacheInBytes` and verify total precache manifest | Post-build `dist/` byte inventory check |
-| Q12 | Precache Strategy | Precache core app plus both WASM engines on day one | Keep `**/*.wasm` in Workbox precache within 12 MB ceiling | Inspect generated `sw.js` / precache manifest |
-| Q13 | Offline Typography | Self-host Google Fonts locally for full offline typography | Bundle `Outfit`, `Plus Jakarta Sans`, `JetBrains Mono` locally; remove remote `fonts.googleapis.com` links | `grep -rn 'fonts.googleapis.com' apps/web` returns 0 |
-| Q14 | Puzzle Corpus | Keep 1,620 bundled puzzles and add optional downloadable packs | Preserve `puzzleBank.ts` (1,000) + `puzzleBankExtra.ts` (620); add verified pack loader interface | Puzzle catalog test + SHA-256 pack verification test |
-| Q15 | Endgame Tablebase | Keep remote Syzygy API with clear offline notice | Keep `tablebase.lichess.ovh` query in `EndgameDrills.tsx`; display explicit offline/error state when unreachable | Component/helper offline-state test |
-| Q16 | Visual Freeze | Strict pixel-level freeze except explicit error and offline states | Zero edits to existing design tokens, icons, colors, typography, or layout geometry | CSS/UI diff audit (`Unverified` Playwright pixel diff) |
-| Q17 | Metadata Copy | Fix stale `36 variants` copy to match actual `76` variants | Update `apps/web/vite.config.ts` and `apps/web/index.html` to reflect 76 variants | `grep -rn '36 chess variants' apps/web` returns 0 |
-| Q18 | Remote-Only UX | Keep remote buttons visible and show clear offline state when offline | Daily puzzle, Explorer stats, Online Games, Cloud Coach stay visible with clear offline notice | Offline-state unit tests |
-| Q19 | Breakpoints | Preserve all current responsive breakpoints and phone Hexapawn fix | Freeze `useViewportTier.ts`, `useBoardContainerSize.ts`, and `PlayMobileView.tsx` sizing fixes | Existing layout/skeleton tests pass |
-| Q20 | Motion & Media | Respect `prefers-reduced-motion` and preserve current themes and sounds | Gate transitions/particles with reduced-motion preference; keep audio/haptics/themes intact | Unit/CSS check for reduced-motion |
-| Q21 | Variant Scope | Support all 76 variants including 3×3 Hexapawn and Minichess | Include all 76 catalog variants + 3×3–10×8 editor in regression tests | Variant catalog & promotion tests |
-| Q22 | Rules Source | Keep `chess.js` on web with parity tests against `app-core` | Maintain `chess.js` + `customVariantEngine` on web; add cross-check fixtures against `crates/app-core` | Vitest suite (`cargo test` marked `Unverified`) |
-| Q23 | Draw Adjudication | Support explicit draw claims plus automatic 5-fold and 75-move rules | Distinguish claimable 3-fold / 50-move draws from mandatory 5-fold / 75-move / insufficient-material draws | Behavioral rules unit tests |
-| Q24 | PGN Hardening | Enforce strict size limits and safe plain-text PGN comments | Bound PGN byte size, ply count, game count, and strip unsafe control/markup chars | Failing-then-passing PGN parser tests |
-| Q25 | Engine Command Guard | Validate FEN and UCI strictly before Stockfish and trap `CRITICAL ERROR` | Add pre-dispatch FEN + UCI regex/legality check and `info string CRITICAL ERROR` handling in `stockfishClient.ts` | Failing-then-passing `stockfishClient` tests |
-| Q26 | Review Budget | Adaptive depth-or-time budget (faster on mobile, deeper on desktop) | Compute per-ply budget based on viewport/battery/CPU tier | Review budget unit test |
-| Q27 | Classification Math | Win-probability delta thresholds with expected-points accuracy formula | Standardize move classification & accuracy % on win-prob / expected-points curve | Math regression unit tests |
-| Q28 | MultiPV Limits | Default 3 MultiPV lines with max 5 configurable in analysis | Enforce `default = 3`, clamp `[1, 5]` in analysis settings and engine client | Unit test verifying MultiPV clamping |
-| Q29 | Bot Calibration | Use `UCI_Elo` bounds plus `Skill Level` for sub-1320 bots | Calibrate `<1320` bots via `Skill Level` + bounded noise/depth, `>=1320` via `UCI_Elo` | Bot calibration unit tests |
-| Q30 | Coach Mode | Local deterministic coach default plus opt-in Gemini cloud coach | Make local deterministic breakdown primary/offline-capable; Gemini cloud coach strictly opt-in | Coach fallback/offline unit tests |
-| Q31 | Storage Backend | Keep IndexedDB `gm_studio_db` with explicit error surfacing | Remove silent `catch` swallowing in `asyncStorage.ts` and `matchStorage.ts`; emit typed storage errors | Storage failure unit tests |
-| Q32 | PGN Library Scale | Support 1,000+ indexed PGN games with pagination and search | Upgrade `gm_studio_db` schema (v2) with individual game store + date/opponent/opening indexes and paginated search | IndexedDB migration & pagination tests |
-| Q33 | Backup & Export | Atomic JSON plus PGN export with schema validation on restore | Validate restored backup JSON schema and write atomically (rollback on error) | Backup validation & round-trip tests |
-| Q34 | Sync Strategy | Keep E2EE vault sync opt-in with server backup notes | Retain explicit opt-in E2EE sync; surface backup/retention limits clearly | Sync client error-handling tests |
-| Q35 | Telemetry Policy | Zero telemetry with opt-in local diagnostic export only | Keep zero analytics/beacons; add opt-in downloadable local JSON diagnostic bundle | Diagnostic export unit test |
-| Q36 | CSP & Security Headers | Add strict CSP to Tauri config and harden server headers | Replace `"csp": null` in `tauri.conf.json`; harden `server.ts` security headers | Config inspection + header test |
-| Q37 | Supply-Chain Pinning | Require SHA-256 checksum verification for downloaded assets and APKs | Verify SHA-256 via Web Crypto / server manifest before accepting downloaded packs or APKs | Checksum verification unit tests |
-| Q38 | Native Packaging | Enforce 16KB page-size alignment and ABI splits in Android config | Add ABI splits (`arm64-v8a`, `armeabi-v7a`) and 16KB linker/packaging flags in `apps/android/app/build.gradle.kts` | Config check (`gradlew`/`readelf` `Unverified`) |
-| Q39 | Performance Targets | Target 60fps UI, zero main-thread stalls, and battery-aware search caps | Keep all engine work off main thread; throttle background searches in battery mode | Zero main-thread fallback test + code audit |
-| Q40 | Verification Gate | Run vitest, lint, and build here and list missing-toolchain checks as `Unverified` | Run `vitest`, `compile_applet`, `lint_applet`, `dist/` byte audit; mark `cargo`/`gradle`/`playwright` as `Unverified` with exact commands | Final verification report |
+| Q01 | Target Platforms | Web PWA plus Windows Tauri and Android APK | Aligns clean-room core adapters across `apps/web`, `apps/desktop`, and `apps/android` | `npm run build` + config checks (`cargo`/`gradle` in Unverified Ledger) |
+| Q02 | Shell Architecture | Keep Tauri v2 plus native Android Kotlin shell | Retains lightweight Tauri v2 desktop IPC and Kotlin WebView/native shell | `tauri.conf.json` & `build.gradle.kts` audit |
+| Q03 | Licensing Posture | Accept GPL-3.0 and AGPL-3.0 with full notices | Ship `THIRD_PARTY_LICENSES.md` + Legal modal notices for SF19 (GPL-3.0), Maia-3 (AGPL-3.0), Lichess (CC0) | Verify license files & UI notice rendering |
+| Q04 | Distribution Channel | Direct GitHub Releases and sideload builds | Allows ~500 MB+ maxed offline builds outside Play Store 200 MB base cap | Document sideload/store gap clearly in Phase 6 report |
+| Q05 | Large Binary Management | Git LFS plus SHA-256 build-time asset staging | Never commit >90 MB raw blobs directly; stage & verify checksums via script | Staging script + `.gitattributes` LFS patterns + SHA-256 tests |
+| Q06 | Visual Parity | Strict pixel parity with `DESIGN_SPEC.md` tokens | Freezes `#161512` / `#201F1C` / `#4E78C9` palette, typography, radii, and layout geometry | CSS token audit + `<=1%` diff (`playwright` in Unverified Ledger) |
+| Q07 | Board Rendering Engine | GPU-composited HTML/SVG pieces with canvas arrows | Crisp SVG piece themes, accessibility, and 60/120fps transform-only dragging | Drag/animation code audit & component tests |
+| Q08 | Responsive Breakpoints | Keep phone 768px and desktop 1200px breakpoints | Preserves `useViewportTier.ts` tiers, `100dvh` locking, and phone Hexapawn fix | Breakpoint & offset unit tests |
+| Q09 | Animation Pacing | 100ms glides with 0ms reduced-motion override | `transform`/`opacity` only; instant degradation under `prefers-reduced-motion` & battery saver | CSS & motion unit checks |
+| Q10 | Theme & Sound Catalog | Preserve all 15 classic and 16 signature themes | Retains full board, frame, piece, and Web Audio pack catalog | Theme preset integrity tests |
+| Q11 | Stockfish 19 Runtime | Native SF19 sidecar on desktop/Android, full WASM web | Strictly ONE SF19 runtime per target; fail-closed until full SFNNv16 net is staged | Handshake test verifying SFNNv16 (rejecting Lite in maxed slot) |
+| Q12 | WASM Threading Probe | Probe `crossOriginIsolated` and fall back to single WASM | Test-allocates shared `WebAssembly.Memory`; reports active mode & reason explicitly | Probe unit tests (isolated / non-isolated / blocked) |
+| Q13 | Hash & Threads Scaling | Auto-scale Hash 16/64/128/256 MB and CPU threads | Dynamic device/battery-aware sizing with thermal safety limits | `computeEngineResources` unit tests |
+| Q14 | MultiPV Bounds | Default 3 MultiPV lines with max 5 configurable | Clamps `[1, 5]` cleanly across analysis UI and engine adapter | MultiPV clamp unit tests |
+| Q15 | Engine Crash UX | Explicit state badge with bounded auto-restart and retry | Discriminated `UNINITIALIZED\|LOADING\|READY\|DEGRADED\|ERROR` + `CRITICAL ERROR` guard | Crash recovery & malformed-FEN rejection tests |
+| Q16 | Maia-3 Execution Providers | WebGPU or DirectML/NNAPI with WASM/CPU fallback | Reports selected EP explicitly in diagnostics; never silently mocks moves | EP selection & tensor adapter tests |
+| Q17 | Maia-3 Calibration | Selectable Elo bands 1100–1900+ with temperature knob | Maps band + temperature cleanly onto policy logits with legal-move masking | Logit calibration & masking tests |
+| Q18 | Maia vs SF UI Labels | Side-by-side cards with distinct Maia WDL vs SF labels | Clear visual separation of human move prediction (WDL) vs objective SF search | UI component label verification tests |
+| Q19 | Maia-3 Loading Strategy | Load on demand with progress bar and memory check | Defers ~316 MB load until requested; checks estimated available RAM first | Memory guard & state transition tests |
+| Q20 | Maia-3 Failure UX | Enter `DEGRADED`/`ERROR` state with retry and RAM hint | Zero random/minimax fallback on OOM or missing model | Missing-model & OOM error propagation tests |
+| Q21 | Polyglot `book.bin` Reader | Binary seek/range reads over 16-byte sorted entries | O(log N) lookup without loading ~169.7 MB into JS heap | Polyglot binary search & Zobrist vector tests |
+| Q22 | Opening Book Selection | Weighted random by book weight with top-move toggle | Supports deterministic top-move mode or seeded/weighted repertoire variety | Weighted & top-move selection tests |
+| Q23 | Lichess Puzzle DB Scope | Full 6.2M pre-indexed SQLite DB with rating/theme idx | Never decompresses `.csv.zst` on first launch; queries pre-indexed schema directly | Schema & `Moves[0]` offset + mate-in-1 tests |
+| Q24 | Puzzle Progression | Glicko-2 rating plus theme filter and spaced repetition | Persistent mastery tracking layered over indexed puzzle queries | Glicko-2 & spaced-repetition queue tests |
+| Q25 | Opening Explorer Scope | Full offline book explorer plus transposition detection | Matches identical positions reached via different move orders using Zobrist keys | Transposition lookup unit tests |
+| Q26 | Chess Variant Scope | Standard plus Chess960 and keep 76-variant catalog | Retains Fairy-Stockfish path + custom variants alongside SF19 | Variant rules & promotion regression tests |
+| Q27 | Rules Library | `chess.js` on TS web with `shakmaty` parity fixtures | Proven legality, EP, castling, draws with cross-check fixture suite | Full rules & draw adjudication test suite |
+| Q28 | Review Compute Budget | Adaptive depth/time budget by mobile vs desktop tier | Avoids overheating phones while maximizing desktop review depth | Adaptive budget unit tests |
+| Q29 | Move Classification Math | Win-probability delta with expected-points accuracy | Consistent Lichess-style expected-points curve across phases | Classification & accuracy curve tests |
+| Q30 | PGN Library Workflows | Multi-collection PGN library with comments, NAGs, export | Collections, search, safe comments, NAGs, variation trees, round-trip export | PGN parser, serializer & library tests |
+| Q31 | State Architecture | Explicit typed state machines per subsystem plus store | Zero direct UI-to-UCI/ONNX/SQL coupling; typed discriminated states everywhere | Typecheck (0 `any` leaks) & circular-import check |
+| Q32 | Persistence Layer | SQLite native/OPFS primary with IndexedDB fallback | Supports 10k+ indexed games/eval caches with explicit active backend reporting | Migration, index & fallback state tests |
+| Q33 | Atomic Saves & Recovery | Atomic temp-write-rename plus checksummed backups | Eliminates torn writes and recovers cleanly from corrupted payloads | Corruption-resistance & atomic commit tests |
+| Q34 | Offline Cold-Start Policy | 100% zero-network cold start with explicit offline tags | Zero failed network requests in Airplane Mode; remote tabs strictly opt-in | Offline cold-start & manifest verification |
+| Q35 | Diagnostics Experience | Diagnostics drawer with copy/export JSON bundle | Surfaces all 5 subsystem states, active runtimes, checksums, and retry actions | Diagnostics bundle schema & export tests |
+| Q36 | CSP & IPC Hardening | Strict CSP plus minimal Tauri IPC capability allowlist | No `csp: null`; least-privilege capabilities & safe server headers | Tauri config & header verification |
+| Q37 | Untrusted PGN Security | Strict PGN plain-text sanitization, byte and depth caps | Strips HTML/control chars; rejects oversized or deeply nested inputs | Adversarial XSS/DoS PGN test suite |
+| Q38 | Asset & Archive Integrity | Mandatory SHA-256 verification and zip-slip/ratio guards | Fail-closed checks on staged assets, downloaded packs, and imported archives | SHA-256 mismatch & zip-slip/ratio unit tests |
+| Q39 | Android Packaging | Android `arm64-v8a` only with 16 KB ELF alignment | Prevents duplicating ~100 MB `.so` libs; sets `useLegacyPackaging = false` | Gradle config audit (`zipalign`/`readelf` Unverified) |
+| Q40 | Release Verification Bar | Strict tests, `<=1%` visual diff, explicit Unverified list | Logs all missing-toolchain checks with exact copy-paste verification commands | Full test runner, build, lint & six-lens audit |

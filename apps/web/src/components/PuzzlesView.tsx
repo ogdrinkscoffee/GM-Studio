@@ -22,6 +22,7 @@ import {
 import { decodeMoveReasons, evaluateBoard, formatEvaluation, MATE_SCORE_BASE } from '../engine/chessEngine';
 import { classifyMove } from '../engine/moveClassifier';
 import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
+import { DlcPackBanner } from './DlcPackBanner';
 import { MoveClassificationBadge, CLASSIFICATION_META } from './MoveClassificationBadge';
 import { hasOpenModalDialog, isEditableEventTarget } from '../engine/keyboardShortcuts';
 import { buildClientLocalMoveExplanation } from '../engine/localCoach';
@@ -2214,6 +2215,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
 
   return (
     <div ref={viewRef} className="gm-stage flex flex-col gap-5 max-w-6xl mx-auto px-3 sm:px-6 py-4" style={{ color: currentTheme.textPrimary }}>
+      <DlcPackBanner packId="puzzles_full" />
       {/* Header + Telemetry */}
       <div
         data-gm-enter

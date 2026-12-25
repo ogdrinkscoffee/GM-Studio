@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var fileChooserLauncher: ActivityResultLauncher<Intent>
     private lateinit var appUpdater: AppUpdater
+    private lateinit var dlcPackManager: DlcPackManager
     private lateinit var localAuthRepository: LocalAuthRepository
     private val authExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var connectivityManager: ConnectivityManager? = null
@@ -99,6 +100,11 @@ class MainActivity : ComponentActivity() {
         appUpdater = AppUpdater(this) { stateJson ->
             dispatchUpdateStateToWeb(stateJson)
         }
+        dlcPackManager = DlcPackManager(
+            context = applicationContext,
+            onProgressEvent = { progressJson -> dispatchNativeDlcProgress(progressJson) },
+            onResultEvent = { requestId, resultJson -> dispatchNativeDlcResult(requestId, resultJson) }
+        )
         registerNetworkReconnectListener()
 
         fileChooserLauncher = registerForActivityResult(
@@ -286,6 +292,7 @@ class MainActivity : ComponentActivity() {
         bootOverlay?.animate()?.cancel()
         bootOverlay = null
         appUpdater.shutdown()
+        dlcPackManager.shutdown()
         authExecutor.shutdownNow()
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null
@@ -517,6 +524,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun dispatchNativeDlcProgress(progressJson: JSONObject) {
+        if (!webPageLoaded) return
+        val jsonLiteral = progressJson.toString()
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.__onNativeDlcProgress && window.__onNativeDlcProgress($jsonLiteral);",
+                null
+            )
+        }
+    }
+
+    private fun dispatchNativeDlcResult(requestId: String, resultJson: JSONObject) {
+        val idLiteral = JSONObject.quote(requestId)
+        val payloadLiteral = resultJson.toString()
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.__onNativeDlcResult && window.__onNativeDlcResult($idLiteral, $payloadLiteral);",
+                null
+            )
+        }
+    }
+
     private fun applyImmersiveFullscreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -654,6 +683,11 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun getAppUpdateState(): String {
             return appUpdater.getSnapshotJson().toString()
+        }
+
+        @JavascriptInterface
+        fun dlcDispatch(requestId: String, action: String, payloadJson: String) {
+            dlcPackManager.dispatch(requestId, action, payloadJson)
         }
     }
 }

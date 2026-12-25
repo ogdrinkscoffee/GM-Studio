@@ -1468,6 +1468,25 @@ self.addEventListener('activate', (event) => {
       res.sendFile(manifestPath);
     });
 
+    // Serve large staged offline binary assets directly with Range support and true MIME types
+    // so Vite's SPA fallback never returns index.html for .bin / .onnx / .sqlite requests.
+    const staticBinaryOpts = {
+      acceptRanges: true,
+      setHeaders(res: express.Response, filePath: string) {
+        if (filePath.endsWith('.sqlite')) {
+          res.setHeader('Content-Type', 'application/vnd.sqlite3');
+        } else if (filePath.endsWith('.onnx') || filePath.endsWith('.bin')) {
+          res.setHeader('Content-Type', 'application/octet-stream');
+        }
+      }
+    };
+    const missingBinaryHandler: express.RequestHandler = (_req, res) => {
+      res.status(404).json({ error: 'Maxed offline asset is not staged in this runtime environment.' });
+    };
+    app.use('/books', express.static(path.resolve(webRoot, 'public/books'), staticBinaryOpts), missingBinaryHandler);
+    app.use('/models', express.static(path.resolve(webRoot, 'public/models'), staticBinaryOpts), missingBinaryHandler);
+    app.use('/puzzles', express.static(path.resolve(webRoot, 'public/puzzles'), staticBinaryOpts), missingBinaryHandler);
+
     const { createServer } = await import('vite');
     const vite = await createServer({
       configFile: path.resolve(webRoot, 'vite.config.ts'),

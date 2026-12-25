@@ -1,0 +1,221 @@
+name: Stage & Publish Optional DLC Packs (dlc-latest)
+
+on:
+  push:
+    tags:
+      - 'dlc-*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dlc-packs-release
+  cancel-in-progress: false
+
+jobs:
+  stage-dlc-packs:
+    name: Build, Verify & Publish Grandmaster Studio DLC Packs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install compression tools (unzip, zstd)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip zstd
+
+      - name: Stage & verify book_full (Polyglot book.bin, ODbL-1.0)
+        run: |
+          set -euo pipefail
+          mkdir -p dlc-artifacts
+          EXPECTED_SHA="5b2f1794c20f095e23364a966f682b1c235afd46ec1f1acbc6e4bf72f1f92bfe"
+          ZIP_PATH="${RUNNER_TEMP}/book.zip"
+          curl -fSL -o "$ZIP_PATH" "https://github.com/ChrisWhittington/polyglot-books/releases/download/v1.0/book.zip"
+          unzip -o -j "$ZIP_PATH" "book.bin" -d dlc-artifacts
+          rm -f "$ZIP_PATH"
+          ACTUAL_SHA="$(sha256sum dlc-artifacts/book.bin | awk '{print $1}')"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::book.bin SHA-256 mismatch: expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}"
+            exit 1
+          fi
+          ls -lh dlc-artifacts/book.bin
+
+      - name: Stage & verify maia3_79m (maia3-79m.onnx FP32, AGPL-3.0)
+        run: |
+          set -euo pipefail
+          EXPECTED_SHA="fbdf7d32b41184c1fb6f352ed901c4cf1b60e93a71b6708c5e9e4c7ca0805c04"
+          curl -fSL -o dlc-artifacts/maia3-79m.onnx \
+            "https://huggingface.co/bqrio/maia3-onnx/resolve/main/maia3-79m.fp32.onnx"
+          ACTUAL_SHA="$(sha256sum dlc-artifacts/maia3-79m.onnx | awk '{print $1}')"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::maia3-79m.onnx SHA-256 mismatch: expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}"
+            exit 1
+          fi
+          ls -lh dlc-artifacts/maia3-79m.onnx
+
+      - name: Build full 6.2M pre-indexed Lichess Puzzle SQLite + compress (.sqlite.zst)
+        run: |
+          set -euo pipefail
+          DUMP_PATH="${RUNNER_TEMP}/lichess_db_puzzle.csv.zst"
+          SQLITE_PATH="${RUNNER_TEMP}/lichess_puzzles.sqlite"
+          curl -fSL -o "$DUMP_PATH" "https://database.lichess.org/lichess_db_puzzle.csv.zst"
+          ls -lh "$DUMP_PATH"
+
+          # Decode multi-frame Zstd stream (36 frames + skippable frames) via Node 22
+          # and index ALL 6.2M+ rows into SQLite (no --limit).
+          node scripts/stream-zst-to-stdout.mjs "$DUMP_PATH" \
+            | python3 scripts/build-lichess-puzzle-db.py - "$SQLITE_PATH"
+          rm -f "$DUMP_PATH"
+
+          INSTALLED_BYTES="$(wc -c < "$SQLITE_PATH" | tr -d ' ')"
+          echo "PUZZLES_INSTALLED_BYTES=${INSTALLED_BYTES}" >> "$GITHUB_ENV"
+
+          # Compress pre-indexed SQLite for fast DLC download; verify integrity.
+          zstd -19 --threads=0 -f "$SQLITE_PATH" -o dlc-artifacts/lichess_puzzles.sqlite.zst
+          zstd -t dlc-artifacts/lichess_puzzles.sqlite.zst
+          rm -f "$SQLITE_PATH"
+          ls -lh dlc-artifacts/lichess_puzzles.sqlite.zst
+
+      - name: Generate finalized dlc-manifest.json with exact SHA-256 digests
+        env:
+          GITHUB_REPO: ${{ github.repository }}
+          RELEASE_TAG: 'dlc-latest'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime, hashlib, json, os
+
+          repo = os.environ["GITHUB_REPO"]
+          tag = os.environ["RELEASE_TAG"]
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
+
+          def file_stats(path):
+              h = hashlib.sha256()
+              total = 0
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(chunk)
+                      total += len(chunk)
+              return total, h.hexdigest()
+
+          book_bytes, book_sha = file_stats("dlc-artifacts/book.bin")
+          maia_bytes, maia_sha = file_stats("dlc-artifacts/maia3-79m.onnx")
+          puz_comp_bytes, puz_sha = file_stats("dlc-artifacts/lichess_puzzles.sqlite.zst")
+          puz_installed_bytes = int(os.environ["PUZZLES_INSTALLED_BYTES"])
+
+          manifest = {
+              "schemaVersion": 1,
+              "releaseTag": tag,
+              "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "packs": [
+                  {
+                      "id": "book_full",
+                      "name": "Full Polyglot Opening Book",
+                      "description": "Complete Polyglot book.bin (~11.1M sorted entries) for instant offline opening exploration.",
+                      "version": "1.0.0",
+                      "url": f"{base_url}/book.bin",
+                      "sha256": book_sha,
+                      "compressedBytes": book_bytes,
+                      "installedBytes": book_bytes,
+                      "format": "raw",
+                      "targetFilename": "book.bin",
+                      "license": "ODbL-1.0",
+                      "minAppVersion": "1.0.0",
+                      "requiredSubsystem": "openingBook"
+                  },
+                  {
+                      "id": "maia3_79m",
+                      "name": "Maia-3 79M Human Model",
+                      "description": "Human-style neural move & WDL predictor (FP32 ONNX). Opt-in AGPL-3.0 pack loaded lazily on demand.",
+                      "version": "1.0.0",
+                      "url": f"{base_url}/maia3-79m.onnx",
+                      "sha256": maia_sha,
+                      "compressedBytes": maia_bytes,
+                      "installedBytes": maia_bytes,
+                      "format": "raw",
+                      "targetFilename": "maia3-79m.onnx",
+                      "license": "AGPL-3.0",
+                      "minAppVersion": "1.0.0",
+                      "requiredSubsystem": "humanModel"
+                  },
+                  {
+                      "id": "puzzles_full",
+                      "name": "Full Lichess Puzzle DB (6.2M)",
+                      "description": "Pre-indexed SQLite archive of all 6.2M+ Lichess CC0 puzzles compressed as .sqlite.zst. Never parses raw CSV on launch.",
+                      "version": "1.0.0",
+                      "url": f"{base_url}/lichess_puzzles.sqlite.zst",
+                      "sha256": puz_sha,
+                      "compressedBytes": puz_comp_bytes,
+                      "installedBytes": puz_installed_bytes,
+                      "format": "zst",
+                      "targetFilename": "lichess_puzzles.sqlite",
+                      "license": "CC0-1.0",
+                      "minAppVersion": "1.0.0",
+                      "requiredSubsystem": "puzzleDb"
+                  },
+                  {
+                      "id": "tablebases_opt",
+                      "name": "Endgame Tablebases (Optional)",
+                      "description": "Multi-GB Syzygy endgame tablebases. Disabled placeholder until a release manifest URL and checksum are published.",
+                      "version": "0.0.0",
+                      "url": None,
+                      "sha256": "PENDING_CI_GENERATION",
+                      "compressedBytes": 0,
+                      "installedBytes": 0,
+                      "format": "zip",
+                      "targetFilename": "syzygy/",
+                      "license": "CUSTOM",
+                      "minAppVersion": "1.0.0",
+                      "requiredSubsystem": "endgameTablebase",
+                      "optionalPlaceholder": True
+                  }
+              ]
+          }
+
+          with open("dlc-artifacts/dlc-manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Publish DLC packs & manifest to GitHub Releases tag dlc-latest
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: dlc-latest
+          target_commitish: ${{ github.sha }}
+          name: Grandmaster Studio Optional DLC Packs (dlc-latest)
+          body: |
+            Optional offline DLC packs for Grandmaster Studio Base installs (Android APK & Windows Tauri .exe).
+            These files are intentionally excluded from Base installers.
+            - `book_full`: `book.bin` (ODbL-1.0)
+            - `maia3_79m`: `maia3-79m.onnx` (AGPL-3.0)
+            - `puzzles_full`: `lichess_puzzles.sqlite.zst` (CC0-1.0, full 6.2M+ pre-indexed SQLite)
+            - `dlc-manifest.json`: SHA-256 verified manifest
+          make_latest: 'false'
+          overwrite_files: true
+          files: |
+            dlc-artifacts/book.bin
+            dlc-artifacts/maia3-79m.onnx
+            dlc-artifacts/lichess_puzzles.sqlite.zst
+            dlc-artifacts/dlc-manifest.json

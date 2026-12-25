@@ -260,7 +260,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   Current Pricing Status: 100% Free Forever ($0.00)
                 </div>
                 <p className="mt-1">
-                  Grandmaster Studio currently requires no credit card, paid subscription, or in-app purchases on Web or Android. You cannot be billed unexpectedly, and every core feature (Stockfish 19 offline analysis, 74 variants, puzzles, courses, and cloud sync) is available at zero cost.
+                  Grandmaster Studio currently requires no credit card, paid subscription, or in-app purchases on Web or Android. You cannot be billed unexpectedly, and every core feature (Stockfish 19 offline analysis, 76 variants, puzzles, courses, and cloud sync) is available at zero cost.
                 </p>
               </div>
 
@@ -334,6 +334,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                       <td className="py-2 pr-3">Outfit, Plus Jakarta Sans &amp; JetBrains Mono</td>
                       <td className="py-2">Bundled locally (zero CDN network calls)</td>
                     </tr>
+                    <tr>
+                      <td className="py-2 pr-3 font-mono font-semibold" style={{ color: theme.textPrimary }}>Maia-3 79M ONNX (Optional Slot)</td>
+                      <td className="py-2 pr-3">On-device human move prediction (WDL)</td>
+                      <td className="py-2">On-device only when staged (zero network calls)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2 pr-3 font-mono font-semibold" style={{ color: theme.textPrimary }}>Polyglot book.bin (Optional Slot)</td>
+                      <td className="py-2 pr-3">Binary opening book seeks</td>
+                      <td className="py-2">On-device only when staged (zero network calls)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2 pr-3 font-mono font-semibold" style={{ color: theme.textPrimary }}>Lichess Puzzle DB (Optional Slot)</td>
+                      <td className="py-2 pr-3">Pre-indexed offline tactical puzzles (CC0-1.0)</td>
+                      <td className="py-2">On-device SQLite only when staged</td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -371,6 +386,18 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   </div>
                   <p className="mt-1">
                     Move validation leverages <code className="font-mono">chess.js</code> (BSD-2-Clause License). Curated opening classifications follow standard Encyclopedia of Chess Openings (ECO) nomenclature. &ldquo;Chess.com&rdquo; and &ldquo;Lichess&rdquo; are trademarks of their respective owners referenced solely for layout familiarity.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl border flex items-start gap-2.5" style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex }}>
+                <BookOpen className="w-4 h-4 shrink-0 mt-0.5" style={{ color: theme.accentHex }} />
+                <div>
+                  <div className="font-bold text-xs" style={{ color: theme.textPrimary }}>
+                    Maia-3 79M (AGPL-3.0), Lichess Puzzles (CC0-1.0) &amp; Polyglot Book
+                  </div>
+                  <p className="mt-1">
+                    When staged for full offline builds, Maia-3 79M ONNX weights are governed by GNU AGPL-3.0 (source-offer obligations apply if modified/served over a network), Lichess puzzle data is dedicated to the public domain under CC0-1.0, and the Polyglot <code className="font-mono">book.bin</code> binary format follows standard Polyglot 16-byte entry conventions. See <code className="font-mono">THIRD_PARTY_LICENSES.md</code> in the repository root for complete attribution and source-offer details.
                   </p>
                 </div>
               </div>

@@ -156,8 +156,8 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = true
+            include("arm64-v8a")
+            isUniversalApk = false
         }
     }
 
@@ -184,4 +184,7 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+
+    // Streaming Zstd decompression for full Lichess puzzle DB DLC (.sqlite.zst)
+    implementation("com.github.luben:zstd-jni:1.5.6-9@aar")
 }

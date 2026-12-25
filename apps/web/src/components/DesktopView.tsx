@@ -1558,7 +1558,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 },
                 {
                   label: 'Variants',
-                  sub: '74 variants & Custom 4×4–12×12 Studio',
+                  sub: '76 variants & Custom 4×4–12×12 Studio',
                   icon: <Compass className="w-4 h-4 shrink-0 text-sky-400" />,
                   action: () => {
                     onSelectPlaySection('variants');

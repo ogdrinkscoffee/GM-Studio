@@ -60,7 +60,14 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           globPatterns: ['**/*.{js,css,html,svg,png,ico,wasm,woff2,json,webmanifest}'],
-          globIgnores: ['**/downloads/**'],
+          globIgnores: [
+            '**/downloads/**',
+            '**/stockfish/stockfish-19.wasm',
+            '**/stockfish/stockfish-19-single.wasm',
+            '**/books/**',
+            '**/models/**',
+            '**/puzzles/**'
+          ],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//]
         },

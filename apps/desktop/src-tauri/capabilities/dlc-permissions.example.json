@@ -1,0 +1,37 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dlc-installer-example",
+  "description": "Least-privilege Tauri v2 permissions blueprint for native DLC pack downloads once tauri-plugin-fs and tauri-plugin-http are added to Cargo.toml and registered in lib.rs.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "fs:allow-read-file",
+      "allow": [{ "path": "$APPDATA/dlc/**" }]
+    },
+    {
+      "identifier": "fs:allow-write-file",
+      "allow": [{ "path": "$APPDATA/dlc/**" }]
+    },
+    {
+      "identifier": "fs:allow-rename",
+      "allow": [{ "path": "$APPDATA/dlc/**" }]
+    },
+    {
+      "identifier": "fs:allow-remove",
+      "allow": [{ "path": "$APPDATA/dlc/**" }]
+    },
+    {
+      "identifier": "fs:allow-mkdir",
+      "allow": [{ "path": "$APPDATA/dlc/**" }]
+    },
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://github.com/ogdrinkscoffee/GM-Studio/releases/download/dlc-latest/*" },
+        { "url": "https://github.com/ogdrinkscoffee/GM-Studio/releases/latest/download/*" },
+        { "url": "https://objects.githubusercontent.com/*" }
+      ]
+    }
+  ]
+}

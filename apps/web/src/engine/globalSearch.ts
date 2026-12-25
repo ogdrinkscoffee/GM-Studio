@@ -99,7 +99,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'In Crazyhouse, captured enemy pieces appear in your reserve tray below the board—click a piece in reserve, then click any highlighted empty square to drop it (pawns cannot drop on ranks 1 or 8).'
     ],
     keywords: ['fog of war', 'crazyhouse', 'drop', 'pocket', 'reserve', 'vision', 'dark chess', 'hidden'],
-    action: { label: 'Browse All 36 Variants', target: { type: 'tab', tab: 'play', playSection: 'variants', variantsSubTab: 'catalog' } }
+    action: { label: 'Browse All 76 Variants', target: { type: 'tab', tab: 'play', playSection: 'variants', variantsSubTab: 'catalog' } }
   },
   {
     id: 'help-puzzles-rush',
@@ -517,7 +517,7 @@ export function searchGlobalCatalog(
     }
   }
 
-  // 2. Built-in 36 Variants + Saved Custom Variants
+  // 2. Built-in 76 Variants + Saved Custom Variants
   if (category === 'all' || category === 'variant') {
     for (const v of CHESS_VARIANTS) {
       const score = scoreTextMatch(tokens, v.name, [

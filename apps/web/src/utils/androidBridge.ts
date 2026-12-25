@@ -85,6 +85,7 @@ export interface AndroidNativeBridge {
   installDownloadedUpdate?: () => void;
   openInstallPermissionSettings?: () => void;
   getAppUpdateState?: () => string;
+  dlcDispatch?: (requestId: string, action: string, payloadJson: string) => void;
 }
 
 declare global {
@@ -92,6 +93,13 @@ declare global {
     Android?: AndroidNativeBridge;
     __onNativeAuthResult?: (requestId: string, result: NativeAuthResponse) => void;
     __onAndroidUpdateState?: (state: Partial<AndroidUpdateState>) => void;
+    __onNativeDlcProgress?: (payload: {
+      packId: string;
+      bytesDownloaded: number;
+      totalBytes: number;
+      resumeSupported: boolean;
+    }) => void;
+    __onNativeDlcResult?: (requestId: string, result: Record<string, unknown>) => void;
     __handleAndroidBack?: () => boolean;
   }
 }

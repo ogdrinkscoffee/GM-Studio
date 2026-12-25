@@ -16,6 +16,10 @@ on:
         description: 'Optional release version name (e.g. 1.2.0)'
         required: false
         default: ''
+      stockfish_ref:
+        description: 'Stockfish Git tag/commit to compile for arm64-v8a libstockfish19.so'
+        required: false
+        default: 'sf_19'
 
 permissions:
   contents: write
@@ -26,7 +30,7 @@ concurrency:
 
 jobs:
   build-release-apk:
-    name: Build, Verify & Publish Grandmaster Studio APK
+    name: Build, Verify & Publish Grandmaster Studio Base APK (arm64-v8a)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,7 +114,7 @@ jobs:
           echo "has_prev=${HAS_PREV}" >> "$GITHUB_OUTPUT"
           echo "prev_code=${PREV_CODE}" >> "$GITHUB_OUTPUT"
           echo "prev_signer=${PREV_SIGNER}" >> "$GITHUB_OUTPUT"
-          echo "Building Grandmaster Studio APK v${VERSION_NAME} (versionCode ${VERSION_CODE}, previous ${PREV_CODE})"
+          echo "Building Grandmaster Studio Base APK v${VERSION_NAME} (versionCode ${VERSION_CODE}, previous ${PREV_CODE})"
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -120,22 +124,33 @@ jobs:
       - name: Install web dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Verify TypeScript & engine tests
+      - name: Verify TypeScript & unit tests
         run: |
           npm run lint
           npm test
 
-      - name: Build mobile web bundle into Android assets
+      - name: Build Base web bundle into Android assets (strictly strip DLC & duplicate WASM)
         env:
           VITE_IS_APK: 'true'
           VITE_WEB_APP_URL: ${{ inputs.web_app_url || vars.WEB_APP_URL || 'https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app' }}
           VITE_APK_DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/latest/download/Grandmaster-Studio-latest.apk
         run: |
+          set -euo pipefail
           npm run build
           rm -rf apps/android/app/src/main/assets
           mkdir -p apps/android/app/src/main/assets
           cp -r apps/web/dist/. apps/android/app/src/main/assets/
+          # Remove PWA service-worker files not used inside WebView shell.
           rm -f apps/android/app/src/main/assets/sw.js apps/android/app/src/main/assets/workbox-*.js apps/android/app/src/main/assets/registerSW.js
+          # BASE + DLC HARD BAN: Android Base APK ships native arm64-v8a libstockfish19.so ONLY.
+          # Strip all duplicate Stockfish WASM/JS bundles and any optional DLC directories.
+          rm -f apps/android/app/src/main/assets/stockfish/stockfish-19*.wasm
+          rm -f apps/android/app/src/main/assets/stockfish/stockfish-19*.js
+          rm -rf apps/android/app/src/main/assets/books \
+                 apps/android/app/src/main/assets/models \
+                 apps/android/app/src/main/assets/puzzles \
+                 apps/android/app/src/main/assets/downloads
+          bash scripts/check-base-leak.sh apps/android/app/src/main/assets --mode android
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -143,21 +158,70 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK components
+      - name: Install Android SDK & NDK components
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          NDK_VERSION="27.2.12479018"
           echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
           yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platforms;android-36" "build-tools;36.0.0"
+          "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platforms;android-36" "build-tools;36.0.0" "ndk;${NDK_VERSION}"
+
+      - name: Cross-compile native arm64-v8a libstockfish19.so (16KB page aligned)
+        env:
+          STOCKFISH_REF: ${{ inputs.stockfish_ref || 'sf_19' }}
+        run: |
+          set -euo pipefail
+          TOOLCHAIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
+          CXX="${TOOLCHAIN}/bin/aarch64-linux-android26-clang++"
+          READELF="${TOOLCHAIN}/bin/llvm-readelf"
+          STRIP="${TOOLCHAIN}/bin/llvm-strip"
+
+          SF_DIR="${RUNNER_TEMP}/stockfish-src"
+          rm -rf "$SF_DIR"
+          git clone --depth 1 --branch "$STOCKFISH_REF" https://github.com/official-stockfish/Stockfish.git "$SF_DIR" || {
+            echo "::error::Failed to clone official Stockfish ref '${STOCKFISH_REF}'."
+            exit 1
+          }
+
+          # Build Stockfish 19 with embedded SFNNv16 neural net and Android 15+ 16KB ELF alignment.
+          make -C "${SF_DIR}/src" net
+          make -C "${SF_DIR}/src" -j"$(nproc)" build \
+            ARCH=armv8 \
+            COMP=clang \
+            CXX="$CXX" \
+            STRIP="$STRIP" \
+            EXTRALDFLAGS="-Wl,-z,max-page-size=16384 -static-libstdc++ -latomic"
+
+          OUT_DIR="apps/android/app/src/main/jniLibs/arm64-v8a"
+          rm -rf apps/android/app/src/main/jniLibs
+          mkdir -p "$OUT_DIR"
+          cp "${SF_DIR}/src/stockfish" "${OUT_DIR}/libstockfish19.so"
+          chmod 755 "${OUT_DIR}/libstockfish19.so"
+
+          echo "Verifying 16KB ELF LOAD segment alignment on libstockfish19.so..."
+          "$READELF" -l "${OUT_DIR}/libstockfish19.so" | tee "${RUNNER_TEMP}/sf19-elf-segments.txt"
+          python3 - "${RUNNER_TEMP}/sf19-elf-segments.txt" <<'PY'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          loads = re.findall(r"^\s*LOAD\s+.*?0x([0-9a-fA-F]+)\s*$", text, re.M)
+          if not loads:
+              sys.exit("ERROR: No ELF LOAD segments found in libstockfish19.so")
+          min_align = min(int(x, 16) for x in loads)
+          print(f"Minimum LOAD segment alignment: 0x{min_align:x} ({min_align} bytes)")
+          if min_align < 0x4000:
+              sys.exit(f"ERROR: libstockfish19.so alignment 0x{min_align:x} is below required 16KB (0x4000).")
+          PY
+          ls -lh "${OUT_DIR}/libstockfish19.so"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
 
-      - name: Build signed Android Release APK
+      - name: Build signed Android Base Release APK (arm64-v8a)
         working-directory: apps/android
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -191,7 +255,7 @@ jobs:
             -PgithubRepo="${GITHUB_REPO}" \
             -PwebAppUrl="${WEB_APP_URL}"
 
-      - name: Verify alignment, signature, signer continuity, and generate manifest
+      - name: Verify 16KB zipalign, signature, leak guard, signer continuity & manifest
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
@@ -201,20 +265,37 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_TOOLS="${ANDROID_HOME}/build-tools/36.0.0"
-          SIGNED_APK="apps/android/app/build/outputs/apk/release/app-release.apk"
-          PREV_APK="${RUNNER_TEMP}/prev-release.apk"
-          trap 'rm -f "$PREV_APK"' EXIT
-
-          if [ ! -f "$SIGNED_APK" ]; then
-            echo "::error::Expected signed release artifact at ${SIGNED_APK}, but it was not produced (refusing unsigned output)."
+          APK_OUT_DIR="apps/android/app/build/outputs/apk/release"
+          if [ -f "${APK_OUT_DIR}/app-arm64-v8a-release.apk" ]; then
+            SIGNED_APK="${APK_OUT_DIR}/app-arm64-v8a-release.apk"
+          elif [ -f "${APK_OUT_DIR}/app-release.apk" ]; then
+            SIGNED_APK="${APK_OUT_DIR}/app-release.apk"
+          else
+            echo "::error::No signed arm64-v8a release APK found in ${APK_OUT_DIR}."
+            ls -la "$APK_OUT_DIR" || true
             exit 1
           fi
+
+          PREV_APK="${RUNNER_TEMP}/prev-release.apk"
+          trap 'rm -f "$PREV_APK"' EXIT
 
           mkdir -p release-artifacts
           FINAL_APK="release-artifacts/Grandmaster-Studio-latest.apk"
           cp "$SIGNED_APK" "$FINAL_APK"
 
-          "$BUILD_TOOLS/zipalign" -c -p 4 "$FINAL_APK"
+          # Android 15+ 16KB page-alignment verification.
+          "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 "$FINAL_APK" | tail -n 25
+
+          # Leak guard: fail if DLC blobs, duplicate SF19 WASM, or non-arm64-v8a ABIs appear.
+          bash scripts/check-base-leak.sh "$FINAL_APK" --mode android
+
+          # Emit apkanalyzer size report when available.
+          if [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer" ]; then
+            echo "=== apkanalyzer apk summary ==="
+            "${ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer" apk summary "$FINAL_APK"
+            echo "=== apkanalyzer apk file-size ==="
+            "${ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer" apk file-size "$FINAL_APK"
+          fi
 
           CERT_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$FINAL_APK")"
           echo "$CERT_OUTPUT"
@@ -271,12 +352,13 @@ jobs:
             fi
           fi
 
+          APK_BYTES="$(wc -c < "$FINAL_APK" | tr -d ' ')"
           APK_SHA256="$(sha256sum "$FINAL_APK" | awk '{print $1}')"
-          echo "Verified APK file SHA-256: ${APK_SHA256}"
-          ls -lh "$FINAL_APK"
+          echo "Verified Base APK file size: ${APK_BYTES} bytes"
+          echo "Verified Base APK file SHA-256: ${APK_SHA256}"
 
           RELEASE_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-          RELEASE_NOTES="Grandmaster Studio v${VERSION_NAME} (build ${VERSION_CODE})"
+          RELEASE_NOTES="Grandmaster Studio Base APK v${VERSION_NAME} (build ${VERSION_CODE}, arm64-v8a, native Stockfish 19, opt-in DLC)"
           cat > release-artifacts/apk-version.json <<EOF
           {
             "versionCode": ${VERSION_CODE},
@@ -284,6 +366,8 @@ jobs:
             "releaseDate": "${RELEASE_TS}",
             "publishedAt": "${RELEASE_TS}",
             "apkUrl": "https://github.com/${GITHUB_REPO}/releases/latest/download/Grandmaster-Studio-latest.apk",
+            "byteSize": ${APK_BYTES},
+            "abi": "arm64-v8a",
             "sha256": "${APK_SHA256}",
             "signerSha256": "${NEW_CERT_SHA256}",
             "notes": "${RELEASE_NOTES}",

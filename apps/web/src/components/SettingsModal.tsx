@@ -96,7 +96,8 @@ import {
   Upload,
   CloudUpload,
   CloudDownload,
-  KeyRound
+  KeyRound,
+  HardDrive
 } from 'lucide-react';
 import { OnlinePlayerPublic } from '../engine/onlineClassic';
 import { runVariantEngineDiagnostics, VariantDiagnosticReport } from '../engine/engineDiagnostics';
@@ -105,6 +106,10 @@ import { PLAYSTYLE_PROFILES, normalizePlayStyle } from '../engine/playstyleSelec
 import { LocalAuthUser } from '../services/localAuthService';
 import { AccountAvatar } from './GoogleAvatar';
 import { LegalTab } from './LegalModal';
+import { DiagnosticsDrawer } from './DiagnosticsDrawer';
+import { DlcManagerPanel } from './DlcManagerPanel';
+import { DlcPackId } from '../core/dlc/dlcManifest';
+import { OPEN_DLC_SETTINGS_EVENT } from '../core/dlc/dlcManager';
 import { useAppTheme, useBoardRuntime } from '../context/ThemeContext';
 import { HorizontalScrollRow } from './HorizontalScrollRow';
 import { applyProgressSnapshotToLocalStorage } from '../engine/cloudSyncMerge';
@@ -140,7 +145,7 @@ interface SettingsModalProps {
   profile?: { username: string; title: string };
   onUpdateProfile?: (patch: { username?: string; title?: string }) => void;
   onResetLocalData?: () => void;
-  initialTab?: 'customization' | 'gameplay' | 'sync';
+  initialTab?: 'customization' | 'gameplay' | 'sync' | 'dlc';
   authUser?: LocalAuthUser | null;
   publicProfile?: OnlinePlayerPublic | null;
   onOpenAuthModal?: () => void;
@@ -416,7 +421,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { theme: currentTheme } = useAppTheme();
   const { canUseBoardPlating, hideBoardPlating, toggleHideBoardPlating } = useBoardRuntime();
   const [current, setCurrent] = useState<UserSettings>(settings);
-  const [activeTab, setActiveTab] = useState<'customization' | 'gameplay' | 'sync'>(initialTab || 'customization');
+  const [activeTab, setActiveTab] = useState<'customization' | 'gameplay' | 'sync' | 'dlc'>(initialTab || 'customization');
+  const [focusedDlcPackId, setFocusedDlcPackId] = useState<DlcPackId | null>(null);
   const [openPicker, setOpenPicker] = useState<'board' | 'pieces' | null>(null);
   const [activeMenu, setActiveMenu] = useState<'basic-board' | 'classic-pieces' | BoardCustomizationMenu | null>(null);
   const activeMenuPanelRef = useRef<HTMLDivElement | null>(null);
@@ -483,6 +489,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
   const [runningDiagnostics, setRunningDiagnostics] = useState<boolean>(false);
+  const [showSubsystemDrawer, setShowSubsystemDrawer] = useState<boolean>(false);
   const [diagnosticFilter, setDiagnosticFilter] = useState<'all' | 'fairy' | 'stockfish' | 'custom'>('all');
   const [expandedVariantId, setExpandedVariantId] = useState<string | null>(null);
 
@@ -498,6 +505,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setActiveTab(initialTab);
     }
   }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ packId?: DlcPackId }>).detail;
+      setFocusedDlcPackId(detail?.packId ?? null);
+      setActiveTab('dlc');
+    };
+    window.addEventListener(OPEN_DLC_SETTINGS_EVENT, handler);
+    return () => window.removeEventListener(OPEN_DLC_SETTINGS_EVENT, handler);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -682,7 +699,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div
             role="tablist"
             aria-label="Settings sections"
-            className="grid grid-cols-3 gap-1 h-9 p-0.5 rounded-xl text-[11px] sm:text-xs font-semibold"
+            className="grid grid-cols-4 gap-1 h-9 p-0.5 rounded-xl text-[11px] sm:text-xs font-semibold"
             style={{
               backgroundColor: currentTheme.cardSecondaryHex,
               border: `1px solid ${currentTheme.cardBorderHex}`
@@ -746,6 +763,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               <Shield className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Profile</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'dlc'}
+              onClick={() => setActiveTab('dlc')}
+              className="h-full px-2 rounded-[10px] flex items-center justify-center gap-1.5 transition whitespace-nowrap cursor-pointer min-w-0"
+              style={
+                activeTab === 'dlc'
+                  ? {
+                      backgroundColor: currentTheme.accentHex,
+                      color: currentTheme.accentTextHex,
+                      fontWeight: 700
+                    }
+                  : { color: currentTheme.textSecondary }
+              }
+            >
+              <HardDrive className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Packs</span>
             </button>
           </div>
         </div>
@@ -2287,7 +2324,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Compact Engine Diagnostics & 36 Variants */}
+              {/* Compact Engine Diagnostics & 76 Variants */}
               <div
                 className="p-3 rounded-xl flex flex-col gap-2.5 border"
                 style={{
@@ -2299,7 +2336,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex items-center gap-2 min-w-0">
                     <Cpu className="w-4 h-4 shrink-0" style={{ color: currentTheme.accentHex }} />
                     <div className="min-w-0">
-                      <div className="font-bold text-xs truncate">Engine Diagnostics · 36 Variants</div>
+                      <div className="font-bold text-xs truncate">Engine Diagnostics · 76 Variants</div>
                       <div className="text-[10px] truncate" style={{ color: currentTheme.textMutedHex }}>
                         Stockfish 19, Fairy-Stockfish classic HCE &amp; custom rules routing
                       </div>
@@ -2326,7 +2363,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                   >
                     <RefreshCw className={`w-3 h-3 ${runningDiagnostics ? 'animate-spin' : ''}`} />
-                    <span>{runningDiagnostics ? 'Running…' : 'Run 36-Variant Diagnostics'}</span>
+                    <span>{runningDiagnostics ? 'Running…' : 'Run 76-Variant Diagnostics'}</span>
                   </button>
                   <button
                     type="button"
@@ -2343,6 +2380,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                   >
                     Retry Workers
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSubsystemDrawer(true)}
+                    className="px-2.5 py-1.5 rounded-lg border font-bold text-[11px] transition hover:opacity-90 cursor-pointer shrink-0 whitespace-nowrap"
+                    style={{
+                      backgroundColor: currentTheme.cardHex,
+                      borderColor: currentTheme.cardBorderHex,
+                      color: currentTheme.textPrimary
+                    }}
+                  >
+                    Live Subsystems
                   </button>
                 </div>
 
@@ -3273,6 +3322,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
           )}
+
+          {/* TAB 4: OFFLINE PACKS (BASE + DLC MANAGER) */}
+          {activeTab === 'dlc' && <DlcManagerPanel focusedPackId={focusedDlcPackId} />}
         </div>
 
         {/* Slim Sticky Footer */}
@@ -3341,6 +3393,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         );
       })()}
+      <DiagnosticsDrawer
+        isOpen={showSubsystemDrawer}
+        onClose={() => setShowSubsystemDrawer(false)}
+        onRetrySubsystem={(id) => {
+          if (id === 'engine') {
+            resetEngineWorkers();
+            refreshRuntimeStatus();
+          }
+        }}
+      />
     </div>
   );
 };

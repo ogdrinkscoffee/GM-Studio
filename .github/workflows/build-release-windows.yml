@@ -1,0 +1,159 @@
+name: Build & Release Windows Tauri Base (.exe)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      stockfish_ref:
+        description: 'Stockfish Git tag/commit to compile for x86_64 Windows sidecar'
+        required: false
+        default: 'sf_19'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-tauri-release
+  cancel-in-progress: false
+
+jobs:
+  build-windows-base:
+    name: Build, Verify & Publish Grandmaster Studio Base NSIS (.exe)
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install web dependencies & verify tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --legacy-peer-deps
+          npm run lint
+          npm test
+
+      - name: Build Base web bundle (strictly strip DLC & duplicate Stockfish WASM)
+        shell: bash
+        env:
+          VITE_IS_TAURI: 'true'
+        run: |
+          set -euo pipefail
+          npm run build
+          # BASE + DLC HARD BAN: Windows Base ships native stockfish-19 sidecar ONLY.
+          # Strip duplicate WASM/JS bundles and any optional DLC directories from dist/.
+          rm -f apps/web/dist/stockfish/stockfish-19*.wasm
+          rm -f apps/web/dist/stockfish/stockfish-19*.js
+          rm -rf apps/web/dist/books \
+                 apps/web/dist/models \
+                 apps/web/dist/puzzles \
+                 apps/web/dist/downloads
+          bash scripts/check-base-leak.sh apps/web/dist --mode windows
+          bash scripts/check-base-leak.sh apps/desktop/src-tauri/resources --mode windows
+
+      - name: Set up MSYS2 toolchain to compile native Stockfish 19 sidecar
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git
+            make
+            mingw-w64-x86_64-gcc
+
+      - name: Compile single native Stockfish 19 sidecar (SFNNv16 embedded)
+        shell: msys2 {0}
+        env:
+          STOCKFISH_REF: ${{ inputs.stockfish_ref || 'sf_19' }}
+        run: |
+          set -euo pipefail
+          SF_DIR="${RUNNER_TEMP}/stockfish-src"
+          rm -rf "$SF_DIR"
+          git clone --depth 1 --branch "$STOCKFISH_REF" https://github.com/official-stockfish/Stockfish.git "$SF_DIR"
+          make -C "${SF_DIR}/src" net
+          make -C "${SF_DIR}/src" -j"$(nproc)" build \
+            ARCH=x86-64-avx2 \
+            COMP=mingw \
+            EXTRALDFLAGS="-static -static-libgcc -static-libstdc++"
+
+          BIN_DIR="apps/desktop/src-tauri/binaries"
+          mkdir -p "$BIN_DIR"
+          cp "${SF_DIR}/src/stockfish.exe" "${BIN_DIR}/stockfish-19-x86_64-pc-windows-msvc.exe"
+          ls -lh "${BIN_DIR}/stockfish-19-x86_64-pc-windows-msvc.exe"
+
+      - name: Build Tauri v2 NSIS Base installer (.exe)
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install tauri-cli --version "^2" --locked
+          cargo tauri build --bundles nsis
+
+      - name: Verify installer size, SHA-256 & emit release report
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts
+          NSIS_EXE="$(find apps/desktop/src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*.exe' | head -n 1)"
+          if [ -z "$NSIS_EXE" ] || [ ! -f "$NSIS_EXE" ]; then
+            echo "::error::Expected NSIS installer .exe not found under target/release/bundle/nsis."
+            exit 1
+          fi
+          FINAL_EXE="release-artifacts/Grandmaster-Studio-Base-Setup-x64.exe"
+          cp "$NSIS_EXE" "$FINAL_EXE"
+          EXE_BYTES="$(wc -c < "$FINAL_EXE" | tr -d ' ')"
+          EXE_SHA256="$(sha256sum "$FINAL_EXE" | awk '{print $1}')"
+          echo "Windows Base NSIS installer bytes: ${EXE_BYTES}"
+          echo "Windows Base NSIS installer SHA-256: ${EXE_SHA256}"
+
+          # Final leak-guard verification on staged inputs.
+          bash scripts/check-base-leak.sh apps/web/dist --mode windows
+          bash scripts/check-base-leak.sh apps/desktop/src-tauri/resources --mode windows
+
+          RELEASE_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          cat > release-artifacts/windows-version.json <<EOF
+          {
+            "platform": "windows-x86_64",
+            "installer": "Grandmaster-Studio-Base-Setup-x64.exe",
+            "byteSize": ${EXE_BYTES},
+            "sha256": "${EXE_SHA256}",
+            "publishedAt": "${RELEASE_TS}",
+            "sidecar": "stockfish-19-x86_64-pc-windows-msvc.exe"
+          }
+          EOF
+          cat release-artifacts/windows-version.json
+
+      - name: Upload Windows Base installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grandmaster-Studio-Windows-Base-Exe
+          path: |
+            release-artifacts/Grandmaster-Studio-Base-Setup-x64.exe
+            release-artifacts/windows-version.json
+
+      - name: Publish Windows Base .exe to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          overwrite_files: true
+          files: |
+            release-artifacts/Grandmaster-Studio-Base-Setup-x64.exe
+            release-artifacts/windows-version.json

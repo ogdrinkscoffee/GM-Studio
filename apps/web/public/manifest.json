@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Grandmaster Studio",
   "short_name": "GM Studio",
-  "description": "High-performance offline chess dashboard with Stockfish analysis, 36 variants & adaptive trainer",
+  "description": "High-performance offline chess dashboard with Stockfish analysis, 76 variants & adaptive trainer",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

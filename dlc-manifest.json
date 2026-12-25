@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "releaseTag": "dlc-latest",
+  "generatedAt": "2026-12-25T00:00:00Z",
+  "packs": [
+    {
+      "id": "book_full",
+      "name": "Full Polyglot Opening Book",
+      "description": "Complete Polyglot book.bin (~11.1M sorted entries) for instant offline opening exploration.",
+      "version": "1.0.0",
+      "url": "https://github.com/ogdrinkscoffee/GM-Studio/releases/download/dlc-latest/book.bin",
+      "sha256": "5b2f1794c20f095e23364a966f682b1c235afd46ec1f1acbc6e4bf72f1f92bfe",
+      "compressedBytes": 177973984,
+      "installedBytes": 177973984,
+      "format": "raw",
+      "targetFilename": "book.bin",
+      "license": "ODbL-1.0",
+      "minAppVersion": "1.0.0",
+      "requiredSubsystem": "openingBook"
+    },
+    {
+      "id": "maia3_79m",
+      "name": "Maia-3 79M Human Model",
+      "description": "Human-style neural move & WDL predictor (FP32 ONNX). Opt-in AGPL-3.0 pack loaded lazily on demand.",
+      "version": "1.0.0",
+      "url": "https://github.com/ogdrinkscoffee/GM-Studio/releases/download/dlc-latest/maia3-79m.onnx",
+      "sha256": "fbdf7d32b41184c1fb6f352ed901c4cf1b60e93a71b6708c5e9e4c7ca0805c04",
+      "compressedBytes": 311720935,
+      "installedBytes": 311720935,
+      "format": "raw",
+      "targetFilename": "maia3-79m.onnx",
+      "license": "AGPL-3.0",
+      "minAppVersion": "1.0.0",
+      "requiredSubsystem": "humanModel"
+    },
+    {
+      "id": "puzzles_full",
+      "name": "Full Lichess Puzzle DB (6.2M)",
+      "description": "Pre-indexed SQLite archive of all 6.2M+ Lichess CC0 puzzles compressed as .sqlite.zst. Never parses raw CSV on launch.",
+      "version": "1.0.0",
+      "url": "https://github.com/ogdrinkscoffee/GM-Studio/releases/download/dlc-latest/lichess_puzzles.sqlite.zst",
+      "sha256": "PENDING_CI_GENERATION",
+      "compressedBytes": 325000000,
+      "installedBytes": 2800000000,
+      "format": "zst",
+      "targetFilename": "lichess_puzzles.sqlite",
+      "license": "CC0-1.0",
+      "minAppVersion": "1.0.0",
+      "requiredSubsystem": "puzzleDb"
+    },
+    {
+      "id": "tablebases_opt",
+      "name": "Endgame Tablebases (Optional)",
+      "description": "Multi-GB Syzygy endgame tablebases. Disabled placeholder until a release manifest URL and checksum are published.",
+      "version": "0.0.0",
+      "url": null,
+      "sha256": "PENDING_CI_GENERATION",
+      "compressedBytes": 0,
+      "installedBytes": 0,
+      "format": "zip",
+      "targetFilename": "syzygy/",
+      "license": "CUSTOM",
+      "minAppVersion": "1.0.0",
+      "requiredSubsystem": "endgameTablebase",
+      "optionalPlaceholder": true
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
+import { DlcPackBanner } from './DlcPackBanner';
 import { SkeletonText } from './ui/Skeleton';
 import { useAppTheme } from '../context/ThemeContext';
 import { useSpatialView } from '../hooks/useSpatialMotion';
@@ -512,6 +513,8 @@ export const OpeningTrainer: React.FC<OpeningTrainerProps> = ({ initialLineReque
             </button>
           </div>
         )}
+        <DlcPackBanner packId="book_full" compact />
+
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"

@@ -14,6 +14,8 @@ import { LegalTab } from './components/LegalModal';
 import { SearchActionTarget } from './engine/globalSearch';
 import { hasOpenModalDialog, resolveGlobalNavigationShortcut } from './engine/keyboardShortcuts';
 import { setEngineRuntimeOptions, warmUpEngine } from './engine/engineClient';
+import { OPEN_DLC_SETTINGS_EVENT } from './core/dlc/dlcManager';
+import { configureStudioDlcPlatform } from './core/dlc/nativeDlcDriver';
 import {
   ACHIEVEMENTS_KEY,
   AchievementDef,
@@ -272,7 +274,7 @@ export default function App() {
   const [legalInitialTab, setLegalInitialTab] = useState<LegalTab>(startupIntent.openLegalTab || 'privacy');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(startupIntent.openDeleteAccount);
   const [authModalFocusDelete, setAuthModalFocusDelete] = useState<boolean>(startupIntent.openDeleteAccount);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'customization' | 'gameplay' | 'sync' | undefined>(undefined);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'customization' | 'gameplay' | 'sync' | 'dlc' | undefined>(undefined);
   const [selectedReviewGame, setSelectedReviewGame] = useState<GameHistoryItem | null>(SEED_MATCHES[0]);
   const [recommendedPuzzleTheme, setRecommendedPuzzleTheme] = useState<string | undefined>(undefined);
   const [dailyPuzzleRequestKey, setDailyPuzzleRequestKey] = useState<number>(0);
@@ -602,6 +604,16 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isSettingsOpen, isShortcutsOpen, isLegalModalOpen, isAuthModalOpen]);
+
+  useEffect(() => {
+    configureStudioDlcPlatform();
+    const onOpenDlcSettings = () => {
+      setSettingsInitialTab('dlc');
+      setIsSettingsOpen(true);
+    };
+    window.addEventListener(OPEN_DLC_SETTINGS_EVENT, onOpenDlcSettings);
+    return () => window.removeEventListener(OPEN_DLC_SETTINGS_EVENT, onOpenDlcSettings);
+  }, []);
 
   useEffect(() => {
     window.__handleAndroidBack = () => {

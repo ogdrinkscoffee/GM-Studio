@@ -65,7 +65,8 @@ interface Job {
   reject: (e: Error) => void;
 }
 
-const ENGINE_URL = `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}stockfish/stockfish-19-lite-single.js`;
+const STOCKFISH_BASE = `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}stockfish/`;
+const ENGINE_URL = `${STOCKFISH_BASE}stockfish-19-lite-single.js`;
 const INIT_TIMEOUT_MS = 20000;
 const READY_TIMEOUT_MS = 5000;
 const SEARCH_GRACE_MS = 5000;
