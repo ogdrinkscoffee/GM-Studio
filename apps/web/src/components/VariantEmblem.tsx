@@ -762,6 +762,33 @@ const EMBLEM_CONFIGS: Record<VariantId, EmblemConfig> = {
     )
   },
 
+  hexapawn: {
+    bgGradient: 'radial-gradient(circle at 35% 30%, rgba(52, 211, 153, 0.28), rgba(15, 23, 42, 0.96))',
+    borderColor: 'rgba(52, 211, 153, 0.44)',
+    icon: () => (
+      <svg viewBox="0 0 32 32" className="w-full h-full" fill="none">
+        <MiniBoardBadge x={7.5} y={4.8} w={17} h={17} cols={3} rows={3} frameFill="#065f46" frameStroke="#6ee7b7" tileColor="rgba(167,243,208,0.38)" label="3×3" labelColor="#ecfdf5" fontSize={6.4} />
+        <circle cx="11.3" cy="9.1" r="1.5" fill="#0f172a" stroke="#e2e8f0" strokeWidth="0.6" />
+        <circle cx="16" cy="9.1" r="1.5" fill="#0f172a" stroke="#e2e8f0" strokeWidth="0.6" />
+        <circle cx="20.7" cy="9.1" r="1.5" fill="#0f172a" stroke="#e2e8f0" strokeWidth="0.6" />
+        <circle cx="11.3" cy="17.5" r="1.5" fill="#f8fafc" stroke="#065f46" strokeWidth="0.6" />
+        <circle cx="16" cy="17.5" r="1.5" fill="#f8fafc" stroke="#065f46" strokeWidth="0.6" />
+        <circle cx="20.7" cy="17.5" r="1.5" fill="#f8fafc" stroke="#065f46" strokeWidth="0.6" />
+      </svg>
+    )
+  },
+
+  minichess_3x3: {
+    bgGradient: 'radial-gradient(circle at 35% 30%, rgba(251, 191, 36, 0.28), rgba(15, 23, 42, 0.96))',
+    borderColor: 'rgba(251, 191, 36, 0.44)',
+    icon: () => (
+      <svg viewBox="0 0 32 32" className="w-full h-full" fill="none">
+        <MiniBoardBadge x={7.5} y={4.8} w={17} h={17} cols={3} rows={3} frameFill="#78350f" frameStroke="#fcd34d" tileColor="rgba(254,243,199,0.34)" label="3×3" labelColor="#fffbeb" fontSize={6.4} />
+        <rect x="14.2" y="11.4" width="3.6" height="3.6" rx="0.8" fill="#fbbf24" stroke="#451a03" strokeWidth="0.6" />
+      </svg>
+    )
+  },
+
   silverman_4x5: {
     bgGradient: 'radial-gradient(circle at 35% 30%, rgba(148, 163, 184, 0.28), rgba(15, 23, 42, 0.96))',
     borderColor: 'rgba(148, 163, 184, 0.45)',

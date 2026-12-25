@@ -2763,7 +2763,7 @@ test('TournamentView uses real Elo expected win probability math for non-user pa
   assert.equal(resolveEloBotPairingOutcome(1500, 1500, 0.45), 'draw');
 });
 
-test('All 74 variants and 28 custom Betza pieces initialize cleanly and generate legal moves', async () => {
+test('All 76 variants and 28 custom Betza pieces initialize cleanly and generate legal moves', async () => {
   const {
     ALL_CUSTOM_PIECE_DEFS,
     createCustomGameState,
@@ -2771,7 +2771,7 @@ test('All 74 variants and 28 custom Betza pieces initialize cleanly and generate
     variantToCustomConfig
   } = await import('./customVariantEngine');
 
-  assert.equal(CHESS_VARIANTS.length, 74);
+  assert.equal(CHESS_VARIANTS.length, 76);
   assert.equal(ALL_CUSTOM_PIECE_DEFS.length, 28);
 
   const uniquePieceTypes = new Set(ALL_CUSTOM_PIECE_DEFS.map(p => p.type));
@@ -3524,5 +3524,142 @@ test('useActiveMatchPersistence helpers serialize, parse, and isolate corrupt ac
   assert.ok(corruptParsed.quarantinedReason);
 });
 
+test('Auto-Queen one-time migration, variant-legal promotions, Hexapawn (3x3), and 3x3 Minichess', async () => {
+  const { normalizeThemeSettings } = await import('../theme/themes');
+  const {
+    createCustomGameState,
+    executeCustomMove,
+    fenToGrid,
+    gridToFen,
+    getAllLegalMoves,
+    isKingInCheck,
+    variantToCustomConfig
+  } = await import('./customVariantEngine');
 
+  // 1. One-time Auto-Queen migration switches legacy true -> false once, then preserves user choice
+  const migrated = normalizeThemeSettings<Partial<import('../types/chess').UserSettings>>({
+    autoQueen: true
+  });
+  assert.equal(migrated.autoQueen, false);
+  assert.equal(migrated.autoQueenMigratedOff, true);
 
+  const userReenabled = normalizeThemeSettings<Partial<import('../types/chess').UserSettings>>({
+    autoQueen: true,
+    autoQueenMigratedOff: true
+  });
+  assert.equal(userReenabled.autoQueen, true);
+  assert.equal(userReenabled.autoQueenMigratedOff, true);
+
+  // 2. 3x3 FEN roundtrip
+  assert.equal(gridToFen(fenToGrid('ppp/3/PPP')), 'ppp/3/PPP');
+  assert.equal(gridToFen(fenToGrid('nrk/p1P/KRN')), 'nrk/p1P/KRN');
+
+  // 3. Hexapawn rules: breakthrough win, elimination win, stalemate win, no promotions
+  const hexaCfg = variantToCustomConfig('hexapawn');
+  assert.equal(hexaCfg.boardWidth, 3);
+  assert.equal(hexaCfg.boardHeight, 3);
+  const hexaStart = createCustomGameState(hexaCfg);
+  const hexaMoves = getAllLegalMoves(hexaStart);
+  assert.equal(hexaMoves.length, 3);
+  assert.ok(hexaMoves.every(m => !m.promotion));
+
+  const hexaBreakState = createCustomGameState({
+    ...hexaCfg,
+    grid: fenToGrid('1p1/P2/1k1')
+  });
+  const breakMove = getAllLegalMoves(hexaBreakState).find(m => m.fromRow === 1 && m.fromCol === 0 && m.toRow === 0 && m.toCol === 0);
+  assert.ok(breakMove, 'White pawn on a2 should advance to a3');
+  const afterBreak = executeCustomMove(hexaBreakState, breakMove!);
+  assert.equal(afterBreak.winner, 'w');
+  assert.match(afterBreak.winReason || '', /breakthrough/i);
+
+  const hexaStaleState = createCustomGameState({
+    ...hexaCfg,
+    grid: fenToGrid('3/p2/P2')
+  });
+  const hexaBlockState = createCustomGameState({
+    ...hexaCfg,
+    grid: fenToGrid('3/3/1pP')
+  });
+  // White pawn c1? Test real blocked stalemate: White pawn b2 moves to b3? Better: Black pawn a2 blocked by White pawn a1
+  const hexaStalePos = createCustomGameState({
+    ...hexaCfg,
+    grid: fenToGrid('p2/1P1/3')
+  });
+  const pushToA2 = getAllLegalMoves(hexaStalePos).find(m => m.fromRow === 1 && m.fromCol === 1 && m.toRow === 0 && m.toCol === 1);
+  assert.ok(pushToA2);
+  // Capture final Black pawn -> elimination victory
+  const capFinal = getAllLegalMoves(hexaStalePos).find(m => m.fromRow === 1 && m.fromCol === 1 && m.toRow === 0 && m.toCol === 0);
+  assert.ok(capFinal);
+  assert.equal(executeCustomMove(hexaStalePos, capFinal!).winner, 'w');
+  assert.ok(hexaStaleState && hexaBlockState);
+
+  const hexaBlocked = createCustomGameState({
+    ...hexaCfg,
+    grid: fenToGrid('3/p2/P2')
+  });
+  assert.equal(getAllLegalMoves(hexaBlocked).length, 0);
+  // Move Black pawn into blocked position so White has 0 legal moves -> Black wins
+  const hexaIntoBlock = createCustomGameState({
+    ...hexaCfg,
+    grid: fenToGrid('p2/3/P2')
+  });
+  const blackTurnBlock = { ...hexaIntoBlock, turn: 'b' as const };
+  const bDown = getAllLegalMoves(blackTurnBlock).find(m => m.toRow === 1 && m.toCol === 0);
+  assert.ok(bDown);
+  const afterStale = executeCustomMove(blackTurnBlock, bDown!);
+  assert.equal(afterStale.winner, 'b');
+
+  // 4. 3x3 Minichess: zero starting checks, zero mate-in-1, legal R/N promotion options
+  const miniCfg = variantToCustomConfig('minichess_3x3');
+  assert.equal(miniCfg.boardWidth, 3);
+  assert.equal(miniCfg.boardHeight, 3);
+  assert.deepEqual(miniCfg.rules.promotionOptions, ['r', 'n']);
+  const miniStart = createCustomGameState(miniCfg);
+  assert.equal(isKingInCheck(miniStart.grid, 'w', miniCfg.rules, null), false);
+  assert.equal(isKingInCheck(miniStart.grid, 'b', miniCfg.rules, null), false);
+  const miniMoves = getAllLegalMoves(miniStart);
+  const promoMoves = miniMoves.filter(m => m.fromRow === 1 && m.fromCol === 2 && m.toRow === 0 && m.toCol === 1);
+  assert.deepEqual(
+    promoMoves.map(m => m.promotion).sort(),
+    ['n', 'r']
+  );
+  for (const m of miniMoves) {
+    const next = executeCustomMove(miniStart, m);
+    assert.notEqual(next.winner, 'w', `3x3 Minichess must not allow mate-in-1 via ${m.san}`);
+  }
+
+  // 5. Variant-legal promotion options emitted for fairy & antichess variants
+  const capaMoves = getAllLegalMoves(
+    createCustomGameState({
+      ...variantToCustomConfig('capablanca_10x8'),
+      grid: fenToGrid('4k5/P9/10/10/10/10/10/4K5')
+    })
+  ).filter(m => m.fromRow === 1 && m.fromCol === 0 && m.toRow === 0 && m.toCol === 0);
+  assert.deepEqual(
+    capaMoves.map(m => m.promotion).sort(),
+    ['a', 'b', 'c', 'n', 'q', 'r']
+  );
+
+  const chaturangaMoves = getAllLegalMoves(
+    createCustomGameState({
+      ...variantToCustomConfig('chaturanga'),
+      grid: fenToGrid('4k3/P7/8/8/8/8/8/4K3')
+    })
+  ).filter(m => m.fromRow === 1 && m.fromCol === 0 && m.toRow === 0 && m.toCol === 0);
+  assert.deepEqual(
+    chaturangaMoves.map(m => m.promotion),
+    ['f']
+  );
+
+  const antiMoves = getAllLegalMoves(
+    createCustomGameState({
+      ...variantToCustomConfig('antichess'),
+      grid: fenToGrid('8/P7/8/8/8/8/8/8')
+    })
+  ).filter(m => m.fromRow === 1 && m.fromCol === 0 && m.toRow === 0 && m.toCol === 0);
+  assert.deepEqual(
+    antiMoves.map(m => m.promotion).sort(),
+    ['b', 'k', 'n', 'q', 'r']
+  );
+});

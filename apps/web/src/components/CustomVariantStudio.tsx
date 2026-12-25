@@ -112,7 +112,8 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
   initialVariantConfig = null,
   onPlayInMainArena
 }) => {
-  const { theme, boardTheme, pieceSet } = useAppTheme();
+  const { theme, boardTheme, pieceSet, settings } = useAppTheme();
+  const autoQueen = settings.autoQueen === true;
   const viewRef = useSpatialView<HTMLDivElement>();
 
   const [savedVariants, setSavedVariants] = useState<CustomVariantConfig[]>(() => {
@@ -144,6 +145,11 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
   const [aiEnabled, setAiEnabled] = useState<boolean>(true);
   const [isPlacingDuck, setIsPlacingDuck] = useState<boolean>(false);
   const [selectedPlayDropPiece, setSelectedPlayDropPiece] = useState<PieceType | null>(null);
+  const [pendingPlayPromotion, setPendingPlayPromotion] = useState<{
+    moves: CustomMove[];
+    label: string;
+    color: PieceColor;
+  } | null>(null);
   const [fenDraft, setFenDraft] = useState<string>('');
   const [fenFeedback, setFenFeedback] = useState<string | null>(null);
   const aiTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -160,6 +166,7 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
       if (aiTimeoutRef.current) clearTimeout(aiTimeoutRef.current);
       studioGenRef.current += 1;
       setIsAIThinking(false);
+      setPendingPlayPromotion(null);
       setCurrentVariant(initialVariantConfig);
       setActiveTab('editor');
     }
@@ -174,8 +181,8 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
   }, [savedVariants]);
 
   const handleResizeGrid = (newWidth: number, newHeight: number) => {
-    newWidth = Math.max(4, Math.min(12, newWidth));
-    newHeight = Math.max(4, Math.min(12, newHeight));
+    newWidth = Math.max(3, Math.min(12, newWidth));
+    newHeight = Math.max(3, Math.min(12, newHeight));
 
     const nextGrid: (CustomBoardSquare | null)[][] = [];
     for (let r = 0; r < newHeight; r++) {
@@ -336,6 +343,7 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
     setSelectedSquare(null);
     setPlayLegalMoves([]);
     setSelectedPlayDropPiece(null);
+    setPendingPlayPromotion(null);
     setIsPlacingDuck(false);
     setActiveTab('play');
   };
@@ -395,9 +403,25 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
     }
 
     if (selectedSquare) {
-      const match = playLegalMoves.find(m => m.fromRow >= 0 && m.toRow === r && m.toCol === c);
-      if (match) {
-        const nextState = executeCustomMove(playState, match);
+      const matches = playLegalMoves.filter(m => m.fromRow >= 0 && m.toRow === r && m.toCol === c);
+      if (matches.length > 0) {
+        const promoChoices = Array.from(new Set(matches.map(m => m.promotion).filter((p): p is PieceType => Boolean(p))));
+        if (promoChoices.length > 1 && !autoQueen) {
+          const uniqueMoves = promoChoices
+            .map(p => matches.find(m => m.promotion === p)!)
+            .filter(Boolean);
+          setPendingPlayPromotion({
+            moves: uniqueMoves,
+            label: coordsToSquare(r, c, playState.config.boardHeight),
+            color: playState.turn
+          });
+          return;
+        }
+        const chosen =
+          promoChoices.length > 0
+            ? matches.find(m => m.promotion === 'q') || matches[0]
+            : matches[0];
+        const nextState = executeCustomMove(playState, chosen);
         setPlayState(nextState);
         setSelectedSquare(null);
         setPlayLegalMoves([]);
@@ -517,6 +541,16 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
         setCurrentVariant(prev => ({
           ...prev,
           rules: { ...prev.rules, winConditions: { ...prev.rules.winConditions, extinction: v } }
+        }))
+    },
+    {
+      label: 'Pawn Breakthrough Victory (Hexapawn)',
+      sub: 'Win immediately when a pawn reaches the opposite back rank',
+      checked: Boolean(currentVariant.rules.winConditions.breakthrough),
+      onChange: (v: boolean) =>
+        setCurrentVariant(prev => ({
+          ...prev,
+          rules: { ...prev.rules, winConditions: { ...prev.rules.winConditions, breakthrough: v } }
         }))
     },
     {
@@ -828,7 +862,7 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
                       type="button"
                       aria-label="Decrease board width"
                       onClick={() => handleResizeGrid(currentVariant.boardWidth - 1, currentVariant.boardHeight)}
-                      disabled={currentVariant.boardWidth <= 4}
+                      disabled={currentVariant.boardWidth <= 3}
                       className="w-7 h-7 rounded-md border text-xs font-bold flex items-center justify-center disabled:opacity-30 cursor-pointer transition hover:opacity-85"
                       style={{ backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex }}
                     >
@@ -861,7 +895,7 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
                       type="button"
                       aria-label="Decrease board height"
                       onClick={() => handleResizeGrid(currentVariant.boardWidth, currentVariant.boardHeight - 1)}
-                      disabled={currentVariant.boardHeight <= 4}
+                      disabled={currentVariant.boardHeight <= 3}
                       className="w-7 h-7 rounded-md border text-xs font-bold flex items-center justify-center disabled:opacity-30 cursor-pointer transition hover:opacity-85"
                       style={{ backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex }}
                     >
@@ -882,9 +916,10 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
                 </div>
               </div>
 
-              {/* Board Size Presets (Full-Width 5-Column Grid: 4x4, 5x5, 8x8, 10x8, 12x12) */}
-              <div className="grid grid-cols-5 gap-1.5 w-full">
+              {/* Board Size Presets (Full-Width 6-Column Grid: 3x3, 4x4, 5x5, 8x8, 10x8, 12x12) */}
+              <div className="grid grid-cols-6 gap-1.5 w-full">
                 {[
+                  [3, 3],
                   [4, 4],
                   [5, 5],
                   [8, 8],
@@ -1867,6 +1902,67 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
                     })
                   )}
                 </div>
+
+                {pendingPlayPromotion && (
+                  <div
+                    className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+                    onClick={() => setPendingPlayPromotion(null)}
+                  >
+                    <div
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Choose promotion piece"
+                      className="rounded-xl p-3 border shadow-2xl flex flex-col items-center gap-2 max-w-[92%]"
+                      style={{
+                        backgroundColor: theme.cardHex,
+                        borderColor: theme.cardBorderHex,
+                        color: theme.textPrimary
+                      }}
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: theme.textSecondary }}>
+                        Promote Pawn ({pendingPlayPromotion.label.toUpperCase()})
+                      </span>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {pendingPlayPromotion.moves.map(promoMove => {
+                          const promoType = promoMove.promotion || 'q';
+                          return (
+                            <button
+                              key={promoType}
+                              type="button"
+                              aria-label={`Promote to ${promoType.toUpperCase()}`}
+                              onClick={() => {
+                                setPendingPlayPromotion(null);
+                                const nextState = executeCustomMove(playState, promoMove);
+                                setPlayState(nextState);
+                                setSelectedSquare(null);
+                                setPlayLegalMoves([]);
+                                if (nextState.config.rules.allowDuckPlacement && !nextState.winner) {
+                                  setIsPlacingDuck(true);
+                                  return;
+                                }
+                                if (aiEnabled && !nextState.winner && nextState.turn === 'b') {
+                                  runAIForState(nextState);
+                                }
+                              }}
+                              className="w-12 h-12 rounded-lg border p-1.5 transition-transform hover:scale-105 cursor-pointer"
+                              style={{
+                                backgroundColor: theme.cardSecondaryHex,
+                                borderColor: theme.cardBorderHex
+                              }}
+                            >
+                              <ChessPieceIcon
+                                type={promoType}
+                                color={pendingPlayPromotion.color}
+                                set={pieceSet}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

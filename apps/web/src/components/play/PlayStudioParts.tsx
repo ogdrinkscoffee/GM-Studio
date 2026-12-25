@@ -721,9 +721,9 @@ export const PlayMatchHeaderBar: React.FC<MatchHeaderBarProps> = ({
                       <span className="font-medium">Auto-Promote Queen</span>
                       <input
                         type="checkbox"
-                        checked={settings.autoQueen}
+                        checked={Boolean(settings.autoQueen)}
                         onChange={e =>
-                          onUpdateSettings({ ...settings, autoQueen: e.target.checked })
+                          onUpdateSettings({ ...settings, autoQueen: e.target.checked, autoQueenMigratedOff: true })
                         }
                         className="accent-current w-4 h-4 cursor-pointer"
                         style={{ color: theme.accentHex }}
@@ -3440,9 +3440,9 @@ export const PlayGroupedSetupPanel: React.FC<{
                     </span>
                     <input
                       type="checkbox"
-                      checked={settings.autoQueen}
+                      checked={Boolean(settings.autoQueen)}
                       onChange={e =>
-                        onUpdateSettings({ ...settings, autoQueen: e.target.checked })
+                        onUpdateSettings({ ...settings, autoQueen: e.target.checked, autoQueenMigratedOff: true })
                       }
                       className="accent-current w-4 h-4 cursor-pointer shrink-0"
                       style={{ color: theme.accentHex }}

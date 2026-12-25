@@ -49,10 +49,10 @@ export function computeLockedBoardOffsetPx(
   } = options;
 
   if (tier === 'phone') {
-    // 56px top bar + ~98px taller player/opponent bars + 36px transparent ticker + 56px bottom bar
-    const baseChrome = (viewportHeight < 700 ? 240 : 256) - (hasNoPlating ? 8 : 0);
-    const evalReserve = hasEvalBar ? 24 : 0;
-    const bannerReserve = hasSecondaryBanner ? 34 : 0;
+    // 57px top bar + 45px move ticker + 55px bottom action bar + 96px opponent/player plates + ~21px gaps/borders
+    const baseChrome = 274 - (hasNoPlating ? 8 : 0);
+    const evalReserve = hasEvalBar ? 30 : 0;
+    const bannerReserve = hasSecondaryBanner ? 52 : 0;
     return baseChrome + evalReserve + bannerReserve;
   }
 

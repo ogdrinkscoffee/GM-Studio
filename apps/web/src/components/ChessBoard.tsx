@@ -25,6 +25,7 @@ export interface CustomBoardMoveTarget {
   fromCol: number;
   toRow: number;
   toCol: number;
+  promotion?: PieceType;
   dropPiece?: PieceType;
   capturedPiece?: CustomBoardSquare | null;
 }
@@ -135,12 +136,39 @@ interface ActiveDragState {
   isPremoveDrag?: boolean;
 }
 
-interface PendingPromotion {
-  from: Square;
-  to: Square;
-  color: PieceColor;
-  isPremove: boolean;
-}
+const PROMO_PIECE_LABELS: Partial<Record<PieceType, string>> = {
+  q: 'Queen',
+  r: 'Rook',
+  b: 'Bishop',
+  n: 'Knight',
+  k: 'King',
+  f: 'Ferz',
+  a: 'Archbishop',
+  c: 'Chancellor',
+  z: 'Amazon',
+  u: 'Centaur',
+  o: 'Cannon',
+  e: 'Elephant',
+  m: 'Mann',
+  '+r': 'Dragon King',
+  '+b': 'Dragon Horse'
+};
+
+type PendingPromotion =
+  | {
+      kind: 'standard';
+      from: Square;
+      to: Square;
+      color: PieceColor;
+      isPremove: boolean;
+      options: PieceType[];
+    }
+  | {
+      kind: 'custom';
+      moves: CustomBoardMoveTarget[];
+      label: string;
+      color: PieceColor;
+    };
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 
@@ -405,7 +433,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
   const activeFinial = runtime.kingFinial || 'crescent';
   const highlightLegal = runtime.highlightLegalMoves !== false;
   const inputMethod = runtime.moveInputMethod || 'both';
-  const autoQueen = runtime.autoQueen !== false;
+  const autoQueen = runtime.autoQueen === true;
   const reduceMotion = runtime.batterySaver;
   const keyboardControlEnabled = runtime.keyboardControl;
   const moveImpactFx = reduceMotion ? 'off' : runtime.moveImpactFx || 'subtle';
@@ -820,22 +848,73 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
     const isPromotion =
       movingPiece?.type === 'p' && (to[1] === '8' || to[1] === '1');
 
-    if (isPromotion && !autoQueen) {
+    const legalOptions: PieceType[] = isPromotion
+      ? isPremove
+        ? ['q', 'r', 'b', 'n']
+        : Array.from(
+            new Set(
+              chess
+                .moves({ square: from, verbose: true })
+                .filter(m => m.to === to && Boolean(m.promotion))
+                .map(m => m.promotion as PieceType)
+            )
+          )
+      : [];
+
+    if (isPromotion && !autoQueen && legalOptions.length > 1) {
       setPendingPromotion({
+        kind: 'standard',
         from,
         to,
         color: (movingPiece?.color || playerColor || chess.turn()) as PieceColor,
-        isPremove
+        isPremove,
+        options: legalOptions
       });
       return;
     }
 
-    const promo = isPromotion ? 'q' : undefined;
+    const promo = isPromotion
+      ? legalOptions.includes('q')
+        ? 'q'
+        : legalOptions[0] || 'q'
+      : undefined;
     if (isPremove) {
       onQueuePremove?.({ from, to, promotion: promo });
     } else {
       onMakeMove?.({ from, to, promotion: promo });
     }
+  };
+
+  const commitCustomMoveOrPromo = (candidates: CustomBoardMoveTarget[]) => {
+    if (candidates.length === 0) return;
+    const seenPromos = new Set<PieceType>();
+    const promoMoves: CustomBoardMoveTarget[] = [];
+    for (const m of candidates) {
+      if (m.promotion && !seenPromos.has(m.promotion)) {
+        seenPromos.add(m.promotion);
+        promoMoves.push(m);
+      }
+    }
+
+    if (promoMoves.length > 1 && !autoQueen) {
+      const sample = promoMoves[0];
+      const movingColor = (customGrid?.[sample.fromRow]?.[sample.fromCol]?.color ||
+        customTurn ||
+        'w') as PieceColor;
+      setPendingPromotion({
+        kind: 'custom',
+        moves: promoMoves,
+        label: coordsToSquare(sample.toRow, sample.toCol, gridHeight),
+        color: movingColor
+      });
+      return;
+    }
+
+    const chosen =
+      promoMoves.length > 0
+        ? promoMoves.find(m => m.promotion === 'q') || promoMoves[0]
+        : candidates[0];
+    onCustomMove?.(chosen);
   };
 
   const isDragActive = Boolean(dragState);
@@ -1013,16 +1092,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
         setPremoveSelectedSq(null);
         setPremoveTargets([]);
       } else if (hit && hit.kind === 'custom' && session.fromCustomPos && !disabled && !isPlacingDuck) {
-        const match = customLegalMoves.find(
+        const matches = customLegalMoves.filter(
           m =>
             m.fromRow === session.fromCustomPos!.row &&
             m.fromCol === session.fromCustomPos!.col &&
             m.toRow === hit.row &&
             m.toCol === hit.col
         );
-        if (match) {
+        if (matches.length > 0) {
           wasDragCommitRef.current = true;
-          onCustomMove?.(match);
+          commitCustomMoveOrPromo(matches);
         }
         if (hit.row !== session.fromCustomPos.row || hit.col !== session.fromCustomPos.col) {
           setSelectedCustomPos(null);
@@ -1119,15 +1198,15 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           setSelectedCustomPos(null);
           return;
         }
-        const match = customLegalMoves.find(
+        const matches = customLegalMoves.filter(
           m =>
             m.fromRow === selectedCustomPos.row &&
             m.fromCol === selectedCustomPos.col &&
             m.toRow === row &&
             m.toCol === col
         );
-        if (match) {
-          onCustomMove?.(match);
+        if (matches.length > 0) {
+          commitCustomMoveOrPromo(matches);
           setSelectedCustomPos(null);
           return;
         }
@@ -1575,9 +1654,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           setSelectedCustomPos(null);
           return;
         }
-        const match = activeCustomTargets.find(m => m.toRow === r && m.toCol === c);
-        if (match) {
-          onCustomMove?.(match);
+        const matches = activeCustomTargets.filter(m => m.toRow === r && m.toCol === c);
+        if (matches.length > 0) {
+          commitCustomMoveOrPromo(matches);
           setSelectedCustomPos(null);
           return;
         }
@@ -2712,14 +2791,17 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           style={{ willChange: 'transform' }}
         />
 
-        {/* Interactive 4-Piece Promotion Picker Modal when Auto-Queen is OFF */}
+        {/* Interactive Promotion Picker Modal when Auto-Queen is OFF */}
         {pendingPromotion && (
           <div
             className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
             onClick={() => setPendingPromotion(null)}
           >
             <div
-              className="rounded-xl p-3 border shadow-2xl flex flex-col items-center gap-2"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Choose promotion piece"
+              className="rounded-xl p-3 border shadow-2xl flex flex-col items-center gap-2 max-w-[92%]"
               style={{
                 backgroundColor: 'var(--gm-card)',
                 borderColor: 'var(--gm-border)',
@@ -2728,37 +2810,66 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
               onClick={e => e.stopPropagation()}
             >
               <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--gm-text-2)' }}>
-                Promote Pawn ({pendingPromotion.to.toUpperCase()})
+                Promote Pawn ({(pendingPromotion.kind === 'standard' ? pendingPromotion.to : pendingPromotion.label).toUpperCase()})
               </span>
-              <div className="flex items-center gap-2">
-                {(['q', 'r', 'b', 'n'] as const).map(promoType => (
-                  <button
-                    key={promoType}
-                    type="button"
-                    aria-label={`Promote to ${promoType === 'q' ? 'Queen' : promoType === 'r' ? 'Rook' : promoType === 'b' ? 'Bishop' : 'Knight'}`}
-                    onClick={() => {
-                      const req = pendingPromotion;
-                      setPendingPromotion(null);
-                      if (req.isPremove) {
-                        onQueuePremove?.({ from: req.from, to: req.to, promotion: promoType });
-                      } else {
-                        onMakeMove?.({ from: req.from, to: req.to, promotion: promoType });
-                      }
-                    }}
-                    className="w-12 h-12 rounded-lg border p-1.5 transition-transform hover:scale-105"
-                    style={{
-                      backgroundColor: 'var(--gm-card-2)',
-                      borderColor: 'var(--gm-border)'
-                    }}
-                  >
-                    <ChessPieceIcon
-                      type={promoType}
-                      color={pendingPromotion.color}
-                      set={activePieceSet}
-                      kingFinial={activeFinial}
-                    />
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {pendingPromotion.kind === 'standard'
+                  ? pendingPromotion.options.map(promoType => (
+                      <button
+                        key={promoType}
+                        type="button"
+                        aria-label={`Promote to ${PROMO_PIECE_LABELS[promoType] || promoType.toUpperCase()}`}
+                        title={PROMO_PIECE_LABELS[promoType] || promoType.toUpperCase()}
+                        onClick={() => {
+                          const req = pendingPromotion;
+                          setPendingPromotion(null);
+                          if (req.isPremove) {
+                            onQueuePremove?.({ from: req.from, to: req.to, promotion: promoType });
+                          } else {
+                            onMakeMove?.({ from: req.from, to: req.to, promotion: promoType });
+                          }
+                        }}
+                        className="w-12 h-12 rounded-lg border p-1.5 transition-transform hover:scale-105 cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--gm-card-2)',
+                          borderColor: 'var(--gm-border)'
+                        }}
+                      >
+                        <ChessPieceIcon
+                          type={promoType}
+                          color={pendingPromotion.color}
+                          set={activePieceSet}
+                          kingFinial={activeFinial}
+                        />
+                      </button>
+                    ))
+                  : pendingPromotion.moves.map(promoMove => {
+                      const promoType = promoMove.promotion || 'q';
+                      return (
+                        <button
+                          key={promoType}
+                          type="button"
+                          aria-label={`Promote to ${PROMO_PIECE_LABELS[promoType] || promoType.toUpperCase()}`}
+                          title={PROMO_PIECE_LABELS[promoType] || promoType.toUpperCase()}
+                          onClick={() => {
+                            setPendingPromotion(null);
+                            onCustomMove?.(promoMove);
+                          }}
+                          className="w-12 h-12 rounded-lg border p-1.5 transition-transform hover:scale-105 cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--gm-card-2)',
+                            borderColor: 'var(--gm-border)'
+                          }}
+                        >
+                          <ChessPieceIcon
+                            type={promoType}
+                            color={pendingPromotion.color}
+                            set={activePieceSet}
+                            kingFinial={activeFinial}
+                          />
+                        </button>
+                      );
+                    })}
               </div>
             </div>
           </div>

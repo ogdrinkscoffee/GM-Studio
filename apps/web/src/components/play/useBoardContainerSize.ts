@@ -1,5 +1,7 @@
-import { useEffect, useState, RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState, RefObject } from 'react';
 import { getBoardMaxWidthPx } from '../ChessBoard';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface UseBoardContainerSizeOptions {
   containerRef: RefObject<HTMLDivElement | null>;
@@ -11,6 +13,7 @@ interface UseBoardContainerSizeOptions {
   platesAndGapsHeightPx: number;
   boardSizeSetting?: number;
   hideBoardPlating?: boolean;
+  horizontalPaddingPx?: number;
   enabled: boolean;
 }
 
@@ -24,6 +27,7 @@ export function useBoardContainerSize({
   platesAndGapsHeightPx,
   boardSizeSetting = 100,
   hideBoardPlating = false,
+  horizontalPaddingPx = 4,
   enabled
 }: UseBoardContainerSizeOptions) {
   const [containerRect, setContainerRect] = useState<{ width: number; height: number }>({
@@ -31,7 +35,7 @@ export function useBoardContainerSize({
     height: 0
   });
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!enabled) return;
     const el = containerRef.current;
     if (!el) return;
@@ -58,8 +62,8 @@ export function useBoardContainerSize({
   }, [containerRef, enabled]);
 
   const evalExtraWidth = evalHidden ? 0 : evalBarWidthPx + evalGapPx;
-  const safeCols = Math.max(4, gridCols || 8);
-  const safeRows = Math.max(4, gridRows || 8);
+  const safeCols = Math.max(3, gridCols || 8);
+  const safeRows = Math.max(3, gridRows || 8);
 
   if (containerRect.width <= 0 || containerRect.height <= 0) {
     const fallbackPx = Math.floor(getBoardMaxWidthPx(boardSizeSetting) / safeCols) * safeCols;
@@ -70,7 +74,7 @@ export function useBoardContainerSize({
     };
   }
 
-  const availW = Math.max(safeCols * 28, containerRect.width - evalExtraWidth - 4);
+  const availW = Math.max(safeCols * 28, containerRect.width - evalExtraWidth - horizontalPaddingPx);
   const availH = Math.max(safeRows * 28, containerRect.height - platesAndGapsHeightPx - 4);
   const maxWidthByHeight = availH * (safeCols / safeRows);
   let rawBoardW = Math.min(availW, maxWidthByHeight);

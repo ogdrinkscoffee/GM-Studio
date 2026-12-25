@@ -82,7 +82,9 @@ export const CUSTOM_ENGINE_VARIANTS: VariantId[] = [
   'omega_10x10',
   'progressive_chess',
   'grid_chess',
-  'cylinder_chess'
+  'cylinder_chess',
+  'hexapawn',
+  'minichess_3x3'
 ];
 
 export const ALL_CUSTOM_PIECE_DEFS: CustomPieceDef[] = [
@@ -512,7 +514,7 @@ export function createCustomGameState(
 }
 
 /**
- * Parse the piece-placement portion of a FEN string (supports 4x4–12x12 multi-digit counts & +R/+B tokens)
+ * Parse the piece-placement portion of a FEN string (supports 3x3–12x12 multi-digit counts & +R/+B tokens)
  * into a CustomBoardSquare[][] grid.
  */
 export function fenToGrid(fen: string): (CustomBoardSquare | null)[][] {
@@ -615,6 +617,18 @@ export function getPieceMoves(
   const isWhite = color === 'w';
   const baseType = square.type;
   const promoTarget: PieceType = rules.promotionPiece || 'q';
+  const promoOptions: PieceType[] = (() => {
+    if (rules.winConditions.breakthrough && !Array.isArray(rules.promotionOptions)) {
+      return [];
+    }
+    if (Array.isArray(rules.promotionOptions)) {
+      return Array.from(new Set(rules.promotionOptions));
+    }
+    if (rules.promotionPiece && rules.promotionPiece !== 'q') {
+      return [rules.promotionPiece];
+    }
+    return ['q', 'r', 'b', 'n'];
+  })();
 
   const wrapCol = (c: number): number => (rules.cylinderWrap ? ((c % width) + width) % width : c);
 
@@ -851,19 +865,31 @@ export function getPieceMoves(
             !grid[f1Row][col] &&
             !(duckPos && duckPos.row === f1Row && duckPos.col === col)
           ) {
-            const isPromo = isInPromoZone(f1Row) && baseType === 'p';
-            pushMove({
-              fromRow: row,
-              fromCol: col,
-              toRow: f1Row,
-              toCol: col,
-              piece: square,
-              captured: null,
-              promotion: isPromo ? promoTarget : undefined,
-              san: isPromo
-                ? `${coordsToSquare(f1Row, col, height)}=${formatLabel(promoTarget)}`
-                : coordsToSquare(f1Row, col, height)
-            });
+            const isPromo = isInPromoZone(f1Row) && baseType === 'p' && promoOptions.length > 0;
+            if (isPromo) {
+              for (const opt of promoOptions) {
+                pushMove({
+                  fromRow: row,
+                  fromCol: col,
+                  toRow: f1Row,
+                  toCol: col,
+                  piece: square,
+                  captured: null,
+                  promotion: opt,
+                  san: `${coordsToSquare(f1Row, col, height)}=${formatLabel(opt)}`
+                });
+              }
+            } else {
+              pushMove({
+                fromRow: row,
+                fromCol: col,
+                toRow: f1Row,
+                toCol: col,
+                piece: square,
+                captured: null,
+                san: coordsToSquare(f1Row, col, height)
+              });
+            }
 
             if (canDoubleFromHere) {
               const f2Row = row + forwardDir * 2;
@@ -899,19 +925,31 @@ export function getPieceMoves(
             target.color !== color &&
             !isShieldedTarget(capRow, capCol, options.shieldedPos)
           ) {
-            const isPromo = isInPromoZone(capRow) && baseType === 'p';
-            pushMove({
-              fromRow: row,
-              fromCol: col,
-              toRow: capRow,
-              toCol: capCol,
-              piece: square,
-              captured: target,
-              promotion: isPromo ? promoTarget : undefined,
-              san: `${coordsToSquare(row, col, height)[0]}x${coordsToSquare(capRow, capCol, height)}${
-                isPromo ? `=${formatLabel(promoTarget)}` : ''
-              }`
-            });
+            const isPromo = isInPromoZone(capRow) && baseType === 'p' && promoOptions.length > 0;
+            if (isPromo) {
+              for (const opt of promoOptions) {
+                pushMove({
+                  fromRow: row,
+                  fromCol: col,
+                  toRow: capRow,
+                  toCol: capCol,
+                  piece: square,
+                  captured: target,
+                  promotion: opt,
+                  san: `${coordsToSquare(row, col, height)[0]}x${coordsToSquare(capRow, capCol, height)}=${formatLabel(opt)}`
+                });
+              }
+            } else {
+              pushMove({
+                fromRow: row,
+                fromCol: col,
+                toRow: capRow,
+                toCol: capCol,
+                piece: square,
+                captured: target,
+                san: `${coordsToSquare(row, col, height)[0]}x${coordsToSquare(capRow, capCol, height)}`
+              });
+            }
           } else if (
             !options.attackOnly &&
             !target &&
@@ -963,19 +1001,31 @@ export function getPieceMoves(
             if (!isWithinBoard(s1Row, s1Col, height, width)) continue;
             if (duckPos && duckPos.row === s1Row && duckPos.col === s1Col) continue;
             if (!grid[s1Row][s1Col]) {
-              const isPromo = s1Row === promoRow && baseType === 'y';
-              pushMove({
-                fromRow: row,
-                fromCol: col,
-                toRow: s1Row,
-                toCol: s1Col,
-                piece: square,
-                captured: null,
-                promotion: isPromo ? promoTarget : undefined,
-                san: isPromo
-                  ? `${coordsToSquare(s1Row, s1Col, height)}=${formatLabel(promoTarget)}`
-                  : coordsToSquare(s1Row, s1Col, height)
-              });
+              const isPromo = s1Row === promoRow && baseType === 'y' && promoOptions.length > 0;
+              if (isPromo) {
+                for (const opt of promoOptions) {
+                  pushMove({
+                    fromRow: row,
+                    fromCol: col,
+                    toRow: s1Row,
+                    toCol: s1Col,
+                    piece: square,
+                    captured: null,
+                    promotion: opt,
+                    san: `${coordsToSquare(s1Row, s1Col, height)}=${formatLabel(opt)}`
+                  });
+                }
+              } else {
+                pushMove({
+                  fromRow: row,
+                  fromCol: col,
+                  toRow: s1Row,
+                  toCol: s1Col,
+                  piece: square,
+                  captured: null,
+                  san: coordsToSquare(s1Row, s1Col, height)
+                });
+              }
 
               if (rules.pawnDoubleStep && row === defaultStartRow) {
                 const s2Row = row + forwardDir * 2;
@@ -1010,19 +1060,31 @@ export function getPieceMoves(
             target.color !== color &&
             !isShieldedTarget(capRow, col, options.shieldedPos)
           ) {
-            const isPromo = capRow === promoRow && baseType === 'y';
-            pushMove({
-              fromRow: row,
-              fromCol: col,
-              toRow: capRow,
-              toCol: col,
-              piece: square,
-              captured: target,
-              promotion: isPromo ? promoTarget : undefined,
-              san: `${coordsToSquare(row, col, height)[0]}x${coordsToSquare(capRow, col, height)}${
-                isPromo ? `=${formatLabel(promoTarget)}` : ''
-              }`
-            });
+            const isPromo = capRow === promoRow && baseType === 'y' && promoOptions.length > 0;
+            if (isPromo) {
+              for (const opt of promoOptions) {
+                pushMove({
+                  fromRow: row,
+                  fromCol: col,
+                  toRow: capRow,
+                  toCol: col,
+                  piece: square,
+                  captured: target,
+                  promotion: opt,
+                  san: `${coordsToSquare(row, col, height)[0]}x${coordsToSquare(capRow, col, height)}=${formatLabel(opt)}`
+                });
+              }
+            } else {
+              pushMove({
+                fromRow: row,
+                fromCol: col,
+                toRow: capRow,
+                toCol: col,
+                piece: square,
+                captured: target,
+                san: `${coordsToSquare(row, col, height)[0]}x${coordsToSquare(capRow, col, height)}`
+              });
+            }
           } else if (
             !options.attackOnly &&
             !target &&
@@ -1887,6 +1949,17 @@ export function executeCustomMove(state: CustomGameState, move: CustomMove): Cus
     }
   }
 
+  // 1b. Pawn Breakthrough (Hexapawn)
+  if (!winner && rules.winConditions.breakthrough && (move.piece.type === 'p' || move.piece.type === 'y')) {
+    const goalRow = rules.reversePawns
+      ? state.turn === 'w' ? height - 1 : 0
+      : state.turn === 'w' ? 0 : height - 1;
+    if (move.toRow === goalRow) {
+      winner = state.turn;
+      winReason = `Breakthrough! ${state.turn === 'w' ? 'White' : 'Black'} pawn reached the far rank.`;
+    }
+  }
+
   // 2. Racing Kings (both White & Black start on bottom ranks and race to row 0)
   if (!winner && rules.winConditions.racingKings) {
     const reachedFinish = move.piece.type === 'k' && move.toRow === 0;
@@ -2077,6 +2150,9 @@ export function executeCustomMove(state: CustomGameState, move: CustomMove): Cus
           nextState.winner = 'draw';
           nextState.winReason = 'Stalemate — no legal moves available.';
         }
+      } else if (rules.stalemateWins) {
+        nextState.winner = state.turn;
+        nextState.winReason = `No legal moves left — ${state.turn === 'w' ? 'White' : 'Black'} wins!`;
       }
     }
   }
@@ -2231,7 +2307,8 @@ export function evaluateCustomBoard(
           : piece.color === 'w'
             ? height - 1 - r
             : r;
-        piecePosBonus += advancement * 12 + Math.round(centerBonus * 0.6);
+        const advanceWeight = rules?.winConditions?.breakthrough ? 95 : 12;
+        piecePosBonus += advancement * advanceWeight + Math.round(centerBonus * 0.6);
       } else if (piece.type === 'k') {
         if (isCenterHill) {
           // Strong gradient toward the center hill squares
@@ -2813,11 +2890,74 @@ export function variantToCustomConfig(variantId: VariantId): CustomVariantConfig
         allowDuckPlacement: false,
         stalemateWins: true,
         promotionPiece: 'f',
+        promotionOptions: ['f'],
         winConditions: {
           checkmate: true,
           centerHill: false,
           racingKings: false,
           bareKing: true,
+          threeCheck: false
+        }
+      },
+      customPiecesUsed: collectPiecesUsed(grid),
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+  } else if (variantId === 'hexapawn') {
+    const grid = fenToGrid('ppp/3/PPP w - - 0 1');
+    return {
+      id: `variant_${variantId}`,
+      name: def.name,
+      tagline: def.tagline,
+      description: def.description,
+      boardWidth: 3,
+      boardHeight: 3,
+      grid,
+      rules: {
+        pawnDoubleStep: false,
+        enPassant: false,
+        castling: false,
+        mandatoryCaptures: false,
+        atomicExplosions: false,
+        allowDuckPlacement: false,
+        stalemateWins: true,
+        promotionPiece: 'p',
+        promotionOptions: [],
+        winConditions: {
+          checkmate: false,
+          centerHill: false,
+          racingKings: false,
+          bareKing: false,
+          threeCheck: false,
+          breakthrough: true
+        }
+      },
+      customPiecesUsed: collectPiecesUsed(grid),
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+  } else if (variantId === 'minichess_3x3') {
+    const grid = fenToGrid('nrk/p1P/KRN w - - 0 1');
+    return {
+      id: `variant_${variantId}`,
+      name: def.name,
+      tagline: def.tagline,
+      description: def.description,
+      boardWidth: 3,
+      boardHeight: 3,
+      grid,
+      rules: {
+        pawnDoubleStep: false,
+        enPassant: false,
+        castling: false,
+        mandatoryCaptures: false,
+        atomicExplosions: false,
+        allowDuckPlacement: false,
+        promotionPiece: 'r',
+        promotionOptions: ['r', 'n'],
+        winConditions: {
+          checkmate: true,
+          centerHill: false,
+          racingKings: false,
+          bareKing: false,
           threeCheck: false
         }
       },
@@ -2846,7 +2986,7 @@ export function variantToCustomConfig(variantId: VariantId): CustomVariantConfig
   const noDoubleStepVariants = new Set<VariantId>([
     'chaturanga', 'shatranj', 'makruk', 'sittuyin', 'xiangqi', 'janggi', 'shogi', 'minishogi',
     'chu_shogi', 'tamerlane_11x10', 'courier_12x8', 'baby_5x5', 'silverman_4x5', 'microchess_4x5',
-    'carreras_chess', 'los_alamos', 'minichess_5x5'
+    'carreras_chess', 'los_alamos', 'minichess_5x5', 'hexapawn', 'minichess_3x3'
   ]);
   const pawnDoubleStep = !noDoubleStepVariants.has(variantId);
 
@@ -2860,6 +3000,27 @@ export function variantToCustomConfig(variantId: VariantId): CustomVariantConfig
       : variantId === 'spartan'
       ? 'c'
       : 'q';
+
+  const promotionOptions: PieceType[] =
+    variantId === 'amazon_chess'
+      ? ['z']
+      : variantId === 'dragon_chess' || variantId === 'shogi' || variantId === 'minishogi' || variantId === 'chu_shogi'
+      ? ['+r']
+      : variantId === 'makruk' || variantId === 'sittuyin' || variantId === 'tamerlane_11x10'
+      ? ['f']
+      : variantId === 'spartan'
+      ? ['c']
+      : isAntichess
+      ? ['q', 'r', 'b', 'n', 'k']
+      : variantId === 'gothic' ||
+        variantId === 'grand_10x10' ||
+        variantId === 'embassy' ||
+        variantId === 'birds_chess' ||
+        variantId === 'carreras_chess'
+      ? ['q', 'a', 'c', 'r', 'b', 'n']
+      : variantId === 'janus'
+      ? ['q', 'a', 'r', 'b', 'n']
+      : ['q', 'r', 'b', 'n'];
 
   const promotionRanks =
     variantId === 'shogi' || variantId === 'makruk' || variantId === 'grand_10x10'
@@ -2923,6 +3084,7 @@ export function variantToCustomConfig(variantId: VariantId): CustomVariantConfig
       gatingPieces,
       stalemateWins: variantId === 'makruk',
       promotionPiece,
+      promotionOptions,
       winConditions: {
         checkmate: !isAntichess && !isExtinction && !isRacingKings,
         centerHill: variantId === 'king_of_the_hill',
@@ -2954,6 +3116,7 @@ export const DEFAULT_CUSTOM_PRESETS: CustomVariantConfig[] = [
       atomicExplosions: false,
       allowDuckPlacement: false,
       promotionPiece: 'f',
+      promotionOptions: ['f'],
       winConditions: {
         checkmate: true,
         centerHill: false,
@@ -2990,6 +3153,7 @@ export const DEFAULT_CUSTOM_PRESETS: CustomVariantConfig[] = [
       atomicExplosions: false,
       allowDuckPlacement: false,
       promotionPiece: 'q',
+      promotionOptions: ['q', 'a', 'c', 'r', 'b', 'n'],
       winConditions: {
         checkmate: true,
         centerHill: false,
@@ -3026,6 +3190,7 @@ export const DEFAULT_CUSTOM_PRESETS: CustomVariantConfig[] = [
       atomicExplosions: false,
       allowDuckPlacement: false,
       promotionPiece: 'q',
+      promotionOptions: ['q', 'r', 'n'],
       winConditions: {
         checkmate: true,
         centerHill: true,
@@ -3112,6 +3277,72 @@ export const DEFAULT_CUSTOM_PRESETS: CustomVariantConfig[] = [
       [null, null, null, null, null],
       [{ type: 'p', color: 'w' }, { type: 'p', color: 'w' }, { type: 'p', color: 'w' }, { type: 'p', color: 'w' }, { type: 'p', color: 'w' }],
       [{ type: 'r', color: 'w' }, { type: 'n', color: 'w' }, { type: 'b', color: 'w' }, { type: 'q', color: 'w' }, { type: 'k', color: 'w' }]
+    ]
+  },
+  {
+    id: 'preset_hexapawn_3x3',
+    name: 'Hexapawn (3×3)',
+    tagline: 'Martin Gardner’s 3×3 pawn breakthrough duel',
+    description: 'Three White pawns face three Black pawns on a 3×3 grid. Win by reaching the far rank, capturing every enemy pawn, or leaving the opponent with no legal moves.',
+    boardWidth: 3,
+    boardHeight: 3,
+    rules: {
+      pawnDoubleStep: false,
+      enPassant: false,
+      castling: false,
+      mandatoryCaptures: false,
+      atomicExplosions: false,
+      allowDuckPlacement: false,
+      stalemateWins: true,
+      promotionPiece: 'p',
+      promotionOptions: [],
+      winConditions: {
+        checkmate: false,
+        centerHill: false,
+        racingKings: false,
+        bareKing: false,
+        threeCheck: false,
+        breakthrough: true
+      }
+    },
+    customPiecesUsed: ['p'],
+    createdAt: '2026-12-25',
+    grid: [
+      [{ type: 'p', color: 'b' }, { type: 'p', color: 'b' }, { type: 'p', color: 'b' }],
+      [null, null, null],
+      [{ type: 'p', color: 'w' }, { type: 'p', color: 'w' }, { type: 'p', color: 'w' }]
+    ]
+  },
+  {
+    id: 'preset_minichess_3x3',
+    name: '3×3 Minichess',
+    tagline: 'Compact Rook, King, Knight & Pawn clash',
+    description: 'A balanced 3×3 checkmate variant with zero opening checks or mate-in-1 traps. Pawns promote to Rook or Knight on the far rank.',
+    boardWidth: 3,
+    boardHeight: 3,
+    rules: {
+      pawnDoubleStep: false,
+      enPassant: false,
+      castling: false,
+      mandatoryCaptures: false,
+      atomicExplosions: false,
+      allowDuckPlacement: false,
+      promotionPiece: 'r',
+      promotionOptions: ['r', 'n'],
+      winConditions: {
+        checkmate: true,
+        centerHill: false,
+        racingKings: false,
+        bareKing: false,
+        threeCheck: false
+      }
+    },
+    customPiecesUsed: ['k', 'r', 'n', 'p'],
+    createdAt: '2026-12-25',
+    grid: [
+      [{ type: 'n', color: 'b' }, { type: 'r', color: 'b' }, { type: 'k', color: 'b' }],
+      [{ type: 'p', color: 'b' }, null, { type: 'p', color: 'w' }],
+      [{ type: 'k', color: 'w' }, { type: 'r', color: 'w' }, { type: 'n', color: 'w' }]
     ]
   }
 ];

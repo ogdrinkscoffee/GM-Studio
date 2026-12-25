@@ -2030,12 +2030,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="font-bold text-[11px] truncate">Auto-Promote to Queen</div>
-                    <div className="text-[10px] truncate" style={{ color: currentTheme.textMutedHex }}>Skip 4-piece promotion picker</div>
+                    <div className="text-[10px] truncate" style={{ color: currentTheme.textMutedHex }}>Skip promotion picker in all modes</div>
                   </div>
                   <input
                     type="checkbox"
                     aria-label="Auto-Promote to Queen"
-                    checked={current.autoQueen !== false}
+                    checked={Boolean(current.autoQueen)}
                     onChange={e => updateSettingImmediate('autoQueen', e.target.checked)}
                     className="w-4 h-4 rounded cursor-pointer shrink-0"
                     style={{ accentColor: currentTheme.accentHex }}

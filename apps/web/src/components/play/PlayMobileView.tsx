@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { PieceColor, GameHistoryItem, CoachId } from '../../types/chess';
 import { calculateAccuracyFromMoves, createCustomBotProfile } from '../../engine/chessEngine';
 import { isCoachBotId } from '../../engine/coaches';
@@ -33,6 +33,7 @@ import {
   X
 } from 'lucide-react';
 import { PlaySharedViewProps } from './playSharedTypes';
+import { useBoardContainerSize } from './useBoardContainerSize';
 import { CoachCardSkeleton } from '../ui/Skeleton';
 import {
   PlayGroupedSetupPanel,
@@ -156,6 +157,37 @@ export const PlayMobileView: React.FC<PlaySharedViewProps> = props => {
     onRunGameReview
   } = props;
 
+  const boardStageRef = useRef<HTMLDivElement | null>(null);
+  const gridCols = activeCustomConfig?.boardWidth ?? 8;
+  const gridRows = activeCustomConfig?.boardHeight ?? 8;
+  const hasContextualStrip = Boolean(
+    pendingHumanMove ||
+      pendingSparringRetry ||
+      (selectedVariant === 'crazyhouse' && !isCustomMode && !gameOverResult && reviewPly === null) ||
+      Boolean(
+        isCustomMode &&
+          customState?.config.rules.allowDrops &&
+          customState.pockets &&
+          !gameOverResult &&
+          reviewPly === null
+      ) ||
+      (premoveQueue.length > 0 && isVsAI) ||
+      inlineCoachVisible ||
+      (hintText && hintsEnabled)
+  );
+  // Two 48px plates + 4px gaps + 2px top padding + optional 48px contextual strip (+4px gap)
+  const { boardWidthPx: mobileBoardWidthPx } = useBoardContainerSize({
+    containerRef: boardStageRef,
+    gridCols,
+    gridRows,
+    evalHidden: true,
+    platesAndGapsHeightPx: hasContextualStrip ? 162 : 110,
+    boardSizeSetting: settings.boardSize,
+    hideBoardPlating: props.hideBoardPlating,
+    horizontalPaddingPx: 0,
+    enabled: true
+  });
+
   const activePlyNum = (reviewPly ?? analyzedMoves.length) - 1;
   const hasCoachAlert = Boolean(
     pendingSparringRetry ||
@@ -271,11 +303,14 @@ export const PlayMobileView: React.FC<PlaySharedViewProps> = props => {
       />
 
       {/* Board Stage */}
-      <div className="flex-1 min-h-0 flex flex-col justify-start pt-0.5 gap-1 overflow-hidden">
+      <div
+        ref={boardStageRef}
+        className="flex-1 min-h-0 flex flex-col justify-center py-0.5 gap-1 overflow-hidden"
+      >
         {renderOpponentPlate(true)}
 
         <div className="w-full flex items-center justify-center shrink-0">
-          {renderBoardElement(true, phoneLockedBoardOffsetPx)}
+          {renderBoardElement(true, phoneLockedBoardOffsetPx, mobileBoardWidthPx)}
         </div>
 
         {renderPlayerPlate(true)}

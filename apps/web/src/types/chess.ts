@@ -68,6 +68,8 @@ export interface CustomVariantRules {
   riverBarrier?: boolean; // Elephants cannot cross board midline; soldiers move sideways after crossing
   gatingPieces?: PieceType[]; // Seirawan / Musketeer reserve gating pool
   promotionPiece?: PieceType;
+  /** Optional explicit legal promotion choices when Auto-Queen is off (falls back to promotionPiece or standard Q/R/B/N). */
+  promotionOptions?: PieceType[];
   winConditions: {
     checkmate: boolean;
     centerHill: boolean;
@@ -75,6 +77,8 @@ export interface CustomVariantRules {
     bareKing: boolean; // Win if opponent has only king remaining
     threeCheck: boolean;
     extinction?: boolean;
+    /** Win immediately when a pawn reaches the opposite back rank (Hexapawn). */
+    breakthrough?: boolean;
   };
 }
 
@@ -89,8 +93,8 @@ export interface CustomVariantConfig {
   name: string;
   tagline: string;
   description: string;
-  boardWidth: number; // 4 to 12
-  boardHeight: number; // 4 to 12
+  boardWidth: number; // 3 to 12
+  boardHeight: number; // 3 to 12
   grid: (CustomBoardSquare | null)[][]; // [row][col] where row 0 is top rank
   rules: CustomVariantRules;
   customPiecesUsed: PieceType[];
@@ -208,7 +212,9 @@ export type VariantId =
   | 'omega_10x10'
   | 'progressive_chess'
   | 'grid_chess'
-  | 'cylinder_chess';
+  | 'cylinder_chess'
+  | 'hexapawn'
+  | 'minichess_3x3';
 
 export interface VariantDefinition {
   id: VariantId;
@@ -456,6 +462,8 @@ export interface UserSettings {
   showLiveEval: boolean;
   showCoordinates: 'inside' | 'outside' | 'hidden';
   showBestMoveArrow: boolean;
+  /** One-time migration marker switching legacy Auto-Queen ON defaults to OFF. */
+  autoQueenMigratedOff?: boolean;
   autoQueen: boolean;
   moveInputMethod: 'click' | 'drag' | 'both';
   keyboardControl: boolean;

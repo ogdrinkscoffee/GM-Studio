@@ -1387,10 +1387,14 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                   </span>
                 )}
               </span>
-            ) : (
+            ) : isAnalyzing ? (
               <div aria-busy="true" aria-label="Analyzing position" className="flex-1 max-w-[200px]">
                 <Skeleton width="100%" height={12} rounded="sm" />
               </div>
+            ) : (
+              <span className="truncate font-sans" style={{ color: 'var(--gm-muted)' }}>
+                Engine paused
+              </span>
             )}
           </button>
           {activeLine && !overText && (
@@ -1540,7 +1544,13 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               {overText ? (
                 <div className="py-2">{overText}.</div>
               ) : lines.length === 0 ? (
-                <ListItemSkeleton count={3} compact label="Analyzing engine lines" />
+                isAnalyzing ? (
+                  <ListItemSkeleton count={3} compact label="Analyzing engine lines" />
+                ) : (
+                  <div className="py-2" style={{ color: 'var(--gm-muted)' }}>
+                    Engine paused — resume analysis to compute candidate lines.
+                  </div>
+                )
               ) : (
                 lines.map((line, idx) => {
                   const active = idx === selectedLine;
@@ -2376,7 +2386,13 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
               {overText}.
             </div>
           ) : lines.length === 0 ? (
-            <ListItemSkeleton count={analysisSettings.lineCount || 3} compact label="Analyzing engine lines" />
+            isAnalyzing ? (
+              <ListItemSkeleton count={analysisSettings.lineCount || 3} compact label="Analyzing engine lines" />
+            ) : (
+              <div className="text-xs py-2" style={{ color: theme.textMutedHex }}>
+                Engine paused — resume analysis to compute candidate lines.
+              </div>
+            )
           ) : (
             lines.map((line, idx) => {
               const active = idx === selectedLine;

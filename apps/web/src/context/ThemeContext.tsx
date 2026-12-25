@@ -77,7 +77,8 @@ const defaultSettings: UserSettings = {
   showLiveEval: true,
   showCoordinates: 'inside',
   showBestMoveArrow: true,
-  autoQueen: true,
+  autoQueenMigratedOff: true,
+  autoQueen: false,
   moveInputMethod: 'both',
   keyboardControl: false,
   notationInput: false,
@@ -121,7 +122,7 @@ const defaultBoardRuntimeContext: BoardRuntimeContextType = {
   showCoordinates: 'inside',
   highlightLegalMoves: true,
   moveInputMethod: 'both',
-  autoQueen: true,
+  autoQueen: false,
   batterySaver: false,
   keyboardControl: false,
   moveImpactFx: 'subtle'
@@ -153,7 +154,7 @@ export const ThemeProvider: React.FC<{
   const showCoordinates = settings.showCoordinates || 'inside';
   const highlightLegalMoves = settings.highlightLegalMoves !== false;
   const moveInputMethod = settings.moveInputMethod || 'both';
-  const autoQueen = settings.autoQueen !== false;
+  const autoQueen = settings.autoQueen === true;
   const keyboardControl = Boolean(settings.keyboardControl);
   const moveImpactFx: MoveImpactFxMode = settings.moveImpactFx || 'subtle';
   const soundPack: SoundPackId = settings.soundPack || 'classic';

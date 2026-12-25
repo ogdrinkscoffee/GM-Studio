@@ -128,9 +128,13 @@ test('Route-aware ChessStudioSkeleton picks board vs cards layout matching activ
   assert.equal(resolveStudioSkeletonKind('play', { playSection: 'hub' }), 'board');
   assert.equal(resolveStudioSkeletonKind('play', { playSection: 'variants' }), 'cards');
   assert.equal(resolveStudioSkeletonKind('play', { playSection: 'tournaments' }), 'cards');
+  assert.equal(resolveStudioSkeletonKind('play', { playSection: 'engines' }), 'board');
+  assert.equal(resolveStudioSkeletonKind('puzzles', { puzzlesSection: 'tactics' }), 'board');
+  assert.equal(resolveStudioSkeletonKind('puzzles', { puzzlesSection: 'battle' }), 'board');
   assert.equal(resolveStudioSkeletonKind('learn', { learnSection: 'puzzles' }), 'board');
   assert.equal(resolveStudioSkeletonKind('learn', { learnSection: 'coaches' }), 'cards');
   assert.equal(resolveStudioSkeletonKind('analyze', { analyzeSection: 'board' }), 'board');
+  assert.equal(resolveStudioSkeletonKind('analyze', { analyzeSection: 'editor' }), 'board');
   assert.equal(resolveStudioSkeletonKind('analyze', { analyzeSection: 'overview' }), 'cards');
   assert.equal(resolveStudioSkeletonKind('analyze', { analyzeSection: 'scouting' }), 'cards');
   assert.equal(resolveStudioSkeletonKind('courses'), 'cards');
@@ -138,10 +142,20 @@ test('Route-aware ChessStudioSkeleton picks board vs cards layout matching activ
   const boardHtml = render(React.createElement(ChessStudioSkeleton, { activeTab: 'play', playSection: 'bots' }));
   assert.match(boardHtml, /Loading play board workspace/);
   assert.match(boardHtml, /aspect-square/);
+  // Phone branch renders mobile top bar, horizontal eval bar, and bottom dock placeholders
+  assert.match(boardHtml, /md:hidden/);
+  assert.match(boardHtml, /grid-cols-4/);
+
+  const noSubNavBoardHtml = render(
+    React.createElement(ChessStudioSkeleton, { activeTab: 'play', playSection: 'arena', showSubNav: false })
+  );
+  assert.doesNotMatch(noSubNavBoardHtml, /h-11 w-full rounded-xl border p-1\.5/);
 
   const cardsHtml = render(React.createElement(ChessStudioSkeleton, { activeTab: 'courses' }));
   assert.match(cardsHtml, /Loading courses workspace/);
   assert.match(cardsHtml, /grid-cols-1 sm:grid-cols-2 lg:grid-cols-3/);
+  // Courses has no hub sub-nav bar
+  assert.doesNotMatch(cardsHtml, /h-11 w-full rounded-xl border p-1\.5/);
 
   assert.match(render(React.createElement(BoardWorkspaceSkeleton)), /aria-busy="true"/);
   assert.match(render(React.createElement(CardsWorkspaceSkeleton)), /aria-busy="true"/);

@@ -103,7 +103,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   showLiveEval: true,
   showCoordinates: 'inside',
   showBestMoveArrow: true,
-  autoQueen: true,
+  autoQueenMigratedOff: true,
+  autoQueen: false,
   moveInputMethod: 'both',
   keyboardControl: false,
   notationInput: false,
@@ -324,7 +325,8 @@ export default function App() {
             themeMigratedCarbonVolt: rawSettings.themeMigratedCarbonVolt,
             themeMigratedObsidian: rawSettings.themeMigratedObsidian,
             themeMigratedInkVermilion: rawSettings.themeMigratedInkVermilion,
-            themeMigratedStudioCharcoal: rawSettings.themeMigratedStudioCharcoal
+            themeMigratedStudioCharcoal: rawSettings.themeMigratedStudioCharcoal,
+            autoQueenMigratedOff: rawSettings.autoQueenMigratedOff
           })
         };
       }
@@ -1099,7 +1101,8 @@ export default function App() {
             themeMigratedCarbonVolt: rawSettings.themeMigratedCarbonVolt,
             themeMigratedObsidian: rawSettings.themeMigratedObsidian,
             themeMigratedInkVermilion: rawSettings.themeMigratedInkVermilion,
-            themeMigratedStudioCharcoal: rawSettings.themeMigratedStudioCharcoal
+            themeMigratedStudioCharcoal: rawSettings.themeMigratedStudioCharcoal,
+            autoQueenMigratedOff: rawSettings.autoQueenMigratedOff
           })
         });
       }

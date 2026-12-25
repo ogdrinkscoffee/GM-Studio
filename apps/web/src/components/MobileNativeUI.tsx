@@ -390,12 +390,11 @@ export const MobileActionBar: React.FC<{
   return (
     <nav
       aria-label="Match Controls"
-      className={`min-[768px]:hidden w-full max-w-full overflow-x-hidden shrink-0 px-2 ${
-        compactIconsOnly ? 'py-3' : 'pt-1 pb-[max(env(safe-area-inset-bottom,0px),6px)]'
-      } grid gap-1 ${className}`}
+      className={`min-[768px]:hidden w-full max-w-full overflow-x-hidden shrink-0 px-2 pt-1 pb-[max(env(safe-area-inset-bottom,0px),6px)] grid gap-1 border-t ${className}`}
       style={{
         gridTemplateColumns: `repeat(${Math.max(1, items.length)}, minmax(0, 1fr))`,
         backgroundColor: 'var(--gm-card)',
+        borderColor: 'var(--gm-border)',
         color: 'var(--gm-text)'
       }}
     >

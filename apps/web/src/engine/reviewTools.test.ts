@@ -277,9 +277,9 @@ test('computeLockedBoardOffsetPx respects viewport tier, screen height, and HUD 
     hasSecondaryBanner: true,
     hasNoPlating: true
   });
-  assert.equal(compactPhone, 240);
-  assert.equal(tallPhone, 256 + 24 + 34);
-  assert.equal(tallPhoneNoPlating, 256 - 8 + 24 + 34);
+  assert.equal(compactPhone, 274);
+  assert.equal(tallPhone, 274 + 30 + 52);
+  assert.equal(tallPhoneNoPlating, 274 - 8 + 30 + 52);
 
   const tabletLandscape = computeLockedBoardOffsetPx('tablet', 768, { tabletLandscape: true });
   const tabletPortraitShort = computeLockedBoardOffsetPx('tablet', 860, { tabletLandscape: false });

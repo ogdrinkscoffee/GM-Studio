@@ -964,16 +964,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
             </div>
           )}
 
-          <Suspense
-            fallback={
-              <ChessStudioSkeleton
-                activeTab={activeTab}
-                playSection={playSection}
-                learnSection={learnSection}
-                analyzeSection={analyzeSection}
-              />
-            }
-          >
           {activeTab === 'play' && (
             <div className={`flex-1 min-h-0 flex flex-col min-[768px]:overflow-hidden${isLockedPlayViewport ? '' : ''}`}>
               {renderSubNav<PlaySection>(
@@ -991,6 +981,15 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 }
               )}
 
+              <Suspense
+                fallback={
+                  <ChessStudioSkeleton
+                    activeTab="play"
+                    playSection={playSection}
+                    showSubNav={false}
+                  />
+                }
+              >
               {(playSection === 'arena' || playSection === 'local_2p') && (
                 <PlayView
                   key={playSection}
@@ -1045,6 +1044,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                   <EngineMatch />
                 </div>
               )}
+              </Suspense>
             </div>
           )}
 
@@ -1062,6 +1062,15 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 onSelectPuzzlesSection
               )}
 
+              <Suspense
+                fallback={
+                  <ChessStudioSkeleton
+                    activeTab="puzzles"
+                    puzzlesSection={puzzlesSection}
+                    showSubNav={false}
+                  />
+                }
+              >
               {puzzlesSection === 'tactics' && (
                 <div className="flex-1 min-h-0 flex flex-col min-[768px]:overflow-y-auto">
                   <PuzzlesView
@@ -1109,6 +1118,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                   <SoloChessView />
                 </div>
               )}
+              </Suspense>
             </div>
           )}
 
@@ -1128,6 +1138,15 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 onSelectLearnSection
               )}
 
+              <Suspense
+                fallback={
+                  <ChessStudioSkeleton
+                    activeTab="learn"
+                    learnSection={learnSection}
+                    showSubNav={false}
+                  />
+                }
+              >
               {learnSection === 'coaches' && (
                 <div className="flex-1 min-h-0 overflow-y-auto">
                   <CoachView
@@ -1179,6 +1198,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                   </div>
                 </div>
               )}
+              </Suspense>
             </div>
           )}
 
@@ -1199,6 +1219,15 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 onSelectAnalyzeSection
               )}
 
+              <Suspense
+                fallback={
+                  <ChessStudioSkeleton
+                    activeTab="analyze"
+                    analyzeSection={analyzeSection}
+                    showSubNav={false}
+                  />
+                }
+              >
               {analyzeSection === 'overview' && (
                 <div className="flex-1 min-h-0 overflow-y-auto">
                   <DashboardView
@@ -1306,18 +1335,20 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                   </div>
                 </div>
               )}
+              </Suspense>
             </div>
           )}
 
           {activeTab === 'courses' && (
             <div className="flex-1 min-h-0 overflow-y-auto">
-              <CoursesView
-                initialBookId={selectedCourseBookId}
-                onConsumeInitialBook={onConsumeSelectedCourseBook}
-              />
+              <Suspense fallback={<ChessStudioSkeleton activeTab="courses" showSubNav={false} />}>
+                <CoursesView
+                  initialBookId={selectedCourseBookId}
+                  onConsumeInitialBook={onConsumeSelectedCourseBook}
+                />
+              </Suspense>
             </div>
           )}
-          </Suspense>
         </main>
 
       </div>

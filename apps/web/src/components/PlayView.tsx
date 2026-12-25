@@ -1061,7 +1061,8 @@ export const PlayView: React.FC<PlayViewProps> = ({
         m.fromCol === moveTarget.fromCol &&
         m.toRow === moveTarget.toRow &&
         m.toCol === moveTarget.toCol &&
-        (!moveTarget.dropPiece || m.dropPiece === moveTarget.dropPiece)
+        (!moveTarget.dropPiece || m.dropPiece === moveTarget.dropPiece) &&
+        (!moveTarget.promotion || m.promotion === moveTarget.promotion)
     );
     if (!matched) return;
 
@@ -2889,7 +2890,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
 
       const h = customState.grid.length;
       const legal = getAllLegalMoves(customState);
-      const uciMatch = cleanNoCheck.toLowerCase().match(/^([a-z]\d{1,2})[-x]?([a-z]\d{1,2})$/);
+      const uciMatch = cleanNoCheck.toLowerCase().match(/^([a-z]\d{1,2})[-x]?([a-z]\d{1,2})(?:=?(\+?[a-z]))?$/);
       const matched =
         legal.find(m => m.san === normalized) ||
         legal.find(m => m.san.replace(/[+#]/g, '').toLowerCase() === cleanNoCheck.toLowerCase()) ||
@@ -2898,7 +2899,8 @@ export const PlayView: React.FC<PlayViewProps> = ({
               m =>
                 m.fromRow >= 0 &&
                 coordsToSquare(m.fromRow, m.fromCol, h) === uciMatch[1] &&
-                coordsToSquare(m.toRow, m.toCol, h) === uciMatch[2]
+                coordsToSquare(m.toRow, m.toCol, h) === uciMatch[2] &&
+                (!uciMatch[3] || m.promotion === uciMatch[3])
             )
           : undefined);
 
@@ -3277,8 +3279,8 @@ export const PlayView: React.FC<PlayViewProps> = ({
           borderLeftColor: isWhiteSide ? '#EAE8E1' : '#55514b',
           boxShadow: !compactEdge && isTurnActive ? `inset 0 0 0 1px ${theme.accentHex}33` : 'none',
           height: '48px',
-          ...(!hasExactWidth && isTopPlate ? { marginTop: '-3px', marginBottom: '-5px' } : {}),
-          ...(!hasExactWidth && isBottomPlate ? { marginLeft: '0px', marginTop: '-5px' } : {})
+          ...(!compactEdge && !hasExactWidth && isTopPlate ? { marginTop: '-3px', marginBottom: '-5px' } : {}),
+          ...(!compactEdge && !hasExactWidth && isBottomPlate ? { marginLeft: '0px', marginTop: '-5px' } : {})
         }}
       >
         <div className="flex items-center gap-2.5 min-w-0">

@@ -217,7 +217,7 @@ export const Scouting360View: React.FC<Scouting360ViewProps> = ({
                 className="px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2"
                 style={{ backgroundColor: theme.cardSecondaryHex, borderColor: `${theme.accentHex}55`, color: theme.accentHex }}
               >
-                <Skeleton className="w-3.5 h-3.5 rounded-sm shrink-0" />
+                {isAuditing && <Skeleton className="w-3.5 h-3.5 rounded-sm shrink-0" />}
                 <span>{auditStatus}</span>
               </div>
               {isAuditing && <ListItemSkeleton count={2} compact />}

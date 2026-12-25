@@ -1250,6 +1250,12 @@ export function normalizeThemeSettings<T extends Partial<UserSettings>>(s: T): T
   }
   if (typeof next.boardGradient !== 'boolean') next.boardGradient = false;
   if (!Array.isArray(next.customBoards)) next.customBoards = [];
+  if (!next.autoQueenMigratedOff) {
+    next.autoQueen = false;
+    next.autoQueenMigratedOff = true;
+  } else if (typeof next.autoQueen !== 'boolean') {
+    next.autoQueen = false;
+  }
   next.boardSize = 100;
   return next;
 }
