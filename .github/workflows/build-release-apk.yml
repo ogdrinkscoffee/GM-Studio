@@ -201,10 +201,15 @@ jobs:
           }
 
           # Build Stockfish 19 with embedded SFNNv16 neural net and Android 15+ 16KB ELF alignment.
+          # Use COMP=ndk + OS=Android so Stockfish targets Android Bionic (no -lpthread).
+          # Keep CXX pinned to API 26 to match apps/android minSdk = 26, and strip any
+          # unguarded -lpthread / -lrt flags (sf_19 predates upstream PR #7386 removing -lrt).
+          sed -i -E 's/(^|[[:space:]])(-lpthread|-lrt)\b/\1/g' "${SF_DIR}/src/Makefile"
           make -C "${SF_DIR}/src" net
           make -C "${SF_DIR}/src" -j"$(nproc)" build \
             ARCH=armv8 \
-            COMP=clang \
+            COMP=ndk \
+            OS=Android \
             CXX="$CXX" \
             STRIP="$STRIP" \
             EXTRALDFLAGS="-Wl,-z,max-page-size=16384 -static-libstdc++ -latomic"
