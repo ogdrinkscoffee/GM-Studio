@@ -503,15 +503,149 @@ const DEFAULT_GITHUB_APK_URL =
 
 const APK_SHA256_REGEX = /^[0-9a-fA-F]{64}$/;
 
+interface WebBundleManifestEntry {
+  versionCode: number;
+  versionName: string;
+  url: string;
+  sha256: string;
+  byteSize: number;
+  minNativeVersionCode: number;
+  nativeFingerprint: string;
+}
+
+interface DeltaPatchManifestEntry {
+  baseVersionCode: number;
+  baseVersionName: string;
+  baseSha256: string;
+  url: string;
+  sha256: string;
+  byteSize: number;
+}
+
 interface ResolvedApkManifest {
   versionCode: number;
   versionName: string;
   apkUrl: string;
   sha256?: string;
   signerSha256?: string;
+  byteSize?: number;
+  apkBytes?: number;
+  nativeFingerprint?: string;
+  webBundle?: WebBundleManifestEntry;
+  deltas?: DeltaPatchManifestEntry[];
   notes?: string;
   releaseNotes: string;
   filename?: string;
+}
+
+function isSafeHttpsUrl(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  try {
+    return new URL(raw.trim()).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function normalizeApkManifestPayload(
+  m: Record<string, unknown>,
+  fallbackBody = ''
+): ResolvedApkManifest | null {
+  const versionName = typeof m.versionName === 'string' ? m.versionName.trim() : '';
+  const apkUrl = typeof m.apkUrl === 'string' ? m.apkUrl.trim() : '';
+  if (!versionName || !apkUrl) return null;
+
+  const versionCode = Number(m.versionCode || 0);
+  const normalizedSha =
+    typeof m.sha256 === 'string' && APK_SHA256_REGEX.test(m.sha256.trim())
+      ? m.sha256.trim().toLowerCase()
+      : undefined;
+  const cleanedSigner = typeof m.signerSha256 === 'string' ? m.signerSha256.trim().replace(/:/g, '') : '';
+  const normalizedSigner = APK_SHA256_REGEX.test(cleanedSigner) ? cleanedSigner.toLowerCase() : undefined;
+  const rawNativeFp = typeof m.nativeFingerprint === 'string' ? m.nativeFingerprint.trim().toLowerCase() : '';
+  const nativeFingerprint = APK_SHA256_REGEX.test(rawNativeFp) ? rawNativeFp : undefined;
+  const rawByteSize = Number(m.apkBytes ?? m.byteSize ?? -1);
+  const byteSize = Number.isFinite(rawByteSize) && rawByteSize > 0 ? Math.round(rawByteSize) : undefined;
+  const resolvedNotes = String(m.notes || m.releaseNotes || fallbackBody || '');
+
+  let webBundle: WebBundleManifestEntry | undefined;
+  if (m.webBundle && typeof m.webBundle === 'object') {
+    const wb = m.webBundle as Record<string, unknown>;
+    const wbSha = typeof wb.sha256 === 'string' ? wb.sha256.trim().toLowerCase() : '';
+    const wbFp = typeof wb.nativeFingerprint === 'string' ? wb.nativeFingerprint.trim().toLowerCase() : rawNativeFp;
+    const wbBytes = Number(wb.byteSize ?? -1);
+    const wbCode = Number(wb.versionCode || versionCode);
+    const wbName = typeof wb.versionName === 'string' && wb.versionName.trim() ? wb.versionName.trim() : versionName;
+    if (
+      isSafeHttpsUrl(wb.url) &&
+      APK_SHA256_REGEX.test(wbSha) &&
+      APK_SHA256_REGEX.test(wbFp) &&
+      Number.isFinite(wbBytes) &&
+      wbBytes > 0 &&
+      wbCode > 0
+    ) {
+      webBundle = {
+        versionCode: Math.round(wbCode),
+        versionName: wbName,
+        url: wb.url.trim(),
+        sha256: wbSha,
+        byteSize: Math.round(wbBytes),
+        minNativeVersionCode: Math.max(1, Math.round(Number(wb.minNativeVersionCode || 1))),
+        nativeFingerprint: wbFp
+      };
+    }
+  }
+
+  let deltas: DeltaPatchManifestEntry[] | undefined;
+  if (Array.isArray(m.deltas)) {
+    const validDeltas: DeltaPatchManifestEntry[] = [];
+    for (const rawDelta of m.deltas) {
+      if (!rawDelta || typeof rawDelta !== 'object') continue;
+      const d = rawDelta as Record<string, unknown>;
+      const baseVersionCode = Number(d.baseVersionCode || 0);
+      const baseVersionName = typeof d.baseVersionName === 'string' ? d.baseVersionName.trim() : '';
+      const baseSha256 = typeof d.baseSha256 === 'string' ? d.baseSha256.trim().toLowerCase() : '';
+      const sha256 = typeof d.sha256 === 'string' ? d.sha256.trim().toLowerCase() : '';
+      const dBytes = Number(d.byteSize ?? -1);
+      if (
+        Number.isInteger(baseVersionCode) &&
+        baseVersionCode > 0 &&
+        baseVersionCode < versionCode &&
+        APK_SHA256_REGEX.test(baseSha256) &&
+        isSafeHttpsUrl(d.url) &&
+        APK_SHA256_REGEX.test(sha256) &&
+        Number.isFinite(dBytes) &&
+        dBytes > 0
+      ) {
+        validDeltas.push({
+          baseVersionCode,
+          baseVersionName,
+          baseSha256,
+          url: d.url.trim(),
+          sha256,
+          byteSize: Math.round(dBytes)
+        });
+      }
+    }
+    if (validDeltas.length > 0) {
+      deltas = validDeltas.slice(0, 5);
+    }
+  }
+
+  return {
+    versionCode,
+    versionName,
+    apkUrl,
+    ...(normalizedSha ? { sha256: normalizedSha } : {}),
+    ...(normalizedSigner ? { signerSha256: normalizedSigner } : {}),
+    ...(byteSize ? { byteSize, apkBytes: byteSize } : {}),
+    ...(nativeFingerprint ? { nativeFingerprint } : {}),
+    ...(webBundle ? { webBundle } : {}),
+    ...(deltas ? { deltas } : {}),
+    notes: resolvedNotes,
+    releaseNotes: resolvedNotes,
+    filename: apkUrl.split('/').pop() || 'Grandmaster-Studio-latest.apk'
+  };
 }
 
 let cachedPublicGithubManifest: { fetchedAt: number; manifest: ResolvedApkManifest | null } | null = null;
@@ -593,27 +727,9 @@ async function resolvePublicGithubManifest(): Promise<ResolvedApkManifest | null
           5000
         );
         if (mRes.ok) {
-          const m = (await mRes.json()) as Partial<ResolvedApkManifest>;
-          const normalizedSha = typeof m.sha256 === 'string' && APK_SHA256_REGEX.test(m.sha256.trim())
-            ? m.sha256.trim().toLowerCase()
-            : undefined;
-          const cleanedSigner = typeof m.signerSha256 === 'string' ? m.signerSha256.trim().replace(/:/g, '') : '';
-          const normalizedSigner = APK_SHA256_REGEX.test(cleanedSigner)
-            ? cleanedSigner.toLowerCase()
-            : undefined;
-          const resolvedNotes = String(m.notes || m.releaseNotes || rel.body || '');
-          if (m.versionName && m.apkUrl) {
-            return {
-              versionCode: Number(m.versionCode || 0),
-              versionName: String(m.versionName),
-              apkUrl: String(m.apkUrl),
-              ...(normalizedSha ? { sha256: normalizedSha } : {}),
-              ...(normalizedSigner ? { signerSha256: normalizedSigner } : {}),
-              notes: resolvedNotes,
-              releaseNotes: resolvedNotes,
-              filename: m.apkUrl.split('/').pop() || 'Grandmaster-Studio-latest.apk'
-            };
-          }
+          const m = (await mRes.json()) as Record<string, unknown>;
+          const normalized = normalizeApkManifestPayload(m, rel.body || '');
+          if (normalized) return normalized;
         }
       } catch (err) {
         console.warn('[apk-manifest] Failed to fetch or parse apk-version.json asset:', err instanceof Error ? err.message : String(err));
@@ -642,29 +758,8 @@ async function resolvePublicGithubManifest(): Promise<ResolvedApkManifest | null
       5000
     );
     if (directRes.ok) {
-      const parsed = (await directRes.json()) as Partial<ResolvedApkManifest>;
-      const normalizedSha =
-        typeof parsed.sha256 === 'string' && APK_SHA256_REGEX.test(parsed.sha256.trim())
-          ? parsed.sha256.trim().toLowerCase()
-          : undefined;
-      const cleanedSigner =
-        typeof parsed.signerSha256 === 'string' ? parsed.signerSha256.trim().replace(/:/g, '') : '';
-      const normalizedSigner = APK_SHA256_REGEX.test(cleanedSigner)
-        ? cleanedSigner.toLowerCase()
-        : undefined;
-      const resolvedNotes = String(parsed.notes || parsed.releaseNotes || '');
-      if (parsed.versionName && parsed.apkUrl) {
-        resolved = {
-          versionCode: Number(parsed.versionCode || 0),
-          versionName: String(parsed.versionName),
-          apkUrl: String(parsed.apkUrl),
-          ...(normalizedSha ? { sha256: normalizedSha } : {}),
-          ...(normalizedSigner ? { signerSha256: normalizedSigner } : {}),
-          notes: resolvedNotes,
-          releaseNotes: resolvedNotes,
-          filename: parsed.apkUrl.split('/').pop() || 'Grandmaster-Studio-latest.apk'
-        };
-      }
+      const parsed = (await directRes.json()) as Record<string, unknown>;
+      resolved = normalizeApkManifestPayload(parsed);
     }
   } catch (err) {
     console.warn('[apk-manifest] Direct apk-version.json fetch failed:', err instanceof Error ? err.message : String(err));
@@ -838,6 +933,10 @@ app.get('/api/apk/version', async (req, res) => {
       apkUrl: ghManifest.apkUrl,
       ...(ghManifest.sha256 ? { sha256: ghManifest.sha256 } : {}),
       ...(ghManifest.signerSha256 ? { signerSha256: ghManifest.signerSha256 } : {}),
+      ...(ghManifest.byteSize ? { byteSize: ghManifest.byteSize, apkBytes: ghManifest.byteSize } : {}),
+      ...(ghManifest.nativeFingerprint ? { nativeFingerprint: ghManifest.nativeFingerprint } : {}),
+      ...(ghManifest.webBundle ? { webBundle: ghManifest.webBundle } : {}),
+      ...(ghManifest.deltas ? { deltas: ghManifest.deltas } : {}),
       notes: ghManifest.notes || ghManifest.releaseNotes,
       releaseNotes: ghManifest.releaseNotes
     });

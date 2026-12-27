@@ -11,14 +11,17 @@ export type AndroidUpdateStatus =
   | 'unavailable'
   | 'error';
 
-export type AndroidInstallerMode = 'package_installer' | 'file_provider' | null;
+export type AndroidInstallerMode = 'package_installer' | 'file_provider' | 'web_reload' | null;
 export type AndroidUpdateSource = 'in_app_manifest' | 'github_release' | null;
+export type AndroidUpdateDelivery = 'web_bundle' | 'apk_delta' | 'apk_full' | null;
 
 export interface AndroidUpdateState {
   status: AndroidUpdateStatus;
   isManual: boolean;
   currentVersion: string;
   currentVersionCode: number;
+  nativeVersion?: string;
+  nativeVersionCode?: number;
   latestVersion: string | null;
   latestVersionCode: number | null;
   bytesDownloaded: number;
@@ -32,6 +35,29 @@ export interface AndroidUpdateState {
   isCancelled: boolean;
   updateSource: AndroidUpdateSource;
   releaseUrl: string | null;
+  updateDelivery?: AndroidUpdateDelivery;
+  downloadBytes?: number;
+  fullApkBytes?: number;
+  patchBaseVersionCode?: number | null;
+}
+
+export interface WebBundleUpdateEntry {
+  versionCode: number;
+  versionName: string;
+  url: string;
+  sha256: string;
+  byteSize: number;
+  minNativeVersionCode: number;
+  nativeFingerprint: string;
+}
+
+export interface ApkDeltaPatchEntry {
+  baseVersionCode: number;
+  baseVersionName: string;
+  baseSha256: string;
+  url: string;
+  sha256: string;
+  byteSize: number;
 }
 
 export interface ApkUpdateManifest {
@@ -40,6 +66,11 @@ export interface ApkUpdateManifest {
   apkUrl: string;
   sha256: string;
   signerSha256?: string;
+  byteSize?: number;
+  apkBytes?: number;
+  nativeFingerprint?: string;
+  webBundle?: WebBundleUpdateEntry;
+  deltas?: ApkDeltaPatchEntry[];
   notes: string;
 }
 
@@ -79,6 +110,8 @@ export interface AndroidNativeBridge {
   checkForAppUpdate?: () => void;
   checkForAppUpdateSilent?: () => void;
   startApkUpdateDownload?: () => void;
+  startFullApkFallbackDownload?: () => void;
+  reloadUpdatedApp?: () => void;
   cancelApkUpdateDownload?: () => void;
   dismissUpdateForSession?: (versionCode: number) => void;
   dismissUpdateVersion?: (versionCode: number, versionName: string) => void;
@@ -149,6 +182,8 @@ const DEFAULT_UPDATE_STATE: AndroidUpdateState = {
   isManual: false,
   currentVersion: '1.1.0',
   currentVersionCode: 2,
+  nativeVersion: '1.1.0',
+  nativeVersionCode: 2,
   latestVersion: null,
   latestVersionCode: null,
   bytesDownloaded: 0,
@@ -161,7 +196,11 @@ const DEFAULT_UPDATE_STATE: AndroidUpdateState = {
   errorMessage: null,
   isCancelled: false,
   updateSource: null,
-  releaseUrl: null
+  releaseUrl: null,
+  updateDelivery: null,
+  downloadBytes: -1,
+  fullApkBytes: -1,
+  patchBaseVersionCode: null
 };
 
 let currentUpdateState: AndroidUpdateState = { ...DEFAULT_UPDATE_STATE };
@@ -212,8 +251,17 @@ export function normalizeUpdateState(
     : base.status;
 
   const installerMode: AndroidInstallerMode =
-    raw.installerMode === 'package_installer' || raw.installerMode === 'file_provider'
+    raw.installerMode === 'package_installer' ||
+    raw.installerMode === 'file_provider' ||
+    raw.installerMode === 'web_reload'
       ? raw.installerMode
+      : null;
+
+  const updateDelivery: AndroidUpdateDelivery =
+    raw.updateDelivery === 'web_bundle' ||
+    raw.updateDelivery === 'apk_delta' ||
+    raw.updateDelivery === 'apk_full'
+      ? raw.updateDelivery
       : null;
 
   return {
@@ -227,6 +275,14 @@ export function normalizeUpdateState(
       typeof raw.currentVersionCode === 'number' && Number.isFinite(raw.currentVersionCode)
         ? raw.currentVersionCode
         : base.currentVersionCode,
+    nativeVersion:
+      typeof raw.nativeVersion === 'string' && raw.nativeVersion.trim()
+        ? raw.nativeVersion.trim()
+        : base.nativeVersion,
+    nativeVersionCode:
+      typeof raw.nativeVersionCode === 'number' && Number.isFinite(raw.nativeVersionCode)
+        ? raw.nativeVersionCode
+        : base.nativeVersionCode,
     latestVersion: typeof raw.latestVersion === 'string' && raw.latestVersion.trim() ? raw.latestVersion.trim() : null,
     latestVersionCode:
       typeof raw.latestVersionCode === 'number' && Number.isFinite(raw.latestVersionCode)
@@ -257,7 +313,20 @@ export function normalizeUpdateState(
       raw.updateSource === 'in_app_manifest' || raw.updateSource === 'github_release'
         ? raw.updateSource
         : null,
-    releaseUrl: sanitizeHttpsReleaseUrl(raw.releaseUrl)
+    releaseUrl: sanitizeHttpsReleaseUrl(raw.releaseUrl),
+    updateDelivery,
+    downloadBytes:
+      typeof raw.downloadBytes === 'number' && Number.isFinite(raw.downloadBytes)
+        ? Math.round(raw.downloadBytes)
+        : -1,
+    fullApkBytes:
+      typeof raw.fullApkBytes === 'number' && Number.isFinite(raw.fullApkBytes)
+        ? Math.round(raw.fullApkBytes)
+        : -1,
+    patchBaseVersionCode:
+      typeof raw.patchBaseVersionCode === 'number' && Number.isFinite(raw.patchBaseVersionCode)
+        ? Math.round(raw.patchBaseVersionCode)
+        : null
   };
 }
 
@@ -326,6 +395,77 @@ export function validateApkUpdateManifest(raw: unknown): ManifestValidationResul
     };
   }
 
+  const rawByteSize = Number(obj.apkBytes ?? obj.byteSize ?? -1);
+  const byteSize = Number.isFinite(rawByteSize) && rawByteSize > 0 ? Math.round(rawByteSize) : undefined;
+  const rawNativeFp = typeof obj.nativeFingerprint === 'string' ? obj.nativeFingerprint.trim().toLowerCase() : '';
+  const nativeFingerprint = APK_SHA256_REGEX.test(rawNativeFp) ? rawNativeFp : undefined;
+
+  let webBundle: WebBundleUpdateEntry | undefined;
+  if (obj.webBundle && typeof obj.webBundle === 'object') {
+    const wb = obj.webBundle as Record<string, unknown>;
+    const wbUrl = sanitizeHttpsReleaseUrl(wb.url);
+    const wbSha = typeof wb.sha256 === 'string' ? wb.sha256.trim().toLowerCase() : '';
+    const wbFp = typeof wb.nativeFingerprint === 'string' ? wb.nativeFingerprint.trim().toLowerCase() : rawNativeFp;
+    const wbBytes = Number(wb.byteSize ?? -1);
+    const wbCode = Number(wb.versionCode || versionCode);
+    const wbName = typeof wb.versionName === 'string' && wb.versionName.trim() ? wb.versionName.trim() : versionName;
+    if (
+      wbUrl &&
+      APK_SHA256_REGEX.test(wbSha) &&
+      APK_SHA256_REGEX.test(wbFp) &&
+      Number.isFinite(wbBytes) &&
+      wbBytes > 0 &&
+      wbCode > 0
+    ) {
+      webBundle = {
+        versionCode: Math.round(wbCode),
+        versionName: wbName,
+        url: wbUrl,
+        sha256: wbSha,
+        byteSize: Math.round(wbBytes),
+        minNativeVersionCode: Math.max(1, Math.round(Number(wb.minNativeVersionCode || 1))),
+        nativeFingerprint: wbFp
+      };
+    }
+  }
+
+  let deltas: ApkDeltaPatchEntry[] | undefined;
+  if (Array.isArray(obj.deltas)) {
+    const validDeltas: ApkDeltaPatchEntry[] = [];
+    for (const rawDelta of obj.deltas) {
+      if (!rawDelta || typeof rawDelta !== 'object') continue;
+      const d = rawDelta as Record<string, unknown>;
+      const baseVersionCode = Number(d.baseVersionCode || 0);
+      const baseVersionName = typeof d.baseVersionName === 'string' ? d.baseVersionName.trim() : '';
+      const baseSha256 = typeof d.baseSha256 === 'string' ? d.baseSha256.trim().toLowerCase() : '';
+      const dUrl = sanitizeHttpsReleaseUrl(d.url);
+      const dSha = typeof d.sha256 === 'string' ? d.sha256.trim().toLowerCase() : '';
+      const dBytes = Number(d.byteSize ?? -1);
+      if (
+        Number.isInteger(baseVersionCode) &&
+        baseVersionCode > 0 &&
+        baseVersionCode < versionCode &&
+        APK_SHA256_REGEX.test(baseSha256) &&
+        dUrl &&
+        APK_SHA256_REGEX.test(dSha) &&
+        Number.isFinite(dBytes) &&
+        dBytes > 0
+      ) {
+        validDeltas.push({
+          baseVersionCode,
+          baseVersionName,
+          baseSha256,
+          url: dUrl,
+          sha256: dSha,
+          byteSize: Math.round(dBytes)
+        });
+      }
+    }
+    if (validDeltas.length > 0) {
+      deltas = validDeltas.slice(0, 5);
+    }
+  }
+
   return {
     ok: true,
     manifest: {
@@ -334,6 +474,10 @@ export function validateApkUpdateManifest(raw: unknown): ManifestValidationResul
       apkUrl,
       sha256,
       ...(signerSha256 ? { signerSha256 } : {}),
+      ...(byteSize ? { byteSize, apkBytes: byteSize } : {}),
+      ...(nativeFingerprint ? { nativeFingerprint } : {}),
+      ...(webBundle ? { webBundle } : {}),
+      ...(deltas ? { deltas } : {}),
       notes
     }
   };
@@ -344,6 +488,27 @@ export function formatApkBytes(bytes: number): string {
   if (bytes < 1024) return `${Math.round(bytes)} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function formatUpdateSavingsSummary(
+  downloadBytes?: number,
+  fullApkBytes?: number
+): string | null {
+  if (typeof downloadBytes !== 'number' || !Number.isFinite(downloadBytes) || downloadBytes <= 0) {
+    return null;
+  }
+  const formattedDownload = formatApkBytes(downloadBytes);
+  if (
+    typeof fullApkBytes === 'number' &&
+    Number.isFinite(fullApkBytes) &&
+    fullApkBytes > downloadBytes
+  ) {
+    const savedBytes = fullApkBytes - downloadBytes;
+    if (savedBytes >= 1024 * 1024) {
+      return `${formattedDownload} · saves ${formatApkBytes(savedBytes)}`;
+    }
+  }
+  return formattedDownload;
 }
 
 export function isUpdateVersionSnoozedForSession(
@@ -432,6 +597,30 @@ export function startAndroidUpdateDownload(): boolean {
   if (typeof window === 'undefined' || !window.Android?.startApkUpdateDownload) return false;
   ensureUpdaterHook();
   window.Android.startApkUpdateDownload();
+  return true;
+}
+
+export function startFullApkFallbackDownload(): boolean {
+  if (typeof window === 'undefined') return false;
+  ensureUpdaterHook();
+  if (window.Android?.startFullApkFallbackDownload) {
+    window.Android.startFullApkFallbackDownload();
+    return true;
+  }
+  if (window.Android?.startApkUpdateDownload) {
+    window.Android.startApkUpdateDownload();
+    return true;
+  }
+  return false;
+}
+
+export function reloadAndroidUpdatedApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.Android?.reloadUpdatedApp) {
+    window.Android.reloadUpdatedApp();
+    return true;
+  }
+  window.location.reload();
   return true;
 }
 

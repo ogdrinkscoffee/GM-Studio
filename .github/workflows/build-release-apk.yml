@@ -235,6 +235,32 @@ jobs:
           PY
           ls -lh "${OUT_DIR}/libstockfish19.so"
 
+      - name: Package Web OTA bundle & compute native compatibility fingerprint
+        id: ota_prep
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts
+          NATIVE_FINGERPRINT="$(node scripts/build-update-manifest.mjs fingerprint apps/android/app)"
+          echo "native_fingerprint=${NATIVE_FINGERPRINT}" >> "$GITHUB_OUTPUT"
+          echo "Computed NATIVE_FINGERPRINT=${NATIVE_FINGERPRINT}"
+
+          WEB_ZIP_NAME="web-bundle-v${VERSION_CODE}.zip"
+          WEB_ZIP_PATH="$(pwd)/release-artifacts/${WEB_ZIP_NAME}"
+          rm -f "$WEB_ZIP_PATH"
+          (
+            cd apps/android/app/src/main/assets
+            zip -r -9 "$WEB_ZIP_PATH" . -x "books/*" "books"
+          )
+          WEB_ZIP_BYTES="$(wc -c < "$WEB_ZIP_PATH" | tr -d ' ')"
+          WEB_ZIP_SHA256="$(sha256sum "$WEB_ZIP_PATH" | awk '{print $1}')"
+          echo "web_zip_name=${WEB_ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "web_zip_bytes=${WEB_ZIP_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "web_zip_sha256=${WEB_ZIP_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "Packaged ${WEB_ZIP_NAME}: ${WEB_ZIP_BYTES} bytes (sha256 ${WEB_ZIP_SHA256})"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -251,6 +277,7 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           GITHUB_REPO: ${{ github.repository }}
           WEB_APP_URL: ${{ inputs.web_app_url || vars.WEB_APP_URL || 'https://ais-pre-z3mzxgoiiw2tru6dl4z254-1035396464743.europe-west2.run.app' }}
+          NATIVE_FINGERPRINT: ${{ steps.ota_prep.outputs.native_fingerprint }}
         run: |
           set -euo pipefail
           KS_FILE="${RUNNER_TEMP}/release-keystore.jks"
@@ -272,10 +299,12 @@ jobs:
             -PappVersionCode="${VERSION_CODE}" \
             -PappVersionName="${VERSION_NAME}" \
             -PgithubRepo="${GITHUB_REPO}" \
-            -PwebAppUrl="${WEB_APP_URL}"
+            -PwebAppUrl="${WEB_APP_URL}" \
+            -PnativeFingerprint="${NATIVE_FINGERPRINT}"
 
       - name: Verify 16KB zipalign, signature, leak guard, signer continuity & manifest
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           HAS_PREV: ${{ steps.version.outputs.has_prev }}
@@ -376,23 +405,125 @@ jobs:
           echo "Verified Base APK file size: ${APK_BYTES} bytes"
           echo "Verified Base APK file SHA-256: ${APK_SHA256}"
 
-          RELEASE_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-          RELEASE_NOTES="Grandmaster Studio Base APK v${VERSION_NAME} (build ${VERSION_CODE}, arm64-v8a, native Stockfish 19 + SFNNv16, bundled Polyglot book.bin, opt-in DLC)"
-          cat > release-artifacts/apk-version.json <<EOF
+          # Build streaming binary APK delta patches against up to the last 5 base releases
+          RELEASE_TAG="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}"
+          BASE_CACHE_DIR="${RUNNER_TEMP}/apk-base-cache"
+          mkdir -p "$BASE_CACHE_DIR"
+          DELTAS_JSON="${RUNNER_TEMP}/deltas.json"
+          printf '[]\n' > "$DELTAS_JSON"
+
+          if gh release view apk-base-cache --repo "$GITHUB_REPO" >/dev/null 2>&1; then
+            gh release download apk-base-cache --repo "$GITHUB_REPO" --pattern "base-index.json" --dir "$BASE_CACHE_DIR" || true
+          fi
+
+          if [ -f "${BASE_CACHE_DIR}/base-index.json" ]; then
+            BASES_TO_DIFF="$(node -e "
+              const fs = require('fs');
+              const cur = Number(process.argv[1]);
+              const list = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+              const filtered = (Array.isArray(list) ? list : [])
+                .filter(b => Number(b.versionCode) > 0 && Number(b.versionCode) < cur)
+                .sort((a, b) => Number(b.versionCode) - Number(a.versionCode))
+                .slice(0, 5);
+              process.stdout.write(JSON.stringify(filtered));
+            " "$VERSION_CODE" "${BASE_CACHE_DIR}/base-index.json")"
+
+            COUNT="$(node -e "process.stdout.write(String(JSON.parse(process.argv[1]).length));" "$BASES_TO_DIFF")"
+            if [ "$COUNT" -gt 0 ]; then
+            for idx in $(seq 0 $((COUNT - 1))); do
+              BASE_CODE="$(node -e "process.stdout.write(String(JSON.parse(process.argv[1])[${idx}].versionCode));" "$BASES_TO_DIFF")"
+              BASE_NAME="$(node -e "process.stdout.write(String(JSON.parse(process.argv[1])[${idx}].versionName));" "$BASES_TO_DIFF")"
+              BASE_SHA="$(node -e "process.stdout.write(String(JSON.parse(process.argv[1])[${idx}].sha256));" "$BASES_TO_DIFF")"
+              BASE_FILE="Grandmaster-Studio-v${BASE_CODE}.apk"
+              if gh release download apk-base-cache --repo "$GITHUB_REPO" --pattern "$BASE_FILE" --dir "$BASE_CACHE_DIR"; then
+                ACTUAL_BASE_SHA="$(sha256sum "${BASE_CACHE_DIR}/${BASE_FILE}" | awk '{print $1}')"
+                if [ "$ACTUAL_BASE_SHA" = "$BASE_SHA" ]; then
+                  DELTA_NAME="delta-v${BASE_CODE}-to-v${VERSION_CODE}.gmsdelta"
+                  DELTA_PATH="release-artifacts/${DELTA_NAME}"
+                  DIFF_OUT="$(python3 scripts/apk-delta.py diff "${BASE_CACHE_DIR}/${BASE_FILE}" "$FINAL_APK" "$DELTA_PATH")"
+                  DELTA_BYTES="$(node -e "process.stdout.write(String(JSON.parse(process.argv[1]).patchBytes));" "$DIFF_OUT")"
+                  DELTA_SHA="$(node -e "process.stdout.write(String(JSON.parse(process.argv[1]).patchSha256));" "$DIFF_OUT")"
+                  MAX_USEFUL=$((APK_BYTES * 85 / 100))
+                  if [ "$DELTA_BYTES" -le "$MAX_USEFUL" ]; then
+                    node -e "
+                      const fs = require('fs');
+                      const arr = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+                      arr.push({
+                        baseVersionCode: Number(process.argv[2]),
+                        baseVersionName: process.argv[3],
+                        baseSha256: process.argv[4],
+                        url: process.argv[5],
+                        sha256: process.argv[6],
+                        byteSize: Number(process.argv[7])
+                      });
+                      fs.writeFileSync(process.argv[1], JSON.stringify(arr, null, 2));
+                    " "$DELTAS_JSON" "$BASE_CODE" "$BASE_NAME" "$BASE_SHA" \
+                      "https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}/${DELTA_NAME}" \
+                      "$DELTA_SHA" "$DELTA_BYTES"
+                    echo "Generated delta ${DELTA_NAME}: ${DELTA_BYTES} bytes (vs full ${APK_BYTES} bytes)"
+                  else
+                    rm -f "$DELTA_PATH"
+                    echo "Skipped oversized delta ${DELTA_NAME} (${DELTA_BYTES} bytes >= 85% of full APK)"
+                  fi
+                else
+                  echo "::warning::Base cache APK SHA mismatch for ${BASE_FILE}; skipping delta."
+                fi
+                rm -f "${BASE_CACHE_DIR}/${BASE_FILE}"
+              fi
+            done
+            fi
+          fi
+
+          MIN_NATIVE_CODE="$(node -e "
+            const fs = require('fs');
+            const prevFile = process.argv[1];
+            const curCode = Number(process.argv[2]);
+            const curFp = process.argv[3];
+            try {
+              const prev = JSON.parse(fs.readFileSync(prevFile, 'utf8'));
+              const prevFp = String(prev.nativeFingerprint || '').toLowerCase();
+              if (prevFp && prevFp === curFp) {
+                const prevMin = Number(prev.webBundle?.minNativeVersionCode || prev.versionCode || curCode);
+                if (prevMin > 0 && prevMin <= curCode) {
+                  process.stdout.write(String(prevMin));
+                  process.exit(0);
+                }
+              }
+            } catch {}
+            process.stdout.write(String(curCode));
+          " "${RUNNER_TEMP}/prev-apk-version.json" "$VERSION_CODE" "${{ steps.ota_prep.outputs.native_fingerprint }}")"
+
+          WEB_BUNDLE_JSON="${RUNNER_TEMP}/web-bundle.json"
+          cat > "$WEB_BUNDLE_JSON" <<EOF
           {
             "versionCode": ${VERSION_CODE},
             "versionName": "${VERSION_NAME}",
-            "releaseDate": "${RELEASE_TS}",
-            "publishedAt": "${RELEASE_TS}",
-            "apkUrl": "https://github.com/${GITHUB_REPO}/releases/latest/download/Grandmaster-Studio-latest.apk",
-            "byteSize": ${APK_BYTES},
-            "abi": "arm64-v8a",
-            "sha256": "${APK_SHA256}",
-            "signerSha256": "${NEW_CERT_SHA256}",
-            "notes": "${RELEASE_NOTES}",
-            "releaseNotes": "${RELEASE_NOTES}"
+            "url": "https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}/${{ steps.ota_prep.outputs.web_zip_name }}",
+            "sha256": "${{ steps.ota_prep.outputs.web_zip_sha256 }}",
+            "byteSize": ${{ steps.ota_prep.outputs.web_zip_bytes }},
+            "minNativeVersionCode": ${MIN_NATIVE_CODE},
+            "nativeFingerprint": "${{ steps.ota_prep.outputs.native_fingerprint }}"
           }
           EOF
+
+          RELEASE_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          RELEASE_NOTES="Grandmaster Studio Base APK v${VERSION_NAME} (build ${VERSION_CODE}, arm64-v8a, native Stockfish 19 + SFNNv16, bundled Polyglot book.bin, opt-in DLC)"
+
+          node scripts/build-update-manifest.mjs manifest \
+            --version-code "${VERSION_CODE}" \
+            --version-name "${VERSION_NAME}" \
+            --release-date "${RELEASE_TS}" \
+            --apk-url "https://github.com/${GITHUB_REPO}/releases/latest/download/Grandmaster-Studio-latest.apk" \
+            --byte-size "${APK_BYTES}" \
+            --abi "arm64-v8a" \
+            --sha256 "${APK_SHA256}" \
+            --signer-sha256 "${NEW_CERT_SHA256}" \
+            --native-fingerprint "${{ steps.ota_prep.outputs.native_fingerprint }}" \
+            --notes "${RELEASE_NOTES}" \
+            --web-bundle-json "${WEB_BUNDLE_JSON}" \
+            --deltas-json "${DELTAS_JSON}" \
+            --out "release-artifacts/apk-version.json"
+
           cat release-artifacts/apk-version.json
 
       - name: Upload APK build artifact
@@ -402,8 +533,10 @@ jobs:
           path: |
             release-artifacts/Grandmaster-Studio-latest.apk
             release-artifacts/apk-version.json
+            release-artifacts/web-bundle-v*.zip
+            release-artifacts/*.gmsdelta
 
-      - name: Publish APK & update manifest to GitHub Releases
+      - name: Publish APK, deltas & web bundle to GitHub Releases
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -418,8 +551,57 @@ jobs:
           files: |
             release-artifacts/Grandmaster-Studio-latest.apk
             release-artifacts/apk-version.json
+            release-artifacts/web-bundle-v*.zip
+            release-artifacts/*.gmsdelta
+
+      - name: Update rolling 5-release base cache for future APK deltas
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          FINAL_APK="release-artifacts/Grandmaster-Studio-latest.apk"
+          APK_SHA256="$(sha256sum "$FINAL_APK" | awk '{print $1}')"
+          CACHE_DIR="${RUNNER_TEMP}/apk-base-cache-out"
+          mkdir -p "$CACHE_DIR"
+          VERSIONED_APK="${CACHE_DIR}/Grandmaster-Studio-v${VERSION_CODE}.apk"
+          cp "$FINAL_APK" "$VERSIONED_APK"
+
+          INDEX_FILE="${CACHE_DIR}/base-index.json"
+          if gh release view apk-base-cache --repo "$GITHUB_REPO" >/dev/null 2>&1; then
+            gh release download apk-base-cache --repo "$GITHUB_REPO" --pattern "base-index.json" --dir "$CACHE_DIR" || printf '[]\n' > "$INDEX_FILE"
+          else
+            printf '[]\n' > "$INDEX_FILE"
+            gh release create apk-base-cache --repo "$GITHUB_REPO" --prerelease --title "APK Delta Base Cache (Internal)" --notes "Rolling last 5 release APKs used by CI to compute small binary APK delta patches." --latest=false
+          fi
+
+          PRUNED_JSON="$(node -e "
+            const fs = require('fs');
+            const cur = { versionCode: Number(process.argv[2]), versionName: process.argv[3], sha256: process.argv[4] };
+            let list = [];
+            try { list = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); } catch {}
+            const map = new Map();
+            for (const item of (Array.isArray(list) ? list : [])) {
+              if (item && Number(item.versionCode) > 0) map.set(Number(item.versionCode), item);
+            }
+            map.set(cur.versionCode, cur);
+            const sorted = Array.from(map.values()).sort((a, b) => b.versionCode - a.versionCode);
+            const kept = sorted.slice(0, 5);
+            const dropped = sorted.slice(5);
+            fs.writeFileSync(process.argv[1], JSON.stringify(kept, null, 2) + '\n');
+            process.stdout.write(JSON.stringify(dropped.map(d => d.versionCode)));
+          " "$INDEX_FILE" "$VERSION_CODE" "$VERSION_NAME" "$APK_SHA256")"
+
+          gh release upload apk-base-cache "$VERSIONED_APK" "$INDEX_FILE" --repo "$GITHUB_REPO" --clobber
+          DROPPED_CODES="$(node -e "process.stdout.write(JSON.parse(process.argv[1]).join(' '));" "$PRUNED_JSON")"
+          for old_code in $DROPPED_CODES; do
+            gh release delete-asset apk-base-cache "Grandmaster-Studio-v${old_code}.apk" --repo "$GITHUB_REPO" -y || true
+          done
 
       - name: Cleanup temporary keystore and downloaded APKs
         if: always()
         run: |
-          rm -f "${RUNNER_TEMP}/release-keystore.jks" "${RUNNER_TEMP}/prev-release.apk" "${RUNNER_TEMP}/prev-apk-version.json" release-keystore.jks ci-signing.jks
+          rm -f "${RUNNER_TEMP}/release-keystore.jks" "${RUNNER_TEMP}/prev-release.apk" "${RUNNER_TEMP}/prev-apk-version.json" "${RUNNER_TEMP}/web-bundle.json" "${RUNNER_TEMP}/deltas.json" release-keystore.jks ci-signing.jks
+          rm -rf "${RUNNER_TEMP}/apk-base-cache" "${RUNNER_TEMP}/apk-base-cache-out"

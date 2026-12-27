@@ -14,12 +14,15 @@ import {
   cancelAndroidUpdateDownload,
   dismissAndroidUpdateForSession,
   formatApkBytes,
+  formatUpdateSavingsSummary,
   getAndroidUpdateStateSnapshot,
   hasAndroidNativeBridge,
   isUpdateVersionSnoozedForSession,
   openAndroidExternalUrl,
   openAndroidInstallPermissions,
+  reloadAndroidUpdatedApp,
   startAndroidUpdateDownload,
+  startFullApkFallbackDownload,
   subscribeAndroidUpdateState,
   triggerAndroidUpdateCheck,
   triggerAndroidUpdateInstall,
@@ -55,6 +58,25 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
 
   const isGitHubFallback =
     state.updateSource === 'github_release' && Boolean(state.releaseUrl);
+  const isWebReloadReady =
+    (state.status === 'ready' || state.status === 'installing') &&
+    (state.installerMode === 'web_reload' || state.updateDelivery === 'web_bundle');
+
+  const effectiveDownloadBytes =
+    typeof state.downloadBytes === 'number' && state.downloadBytes > 0
+      ? state.downloadBytes
+      : state.totalBytes;
+
+  const deliveryLabel =
+    state.updateDelivery === 'web_bundle'
+      ? 'Web update'
+      : state.updateDelivery === 'apk_delta'
+      ? 'Delta patch'
+      : state.updateDelivery === 'apk_full'
+      ? 'Full package'
+      : null;
+
+  const savingsSummary = formatUpdateSavingsSummary(effectiveDownloadBytes, state.fullApkBytes);
 
   const handleLater = () => {
     dismissAndroidUpdateForSession(state.latestVersionCode, state.latestVersion);
@@ -83,6 +105,10 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
   };
 
   const handleRetry = () => {
+    if (state.errorCode === 'patch_fallback_available') {
+      startFullApkFallbackDownload();
+      return;
+    }
     if (state.latestVersionCode && state.expectedSha256) {
       startAndroidUpdateDownload();
     } else {
@@ -100,9 +126,15 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
       : state.status === 'downloading'
       ? 'Downloading update…'
       : state.status === 'verifying'
-      ? 'Verifying checksum…'
+      ? state.updateDelivery === 'apk_delta'
+        ? 'Applying delta patch…'
+        : state.updateDelivery === 'web_bundle'
+        ? 'Installing web update…'
+        : 'Verifying checksum…'
       : state.status === 'permission_required'
       ? 'Allow app installs'
+      : isWebReloadReady
+      ? 'Web update ready'
       : state.status === 'installing' || state.status === 'ready'
       ? 'Opening installer…'
       : state.status === 'unavailable'
@@ -220,6 +252,17 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
 
           {state.status === 'available' && (
             <>
+              {(deliveryLabel || savingsSummary) && !isGitHubFallback && (
+                <div
+                  data-testid="apk-update-delivery-summary"
+                  className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium tabular-nums"
+                  style={{ color: 'var(--gm-accent, #10b981)' }}
+                >
+                  {deliveryLabel && <span>{deliveryLabel}</span>}
+                  {deliveryLabel && savingsSummary && <span aria-hidden="true">·</span>}
+                  {savingsSummary && <span>{savingsSummary}</span>}
+                </div>
+              )}
               {state.isCancelled && state.errorMessage && (
                 <div
                   className="rounded-lg border px-2.5 py-2 text-[11px]"
@@ -246,6 +289,10 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
               <p className="text-[11px]" style={{ color: 'var(--gm-muted, inherit)' }}>
                 {isGitHubFallback
                   ? 'A newer release is published on GitHub without a verified manifest checksum. Open the release page to download and install the latest APK.'
+                  : state.updateDelivery === 'web_bundle'
+                  ? 'Only web assets changed. Verified with SHA-256 and applied inside the app without reinstalling the APK.'
+                  : state.updateDelivery === 'apk_delta'
+                  ? 'Patches your installed APK locally with SHA-256 verification before Android updates the app.'
                   : "The APK is verified with SHA-256 before installation. Android's package installer handles closing, replacing, and relaunching the app."}
               </p>
             </>
@@ -285,7 +332,13 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
 
           {state.status === 'verifying' && (
             <div className="space-y-1.5">
-              <p className="text-[12px] font-medium">Checking APK SHA-256 integrity…</p>
+              <p className="text-[12px] font-medium tabular-nums">
+                {state.updateDelivery === 'web_bundle'
+                  ? 'Verifying & unpacking web update…'
+                  : state.updateDelivery === 'apk_delta'
+                  ? `Applying delta patch & verifying SHA-256${state.progressPercent > 0 ? ` (${state.progressPercent}%)` : ''}…`
+                  : 'Checking APK SHA-256 integrity…'}
+              </p>
               <p className="text-[11px]" style={{ color: 'var(--gm-muted, inherit)' }}>
                 Corrupt or mismatched packages are deleted automatically before launch.
               </p>
@@ -300,17 +353,28 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
           )}
 
           {(state.status === 'installing' || state.status === 'ready') && (
-            <div className="space-y-1.5">
-              <p className="text-[12px] font-medium">
-                Confirm the update in Android&apos;s system installer dialog.
-              </p>
-              <p className="text-[11px]" style={{ color: 'var(--gm-muted, inherit)' }}>
-                Android manages replacing this APK and relaunching the app
-                {state.installerMode === 'file_provider'
-                  ? ' (via FileProvider fallback).'
-                  : ' (via PackageInstaller session).'}
-              </p>
-            </div>
+            isWebReloadReady ? (
+              <div className="space-y-1.5">
+                <p className="text-[12px] font-medium">
+                  Web update verified and installed.
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--gm-muted, inherit)' }}>
+                  Reload Grandmaster Studio now to start using v{state.latestVersion || state.currentVersion}.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-[12px] font-medium">
+                  Confirm the update in Android&apos;s system installer dialog.
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--gm-muted, inherit)' }}>
+                  Android manages replacing this APK and relaunching the app
+                  {state.installerMode === 'file_provider'
+                    ? ' (via FileProvider fallback).'
+                    : ' (via PackageInstaller session).'}
+                </p>
+              </div>
+            )
           )}
 
           {(state.status === 'error' || state.status === 'unavailable') && (
@@ -363,7 +427,7 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
               <button
                 type="button"
                 onClick={handleLater}
-                className="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
                 style={{
                   borderColor: 'var(--gm-border, rgba(255,255,255,0.16))',
                   color: 'var(--gm-text-2, inherit)',
@@ -376,14 +440,20 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
                 type="button"
                 onClick={handleUpdateClick}
                 data-testid={isGitHubFallback ? 'apk-open-github-release' : 'apk-in-app-update-btn'}
-                className="px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2"
+                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 tabular-nums whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: 'var(--gm-accent, #10b981)',
                   color: 'var(--gm-accent-text, #052e16)'
                 }}
               >
                 {isGitHubFallback && <ExternalLink className="w-3.5 h-3.5" />}
-                <span>{isGitHubFallback ? 'Open Release' : 'Update'}</span>
+                <span>
+                  {isGitHubFallback
+                    ? 'Open Release'
+                    : effectiveDownloadBytes > 0
+                    ? `Update (${formatApkBytes(effectiveDownloadBytes)})`
+                    : 'Update'}
+                </span>
               </button>
             </>
           )}
@@ -392,7 +462,7 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
             <button
               type="button"
               onClick={() => cancelAndroidUpdateDownload()}
-              className="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
               style={{
                 borderColor: 'var(--gm-border, rgba(255,255,255,0.16))',
                 color: 'var(--gm-text-2, inherit)',
@@ -408,7 +478,7 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
               <button
                 type="button"
                 onClick={handleLater}
-                className="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
                 style={{
                   borderColor: 'var(--gm-border, rgba(255,255,255,0.16))',
                   color: 'var(--gm-text-2, inherit)',
@@ -420,7 +490,7 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
               <button
                 type="button"
                 onClick={() => openAndroidInstallPermissions()}
-                className="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2"
+                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: 'var(--gm-accent, #10b981)',
                   color: 'var(--gm-accent-text, #052e16)'
@@ -431,14 +501,45 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
             </>
           )}
 
-          {(state.status === 'installing' ||
-            state.status === 'ready' ||
-            state.status === 'up_to_date' ||
-            state.status === 'unavailable') && (
+          {isWebReloadReady && (
+            <>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
+                style={{
+                  borderColor: 'var(--gm-border, rgba(255,255,255,0.16))',
+                  color: 'var(--gm-text-2, inherit)',
+                  backgroundColor: 'var(--gm-card-2, transparent)'
+                }}
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                onClick={() => reloadAndroidUpdatedApp()}
+                data-testid="apk-web-reload-btn"
+                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: 'var(--gm-accent, #10b981)',
+                  color: 'var(--gm-accent-text, #052e16)'
+                }}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reload Now</span>
+              </button>
+            </>
+          )}
+
+          {!isWebReloadReady &&
+            (state.status === 'installing' ||
+              state.status === 'ready' ||
+              state.status === 'up_to_date' ||
+              state.status === 'unavailable') && (
             <button
               type="button"
               onClick={handleClose}
-              className="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
               style={{
                 borderColor: 'var(--gm-border, rgba(255,255,255,0.16))',
                 color: 'var(--gm-text-2, inherit)',
@@ -454,7 +555,7 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 cursor-pointer focus:outline-none focus:ring-2"
                 style={{
                   borderColor: 'var(--gm-border, rgba(255,255,255,0.16))',
                   color: 'var(--gm-text-2, inherit)',
@@ -469,14 +570,32 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
                   <button
                     type="button"
                     onClick={handleRetry}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2"
+                    data-testid={
+                      state.errorCode === 'patch_fallback_available'
+                        ? 'apk-full-fallback-btn'
+                        : 'apk-retry-btn'
+                    }
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 tabular-nums whitespace-nowrap shrink-0"
                     style={{
                       backgroundColor: 'var(--gm-accent, #10b981)',
                       color: 'var(--gm-accent-text, #052e16)'
                     }}
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Retry
+                    {state.errorCode === 'patch_fallback_available' ? (
+                      <>
+                        <Download className="w-3.5 h-3.5" />
+                        <span>
+                          {typeof state.fullApkBytes === 'number' && state.fullApkBytes > 0
+                            ? `Full APK (${formatApkBytes(state.fullApkBytes)})`
+                            : 'Download Full APK'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Retry</span>
+                      </>
+                    )}
                   </button>
                 )}
               {(state.errorCode === 'installer_conflict' ||
@@ -486,7 +605,7 @@ export const AndroidUpdateBannerModal: React.FC<{ state: AndroidUpdateState }> =
                     type="button"
                     onClick={handleOpenRelease}
                     data-testid="apk-error-open-release"
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2"
                     style={{
                       backgroundColor: 'var(--gm-accent, #10b981)',
                       color: 'var(--gm-accent-text, #052e16)'

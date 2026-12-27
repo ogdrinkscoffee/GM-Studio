@@ -2473,7 +2473,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                       </div>
                       <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
-                        {isNativeApk ? 'Check for signed updates.' : 'Offline Android app package.'}
+                        {isNativeApk
+                          ? 'Check for small web/delta patches & signed APK updates.'
+                          : 'Offline Android app package.'}
                       </p>
                     </div>
                     {isNativeApk ? (

@@ -29,6 +29,25 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+data class WebBundleDescriptor(
+    val versionCode: Int,
+    val versionName: String,
+    val url: String,
+    val sha256: String,
+    val byteSize: Long,
+    val minNativeVersionCode: Int,
+    val nativeFingerprint: String
+)
+
+data class DeltaPatchDescriptor(
+    val baseVersionCode: Int,
+    val baseVersionName: String,
+    val baseSha256: String,
+    val url: String,
+    val sha256: String,
+    val byteSize: Long
+)
+
 data class ReleaseManifest(
     val versionCode: Int,
     val versionName: String,
@@ -36,8 +55,18 @@ data class ReleaseManifest(
     val sha256: String,
     val releaseNotes: String,
     val signerSha256: String? = null,
-    val releaseUrl: String? = null
+    val releaseUrl: String? = null,
+    val byteSize: Long = -1L,
+    val nativeFingerprint: String? = null,
+    val webBundle: WebBundleDescriptor? = null,
+    val deltas: List<DeltaPatchDescriptor> = emptyList()
 )
+
+private sealed class DeliveryPlan {
+    data class WebBundle(val bundle: WebBundleDescriptor) : DeliveryPlan()
+    data class ApkDelta(val delta: DeltaPatchDescriptor, val installedBaseSha256: String) : DeliveryPlan()
+    data object ApkFull : DeliveryPlan()
+}
 
 private data class ArchiveValidationError(
     val errorCode: String,
@@ -76,6 +105,8 @@ data class UpdateStatusSnapshot(
     val isManual: Boolean = false,
     val currentVersion: String = BuildConfig.VERSION_NAME,
     val currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    val nativeVersion: String = BuildConfig.VERSION_NAME,
+    val nativeVersionCode: Int = BuildConfig.VERSION_CODE,
     val latestVersion: String? = null,
     val latestVersionCode: Int? = null,
     val bytesDownloaded: Long = 0L,
@@ -88,13 +119,19 @@ data class UpdateStatusSnapshot(
     val errorMessage: String? = null,
     val isCancelled: Boolean = false,
     val updateSource: String? = null,
-    val releaseUrl: String? = null
+    val releaseUrl: String? = null,
+    val updateDelivery: String? = null,
+    val downloadBytes: Long = -1L,
+    val fullApkBytes: Long = -1L,
+    val patchBaseVersionCode: Int? = null
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("status", status)
         put("isManual", isManual)
         put("currentVersion", currentVersion)
         put("currentVersionCode", currentVersionCode)
+        put("nativeVersion", nativeVersion)
+        put("nativeVersionCode", nativeVersionCode)
         put("latestVersion", latestVersion ?: JSONObject.NULL)
         put("latestVersionCode", latestVersionCode ?: JSONObject.NULL)
         put("bytesDownloaded", bytesDownloaded)
@@ -108,6 +145,10 @@ data class UpdateStatusSnapshot(
         put("isCancelled", isCancelled)
         put("updateSource", updateSource ?: JSONObject.NULL)
         put("releaseUrl", releaseUrl ?: JSONObject.NULL)
+        put("updateDelivery", updateDelivery ?: JSONObject.NULL)
+        put("downloadBytes", downloadBytes)
+        put("fullApkBytes", fullApkBytes)
+        put("patchBaseVersionCode", patchBaseVersionCode ?: JSONObject.NULL)
     }
 }
 
@@ -129,7 +170,7 @@ class AppUpdater(
     private val cancelRequested = AtomicBoolean(false)
 
     @Volatile
-    private var snapshot = UpdateStatusSnapshot()
+    private var snapshot = createBaseSnapshot()
 
     @Volatile
     private var activeManifest: ReleaseManifest? = null
@@ -146,10 +187,42 @@ class AppUpdater(
     @Volatile
     private var lastAutoCheckAtMs: Long = 0L
 
+    @Volatile
+    private var forceFullFallbackVersionCode: Int? = null
+
     init {
         UpdateInstallEvents.setListener { outcome ->
             handlePackageInstallOutcome(outcome)
         }
+    }
+
+    private fun effectiveCurrentVersionCode(): Int {
+        val ota = WebOtaStore.resolveActiveInfo(context)
+        return if (ota != null && ota.versionCode > BuildConfig.VERSION_CODE) {
+            ota.versionCode
+        } else {
+            BuildConfig.VERSION_CODE
+        }
+    }
+
+    private fun effectiveCurrentVersionName(): String {
+        val ota = WebOtaStore.resolveActiveInfo(context)
+        return if (ota != null && ota.versionCode > BuildConfig.VERSION_CODE) {
+            ota.versionName
+        } else {
+            BuildConfig.VERSION_NAME
+        }
+    }
+
+    private fun createBaseSnapshot(status: String = "idle", isManual: Boolean = false): UpdateStatusSnapshot {
+        return UpdateStatusSnapshot(
+            status = status,
+            isManual = isManual,
+            currentVersion = effectiveCurrentVersionName(),
+            currentVersionCode = effectiveCurrentVersionCode(),
+            nativeVersion = BuildConfig.VERSION_NAME,
+            nativeVersionCode = BuildConfig.VERSION_CODE
+        )
     }
 
     fun getSnapshotJson(): JSONObject = snapshot.toJson()
@@ -202,6 +275,7 @@ class AppUpdater(
         if (isManual) {
             snoozedVersionCode = null
             snoozedVersionName = null
+            forceFullFallbackVersionCode = null
         } else {
             lastAutoCheckAtMs = System.currentTimeMillis()
         }
@@ -230,7 +304,7 @@ class AppUpdater(
 
         cancelRequested.set(false)
         emitState(
-            UpdateStatusSnapshot(
+            createBaseSnapshot(
                 status = "checking",
                 isManual = isManual
             )
@@ -299,20 +373,30 @@ class AppUpdater(
                     }
                 }
 
-                if (manifest.versionCode <= BuildConfig.VERSION_CODE) {
+                val currentEffectiveCode = effectiveCurrentVersionCode()
+                val currentEffectiveName = effectiveCurrentVersionName()
+                val isNewer = manifest.versionCode > currentEffectiveCode ||
+                    (manifest.webBundle != null &&
+                        BuildConfig.NATIVE_FINGERPRINT.isNotBlank() &&
+                        manifest.webBundle.nativeFingerprint.equals(BuildConfig.NATIVE_FINGERPRINT, ignoreCase = true) &&
+                        BuildConfig.VERSION_CODE >= manifest.webBundle.minNativeVersionCode &&
+                        manifest.webBundle.versionCode > currentEffectiveCode)
+
+                if (!isNewer) {
                     activeManifest = null
                     pendingApkFile = null
                     emitState(
-                        UpdateStatusSnapshot(
-                            status = "up_to_date",
-                            isManual = isManual,
+                        createBaseSnapshot(status = "up_to_date", isManual = isManual).copy(
+                            currentVersion = currentEffectiveName,
+                            currentVersionCode = currentEffectiveCode,
                             latestVersion = manifest.versionName,
                             latestVersionCode = manifest.versionCode,
                             releaseNotes = manifest.releaseNotes,
                             expectedSha256 = manifest.sha256,
                             progressPercent = 100,
                             updateSource = "in_app_manifest",
-                            releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl()
+                            releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl(),
+                            fullApkBytes = manifest.byteSize
                         )
                     )
                     return@execute
@@ -321,32 +405,45 @@ class AppUpdater(
                 activeManifest = manifest
 
                 if (!isManual && snoozedVersionCode == manifest.versionCode) {
-                    emitState(UpdateStatusSnapshot(status = "idle", isManual = false))
+                    emitState(createBaseSnapshot(status = "idle", isManual = false))
                     return@execute
                 }
 
-                // Wait for explicit user confirmation via the "New update available" modal
+                val plan = resolveDeliveryPlan(manifest, forceFullApk = forceFullFallbackVersionCode == manifest.versionCode)
                 val cachedApk = resolveTargetApkFile(manifest)
                 val hasVerifiedCache =
-                    cachedApk.exists() && isValidDownloadedApk(cachedApk, manifest) == null
+                    plan !is DeliveryPlan.WebBundle &&
+                    cachedApk.exists() &&
+                    isValidDownloadedApk(cachedApk, manifest) == null
 
                 if (hasVerifiedCache) {
                     pendingApkFile = cachedApk
                 }
 
+                val (deliveryTag, plannedDownloadBytes, baseCode) = when (plan) {
+                    is DeliveryPlan.WebBundle -> Triple("web_bundle", plan.bundle.byteSize, null)
+                    is DeliveryPlan.ApkDelta -> Triple("apk_delta", plan.delta.byteSize, plan.delta.baseVersionCode)
+                    is DeliveryPlan.ApkFull -> Triple("apk_full", manifest.byteSize, null)
+                }
+
+                val expectedTotal = if (hasVerifiedCache) cachedApk.length() else plannedDownloadBytes
                 emitState(
-                    UpdateStatusSnapshot(
-                        status = "available",
-                        isManual = isManual,
+                    createBaseSnapshot(status = "available", isManual = isManual).copy(
+                        currentVersion = currentEffectiveName,
+                        currentVersionCode = currentEffectiveCode,
                         latestVersion = manifest.versionName,
                         latestVersionCode = manifest.versionCode,
                         releaseNotes = manifest.releaseNotes,
-                        expectedSha256 = manifest.sha256,
+                        expectedSha256 = if (plan is DeliveryPlan.WebBundle) plan.bundle.sha256 else manifest.sha256,
                         bytesDownloaded = if (hasVerifiedCache) cachedApk.length() else 0L,
-                        totalBytes = if (hasVerifiedCache) cachedApk.length() else -1L,
+                        totalBytes = expectedTotal,
                         progressPercent = if (hasVerifiedCache) 100 else 0,
                         updateSource = "in_app_manifest",
-                        releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl()
+                        releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl(),
+                        updateDelivery = if (hasVerifiedCache) "apk_full" else deliveryTag,
+                        downloadBytes = expectedTotal,
+                        fullApkBytes = manifest.byteSize,
+                        patchBaseVersionCode = baseCode
                     )
                 )
             } catch (err: Exception) {
@@ -362,7 +459,7 @@ class AppUpdater(
         }
     }
 
-    fun startUpdateDownload() {
+    fun startUpdateDownload(forceFullApk: Boolean = false) {
         val manifest = activeManifest
         if (manifest == null) {
             checkForUpdates(isManual = true)
@@ -386,15 +483,22 @@ class AppUpdater(
             return
         }
 
+        if (forceFullApk) {
+            forceFullFallbackVersionCode = manifest.versionCode
+        }
         cancelRequested.set(false)
 
         executor.execute {
             try {
                 val updatesDir = getUpdatesDir()
                 val targetFile = resolveTargetApkFile(manifest)
+                val plan = resolveDeliveryPlan(
+                    manifest,
+                    forceFullApk = forceFullApk || forceFullFallbackVersionCode == manifest.versionCode
+                )
 
-                // Reuse already-verified cached APK if SHA-256 and archive checks still pass
-                if (targetFile.exists()) {
+                // Reuse already-verified cached APK if downloading APK update
+                if (plan !is DeliveryPlan.WebBundle && targetFile.exists()) {
                     val existingError = isValidDownloadedApk(targetFile, manifest)
                     if (existingError == null) {
                         pendingApkFile = targetFile
@@ -407,126 +511,18 @@ class AppUpdater(
 
                 cleanOldUpdates(updatesDir, targetFile.name)
 
-                emitState(
-                    UpdateStatusSnapshot(
-                        status = "downloading",
-                        isManual = true,
-                        latestVersion = manifest.versionName,
-                        latestVersionCode = manifest.versionCode,
-                        releaseNotes = manifest.releaseNotes,
-                        expectedSha256 = manifest.sha256,
-                        bytesDownloaded = 0L,
-                        totalBytes = -1L,
-                        progressPercent = 0
-                    )
-                )
-
-                val downloadResult = downloadAndHashApkFile(manifest.apkUrl, targetFile) { down, total, pct ->
-                    emitState(
-                        UpdateStatusSnapshot(
-                            status = "downloading",
-                            isManual = true,
-                            latestVersion = manifest.versionName,
-                            latestVersionCode = manifest.versionCode,
-                            releaseNotes = manifest.releaseNotes,
-                            expectedSha256 = manifest.sha256,
-                            bytesDownloaded = down,
-                            totalBytes = total,
-                            progressPercent = pct
-                        )
-                    )
-                }
-
-                when (downloadResult) {
-                    is DownloadResult.Cancelled -> {
-                        targetFile.delete()
-                        emitState(
-                            UpdateStatusSnapshot(
-                                status = "available",
-                                isManual = true,
-                                latestVersion = manifest.versionName,
-                                latestVersionCode = manifest.versionCode,
-                                releaseNotes = manifest.releaseNotes,
-                                expectedSha256 = manifest.sha256,
-                                errorCode = "download_cancelled",
-                                errorMessage = "Download cancelled; partial file removed.",
-                                isCancelled = true
-                            )
-                        )
+                when (plan) {
+                    is DeliveryPlan.WebBundle -> {
+                        executeWebBundleUpdate(manifest, plan.bundle, updatesDir)
+                        return@execute
                     }
-                    is DownloadResult.Failed -> {
-                        targetFile.delete()
-                        emitState(
-                            UpdateStatusSnapshot(
-                                status = "error",
-                                isManual = true,
-                                latestVersion = manifest.versionName,
-                                latestVersionCode = manifest.versionCode,
-                                releaseNotes = manifest.releaseNotes,
-                                expectedSha256 = manifest.sha256,
-                                errorCode = downloadResult.errorCode,
-                                errorMessage = downloadResult.message
-                            )
-                        )
+                    is DeliveryPlan.ApkDelta -> {
+                        executeDeltaApkUpdate(manifest, plan.delta, plan.installedBaseSha256, updatesDir, targetFile)
+                        return@execute
                     }
-                    is DownloadResult.Completed -> {
-                        emitState(
-                            UpdateStatusSnapshot(
-                                status = "verifying",
-                                isManual = true,
-                                latestVersion = manifest.versionName,
-                                latestVersionCode = manifest.versionCode,
-                                releaseNotes = manifest.releaseNotes,
-                                expectedSha256 = manifest.sha256,
-                                bytesDownloaded = downloadResult.bytesTotal,
-                                totalBytes = downloadResult.bytesTotal,
-                                progressPercent = 100
-                            )
-                        )
-
-                        if (!downloadResult.sha256Hex.equals(manifest.sha256, ignoreCase = true)) {
-                            downloadResult.file.delete()
-                            emitState(
-                                UpdateStatusSnapshot(
-                                    status = "error",
-                                    isManual = true,
-                                    latestVersion = manifest.versionName,
-                                    latestVersionCode = manifest.versionCode,
-                                    releaseNotes = manifest.releaseNotes,
-                                    expectedSha256 = manifest.sha256,
-                                    errorCode = "checksum_mismatch",
-                                    errorMessage = "Downloaded APK failed SHA-256 verification and was deleted for safety. Please retry."
-                                )
-                            )
-                            return@execute
-                        }
-
-                        val archiveError = verifyArchiveIdentity(
-                            downloadResult.file,
-                            manifest.versionCode,
-                            manifest.signerSha256
-                        )
-                        if (archiveError != null) {
-                            downloadResult.file.delete()
-                            emitState(
-                                UpdateStatusSnapshot(
-                                    status = "error",
-                                    isManual = true,
-                                    latestVersion = manifest.versionName,
-                                    latestVersionCode = manifest.versionCode,
-                                    releaseNotes = manifest.releaseNotes,
-                                    expectedSha256 = manifest.sha256,
-                                    errorCode = archiveError.errorCode,
-                                    errorMessage = archiveError.message,
-                                    updateSource = "in_app_manifest",
-                                    releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl()
-                                )
-                            )
-                            return@execute
-                        }
-
-                        pendingApkFile = downloadResult.file
-                        proceedToInstallerGate(downloadResult.file, manifest, isManual = true)
+                    is DeliveryPlan.ApkFull -> {
+                        executeFullApkDownload(manifest, targetFile)
+                        return@execute
                     }
                 }
             } catch (err: Exception) {
@@ -543,6 +539,590 @@ class AppUpdater(
                 isBusy.set(false)
             }
         }
+    }
+
+    private fun executeWebBundleUpdate(
+        manifest: ReleaseManifest,
+        bundle: WebBundleDescriptor,
+        updatesDir: File
+    ) {
+        val zipFile = File(updatesDir, "web-bundle-v${bundle.versionCode}.zip")
+        val releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl()
+
+        emitState(
+            createBaseSnapshot(status = "downloading", isManual = true).copy(
+                latestVersion = manifest.versionName,
+                latestVersionCode = manifest.versionCode,
+                releaseNotes = manifest.releaseNotes,
+                expectedSha256 = bundle.sha256,
+                bytesDownloaded = 0L,
+                totalBytes = bundle.byteSize,
+                progressPercent = 0,
+                updateSource = "in_app_manifest",
+                releaseUrl = releaseUrl,
+                updateDelivery = "web_bundle",
+                downloadBytes = bundle.byteSize,
+                fullApkBytes = manifest.byteSize
+            )
+        )
+
+        val dlResult = downloadAndHashFile(
+            bundle.url,
+            zipFile,
+            expectedTotalBytes = bundle.byteSize
+        ) { down, total, pct ->
+            emitState(
+                createBaseSnapshot(status = "downloading", isManual = true).copy(
+                    latestVersion = manifest.versionName,
+                    latestVersionCode = manifest.versionCode,
+                    releaseNotes = manifest.releaseNotes,
+                    expectedSha256 = bundle.sha256,
+                    bytesDownloaded = down,
+                    totalBytes = total,
+                    progressPercent = pct,
+                    updateSource = "in_app_manifest",
+                    releaseUrl = releaseUrl,
+                    updateDelivery = "web_bundle",
+                    downloadBytes = total,
+                    fullApkBytes = manifest.byteSize
+                )
+            )
+        }
+
+        when (dlResult) {
+            is DownloadResult.Cancelled -> {
+                zipFile.delete()
+                emitState(
+                    createBaseSnapshot(status = "available", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = bundle.sha256,
+                        totalBytes = bundle.byteSize,
+                        errorCode = "download_cancelled",
+                        errorMessage = "Download cancelled; partial file removed.",
+                        isCancelled = true,
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "web_bundle",
+                        downloadBytes = bundle.byteSize,
+                        fullApkBytes = manifest.byteSize
+                    )
+                )
+                return
+            }
+            is DownloadResult.Failed -> {
+                zipFile.delete()
+                forceFullFallbackVersionCode = manifest.versionCode
+                emitState(
+                    createBaseSnapshot(status = "error", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = manifest.sha256,
+                        errorCode = "patch_fallback_available",
+                        errorMessage = "${dlResult.message} You can retry using the full APK.",
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "apk_full",
+                        downloadBytes = manifest.byteSize,
+                        fullApkBytes = manifest.byteSize
+                    )
+                )
+                return
+            }
+            is DownloadResult.Completed -> {
+                emitState(
+                    createBaseSnapshot(status = "verifying", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = bundle.sha256,
+                        bytesDownloaded = dlResult.bytesTotal,
+                        totalBytes = dlResult.bytesTotal,
+                        progressPercent = 100,
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "web_bundle",
+                        downloadBytes = dlResult.bytesTotal,
+                        fullApkBytes = manifest.byteSize
+                    )
+                )
+
+                val installResult = WebOtaStore.installBundleZip(
+                    context = context,
+                    zipFile = dlResult.file,
+                    expectedSha256 = bundle.sha256,
+                    versionCode = bundle.versionCode,
+                    versionName = bundle.versionName,
+                    nativeFingerprint = bundle.nativeFingerprint
+                )
+                dlResult.file.delete()
+
+                installResult.fold(
+                    onSuccess = { activeInfo ->
+                        emitState(
+                            createBaseSnapshot(status = "ready", isManual = true).copy(
+                                currentVersion = activeInfo.versionName,
+                                currentVersionCode = activeInfo.versionCode,
+                                latestVersion = manifest.versionName,
+                                latestVersionCode = manifest.versionCode,
+                                releaseNotes = manifest.releaseNotes,
+                                expectedSha256 = bundle.sha256,
+                                installerMode = "web_reload",
+                                bytesDownloaded = dlResult.bytesTotal,
+                                totalBytes = dlResult.bytesTotal,
+                                progressPercent = 100,
+                                updateSource = "in_app_manifest",
+                                releaseUrl = releaseUrl,
+                                updateDelivery = "web_bundle",
+                                downloadBytes = dlResult.bytesTotal,
+                                fullApkBytes = manifest.byteSize
+                            )
+                        )
+                    },
+                    onFailure = { err ->
+                        forceFullFallbackVersionCode = manifest.versionCode
+                        emitState(
+                            createBaseSnapshot(status = "error", isManual = true).copy(
+                                latestVersion = manifest.versionName,
+                                latestVersionCode = manifest.versionCode,
+                                releaseNotes = manifest.releaseNotes,
+                                expectedSha256 = manifest.sha256,
+                                errorCode = "patch_fallback_available",
+                                errorMessage = "${err.localizedMessage ?: "Web bundle verification failed."} You can install the full APK instead.",
+                                updateSource = "in_app_manifest",
+                                releaseUrl = releaseUrl,
+                                updateDelivery = "apk_full",
+                                downloadBytes = manifest.byteSize,
+                                fullApkBytes = manifest.byteSize
+                            )
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    private fun executeDeltaApkUpdate(
+        manifest: ReleaseManifest,
+        delta: DeltaPatchDescriptor,
+        installedBaseSha256: String,
+        updatesDir: File,
+        targetApkFile: File
+    ) {
+        val patchFile = File(updatesDir, "delta-v${delta.baseVersionCode}-to-v${manifest.versionCode}.gmsdelta")
+        val releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl()
+
+        emitState(
+            createBaseSnapshot(status = "downloading", isManual = true).copy(
+                latestVersion = manifest.versionName,
+                latestVersionCode = manifest.versionCode,
+                releaseNotes = manifest.releaseNotes,
+                expectedSha256 = manifest.sha256,
+                bytesDownloaded = 0L,
+                totalBytes = delta.byteSize,
+                progressPercent = 0,
+                updateSource = "in_app_manifest",
+                releaseUrl = releaseUrl,
+                updateDelivery = "apk_delta",
+                downloadBytes = delta.byteSize,
+                fullApkBytes = manifest.byteSize,
+                patchBaseVersionCode = delta.baseVersionCode
+            )
+        )
+
+        val dlResult = downloadAndHashFile(
+            delta.url,
+            patchFile,
+            expectedTotalBytes = delta.byteSize
+        ) { down, total, pct ->
+            emitState(
+                createBaseSnapshot(status = "downloading", isManual = true).copy(
+                    latestVersion = manifest.versionName,
+                    latestVersionCode = manifest.versionCode,
+                    releaseNotes = manifest.releaseNotes,
+                    expectedSha256 = manifest.sha256,
+                    bytesDownloaded = down,
+                    totalBytes = total,
+                    progressPercent = pct,
+                    updateSource = "in_app_manifest",
+                    releaseUrl = releaseUrl,
+                    updateDelivery = "apk_delta",
+                    downloadBytes = total,
+                    fullApkBytes = manifest.byteSize,
+                    patchBaseVersionCode = delta.baseVersionCode
+                )
+            )
+        }
+
+        when (dlResult) {
+            is DownloadResult.Cancelled -> {
+                patchFile.delete()
+                emitState(
+                    createBaseSnapshot(status = "available", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = manifest.sha256,
+                        totalBytes = delta.byteSize,
+                        errorCode = "download_cancelled",
+                        errorMessage = "Download cancelled; partial patch removed.",
+                        isCancelled = true,
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "apk_delta",
+                        downloadBytes = delta.byteSize,
+                        fullApkBytes = manifest.byteSize,
+                        patchBaseVersionCode = delta.baseVersionCode
+                    )
+                )
+                return
+            }
+            is DownloadResult.Failed -> {
+                patchFile.delete()
+                forceFullFallbackVersionCode = manifest.versionCode
+                emitState(
+                    createBaseSnapshot(status = "error", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = manifest.sha256,
+                        errorCode = "patch_fallback_available",
+                        errorMessage = "${dlResult.message} Download the full APK to continue.",
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "apk_full",
+                        downloadBytes = manifest.byteSize,
+                        fullApkBytes = manifest.byteSize
+                    )
+                )
+                return
+            }
+            is DownloadResult.Completed -> {
+                if (!dlResult.sha256Hex.equals(delta.sha256, ignoreCase = true)) {
+                    dlResult.file.delete()
+                    forceFullFallbackVersionCode = manifest.versionCode
+                    emitState(
+                        createBaseSnapshot(status = "error", isManual = true).copy(
+                            latestVersion = manifest.versionName,
+                            latestVersionCode = manifest.versionCode,
+                            releaseNotes = manifest.releaseNotes,
+                            expectedSha256 = manifest.sha256,
+                            errorCode = "patch_fallback_available",
+                            errorMessage = "Delta patch checksum mismatch; deleted for safety. You can fall back to the full APK.",
+                            updateSource = "in_app_manifest",
+                            releaseUrl = releaseUrl,
+                            updateDelivery = "apk_full",
+                            downloadBytes = manifest.byteSize,
+                            fullApkBytes = manifest.byteSize
+                        )
+                    )
+                    return
+                }
+
+                emitState(
+                    createBaseSnapshot(status = "verifying", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = manifest.sha256,
+                        bytesDownloaded = dlResult.bytesTotal,
+                        totalBytes = dlResult.bytesTotal,
+                        progressPercent = 10,
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "apk_delta",
+                        downloadBytes = dlResult.bytesTotal,
+                        fullApkBytes = manifest.byteSize,
+                        patchBaseVersionCode = delta.baseVersionCode
+                    )
+                )
+
+                val baseApkFile = File(context.applicationInfo.sourceDir)
+                val patchResult = GmsDeltaPatcher.applyPatch(
+                    baseApkFile = baseApkFile,
+                    patchFile = dlResult.file,
+                    targetApkFile = targetApkFile,
+                    installedBaseSha256 = installedBaseSha256,
+                    expectedTargetSha256 = manifest.sha256
+                ) { written, totalTarget ->
+                    val pct = if (totalTarget > 0L) {
+                        ((written * 100L) / totalTarget).toInt().coerceIn(10, 99)
+                    } else 50
+                    emitState(
+                        createBaseSnapshot(status = "verifying", isManual = true).copy(
+                            latestVersion = manifest.versionName,
+                            latestVersionCode = manifest.versionCode,
+                            releaseNotes = manifest.releaseNotes,
+                            expectedSha256 = manifest.sha256,
+                            bytesDownloaded = dlResult.bytesTotal,
+                            totalBytes = dlResult.bytesTotal,
+                            progressPercent = pct,
+                            updateSource = "in_app_manifest",
+                            releaseUrl = releaseUrl,
+                            updateDelivery = "apk_delta",
+                            downloadBytes = dlResult.bytesTotal,
+                            fullApkBytes = manifest.byteSize,
+                            patchBaseVersionCode = delta.baseVersionCode
+                        )
+                    )
+                }
+                dlResult.file.delete()
+
+                val assembledFile = patchResult.getOrElse { err ->
+                    targetApkFile.delete()
+                    forceFullFallbackVersionCode = manifest.versionCode
+                    emitState(
+                        createBaseSnapshot(status = "error", isManual = true).copy(
+                            latestVersion = manifest.versionName,
+                            latestVersionCode = manifest.versionCode,
+                            releaseNotes = manifest.releaseNotes,
+                            expectedSha256 = manifest.sha256,
+                            errorCode = "patch_fallback_available",
+                            errorMessage = "Delta reconstruction failed (${err.localizedMessage ?: "base mismatch"}). Use full APK download instead.",
+                            updateSource = "in_app_manifest",
+                            releaseUrl = releaseUrl,
+                            updateDelivery = "apk_full",
+                            downloadBytes = manifest.byteSize,
+                            fullApkBytes = manifest.byteSize
+                        )
+                    )
+                    return
+                }
+
+                val archiveError = verifyArchiveIdentity(
+                    assembledFile,
+                    manifest.versionCode,
+                    manifest.signerSha256
+                )
+                if (archiveError != null) {
+                    assembledFile.delete()
+                    emitState(
+                        createBaseSnapshot(status = "error", isManual = true).copy(
+                            latestVersion = manifest.versionName,
+                            latestVersionCode = manifest.versionCode,
+                            releaseNotes = manifest.releaseNotes,
+                            expectedSha256 = manifest.sha256,
+                            errorCode = archiveError.errorCode,
+                            errorMessage = archiveError.message,
+                            updateSource = "in_app_manifest",
+                            releaseUrl = releaseUrl,
+                            updateDelivery = "apk_delta",
+                            downloadBytes = dlResult.bytesTotal,
+                            fullApkBytes = manifest.byteSize
+                        )
+                    )
+                    return
+                }
+
+                pendingApkFile = assembledFile
+                proceedToInstallerGate(assembledFile, manifest, isManual = true)
+            }
+        }
+    }
+
+    private fun executeFullApkDownload(manifest: ReleaseManifest, targetFile: File) {
+        val releaseUrl = manifest.releaseUrl ?: defaultGitHubReleasesUrl()
+        emitState(
+            createBaseSnapshot(status = "downloading", isManual = true).copy(
+                latestVersion = manifest.versionName,
+                latestVersionCode = manifest.versionCode,
+                releaseNotes = manifest.releaseNotes,
+                expectedSha256 = manifest.sha256,
+                bytesDownloaded = 0L,
+                totalBytes = manifest.byteSize,
+                progressPercent = 0,
+                updateSource = "in_app_manifest",
+                releaseUrl = releaseUrl,
+                updateDelivery = "apk_full",
+                downloadBytes = manifest.byteSize,
+                fullApkBytes = manifest.byteSize
+            )
+        )
+
+        val downloadResult = downloadAndHashFile(
+            manifest.apkUrl,
+            targetFile,
+            expectedTotalBytes = manifest.byteSize
+        ) { down, total, pct ->
+            emitState(
+                createBaseSnapshot(status = "downloading", isManual = true).copy(
+                    latestVersion = manifest.versionName,
+                    latestVersionCode = manifest.versionCode,
+                    releaseNotes = manifest.releaseNotes,
+                    expectedSha256 = manifest.sha256,
+                    bytesDownloaded = down,
+                    totalBytes = total,
+                    progressPercent = pct,
+                    updateSource = "in_app_manifest",
+                    releaseUrl = releaseUrl,
+                    updateDelivery = "apk_full",
+                    downloadBytes = total,
+                    fullApkBytes = manifest.byteSize
+                )
+            )
+        }
+
+        when (downloadResult) {
+            is DownloadResult.Cancelled -> {
+                targetFile.delete()
+                emitState(
+                    createBaseSnapshot(status = "available", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = manifest.sha256,
+                        totalBytes = manifest.byteSize,
+                        errorCode = "download_cancelled",
+                        errorMessage = "Download cancelled; partial file removed.",
+                        isCancelled = true,
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "apk_full",
+                        downloadBytes = manifest.byteSize,
+                        fullApkBytes = manifest.byteSize
+                    )
+                )
+            }
+            is DownloadResult.Failed -> {
+                targetFile.delete()
+                emitState(
+                    createBaseSnapshot(status = "error", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = manifest.sha256,
+                        errorCode = downloadResult.errorCode,
+                        errorMessage = downloadResult.message,
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "apk_full",
+                        downloadBytes = manifest.byteSize,
+                        fullApkBytes = manifest.byteSize
+                    )
+                )
+            }
+            is DownloadResult.Completed -> {
+                emitState(
+                    createBaseSnapshot(status = "verifying", isManual = true).copy(
+                        latestVersion = manifest.versionName,
+                        latestVersionCode = manifest.versionCode,
+                        releaseNotes = manifest.releaseNotes,
+                        expectedSha256 = manifest.sha256,
+                        bytesDownloaded = downloadResult.bytesTotal,
+                        totalBytes = downloadResult.bytesTotal,
+                        progressPercent = 100,
+                        updateSource = "in_app_manifest",
+                        releaseUrl = releaseUrl,
+                        updateDelivery = "apk_full",
+                        downloadBytes = downloadResult.bytesTotal,
+                        fullApkBytes = manifest.byteSize
+                    )
+                )
+
+                if (!downloadResult.sha256Hex.equals(manifest.sha256, ignoreCase = true)) {
+                    downloadResult.file.delete()
+                    emitState(
+                        createBaseSnapshot(status = "error", isManual = true).copy(
+                            latestVersion = manifest.versionName,
+                            latestVersionCode = manifest.versionCode,
+                            releaseNotes = manifest.releaseNotes,
+                            expectedSha256 = manifest.sha256,
+                            errorCode = "checksum_mismatch",
+                            errorMessage = "Downloaded APK failed SHA-256 verification and was deleted for safety. Please retry.",
+                            updateSource = "in_app_manifest",
+                            releaseUrl = releaseUrl,
+                            updateDelivery = "apk_full",
+                            downloadBytes = manifest.byteSize,
+                            fullApkBytes = manifest.byteSize
+                        )
+                    )
+                    return
+                }
+
+                val archiveError = verifyArchiveIdentity(
+                    downloadResult.file,
+                    manifest.versionCode,
+                    manifest.signerSha256
+                )
+                if (archiveError != null) {
+                    downloadResult.file.delete()
+                    emitState(
+                        createBaseSnapshot(status = "error", isManual = true).copy(
+                            latestVersion = manifest.versionName,
+                            latestVersionCode = manifest.versionCode,
+                            releaseNotes = manifest.releaseNotes,
+                            expectedSha256 = manifest.sha256,
+                            errorCode = archiveError.errorCode,
+                            errorMessage = archiveError.message,
+                            updateSource = "in_app_manifest",
+                            releaseUrl = releaseUrl,
+                            updateDelivery = "apk_full",
+                            downloadBytes = manifest.byteSize,
+                            fullApkBytes = manifest.byteSize
+                        )
+                    )
+                    return
+                }
+
+                pendingApkFile = downloadResult.file
+                proceedToInstallerGate(downloadResult.file, manifest, isManual = true)
+            }
+        }
+    }
+
+    private fun resolveDeliveryPlan(manifest: ReleaseManifest, forceFullApk: Boolean): DeliveryPlan {
+        if (!forceFullApk && manifest.webBundle != null) {
+            val wb = manifest.webBundle
+            val currentFp = BuildConfig.NATIVE_FINGERPRINT.trim().lowercase()
+            val effectiveCurCode = effectiveCurrentVersionCode()
+            if (
+                currentFp.isNotEmpty() &&
+                wb.nativeFingerprint.equals(currentFp, ignoreCase = true) &&
+                BuildConfig.VERSION_CODE >= wb.minNativeVersionCode &&
+                wb.versionCode > effectiveCurCode
+            ) {
+                return DeliveryPlan.WebBundle(wb)
+            }
+        }
+
+        if (!forceFullApk && manifest.versionCode > BuildConfig.VERSION_CODE && manifest.deltas.isNotEmpty()) {
+            val installedSha = computeInstalledApkSha256()
+            if (installedSha != null) {
+                val matched = manifest.deltas.firstOrNull { delta ->
+                    delta.baseVersionCode == BuildConfig.VERSION_CODE &&
+                        delta.baseSha256.equals(installedSha, ignoreCase = true) &&
+                        (manifest.byteSize <= 0L || delta.byteSize < manifest.byteSize)
+                }
+                if (matched != null) {
+                    return DeliveryPlan.ApkDelta(matched, installedSha)
+                }
+            }
+        }
+
+        return DeliveryPlan.ApkFull
+    }
+
+    private fun computeInstalledApkSha256(): String? {
+        val sourcePath = context.applicationInfo?.sourceDir ?: return null
+        val apkFile = File(sourcePath)
+        if (!apkFile.isFile) return null
+
+        val cacheKey = "${apkFile.absolutePath}|${apkFile.length()}|${apkFile.lastModified()}"
+        val prefs = context.getSharedPreferences("app_updater_prefs", Context.MODE_PRIVATE)
+        val cachedKey = prefs.getString("installed_apk_key", null)
+        val cachedSha = prefs.getString("installed_apk_sha256", null)
+        if (cachedKey == cacheKey && !cachedSha.isNullOrBlank() && SHA256_REGEX.matches(cachedSha)) {
+            return cachedSha.lowercase()
+        }
+
+        val computed = computeFileSha256(apkFile)?.lowercase() ?: return null
+        prefs.edit()
+            .putString("installed_apk_key", cacheKey)
+            .putString("installed_apk_sha256", computed)
+            .apply()
+        return computed
     }
 
     fun cancelDownload() {
@@ -610,24 +1190,23 @@ class AppUpdater(
     ) {
         if (canRequestInstalls()) {
             emitState(
-                UpdateStatusSnapshot(
-                    status = "ready",
-                    isManual = isManual,
+                createBaseSnapshot(status = "ready", isManual = isManual).copy(
                     latestVersion = manifest.versionName,
                     latestVersionCode = manifest.versionCode,
                     releaseNotes = manifest.releaseNotes,
                     expectedSha256 = manifest.sha256,
                     bytesDownloaded = apkFile.length(),
                     totalBytes = apkFile.length(),
-                    progressPercent = 100
+                    progressPercent = 100,
+                    updateDelivery = snapshot.updateDelivery,
+                    downloadBytes = snapshot.downloadBytes.takeIf { it > 0 } ?: apkFile.length(),
+                    fullApkBytes = manifest.byteSize
                 )
             )
             mainHandler.post { launchInstallerWithFallback(apkFile) }
         } else {
             emitState(
-                UpdateStatusSnapshot(
-                    status = "permission_required",
-                    isManual = isManual,
+                createBaseSnapshot(status = "permission_required", isManual = isManual).copy(
                     latestVersion = manifest.versionName,
                     latestVersionCode = manifest.versionCode,
                     releaseNotes = manifest.releaseNotes,
@@ -636,7 +1215,10 @@ class AppUpdater(
                     totalBytes = apkFile.length(),
                     progressPercent = 100,
                     errorCode = "permission_denied",
-                    errorMessage = "Allow Grandmaster Studio to install unknown apps so Android can apply this update."
+                    errorMessage = "Allow Grandmaster Studio to install unknown apps so Android can apply this update.",
+                    updateDelivery = snapshot.updateDelivery,
+                    downloadBytes = snapshot.downloadBytes.takeIf { it > 0 } ?: apkFile.length(),
+                    fullApkBytes = manifest.byteSize
                 )
             )
         }
@@ -874,6 +1456,9 @@ class AppUpdater(
         val rawSignerSha256 = json.optString("signerSha256", "").trim().replace(":", "").lowercase()
         val signerSha256 = rawSignerSha256.takeIf { it.isNotEmpty() }
         val notes = json.optString("notes", "").ifBlank { json.optString("releaseNotes", "") }.trim()
+        val byteSize = json.optLong("apkBytes", json.optLong("byteSize", -1L))
+        val rawNativeFp = json.optString("nativeFingerprint", "").trim().lowercase()
+        val nativeFp = rawNativeFp.takeIf { SHA256_REGEX.matches(it) }
 
         if (versionCode <= 0 || versionName.isEmpty()) {
             return ManifestLookupResult.Failure(
@@ -900,6 +1485,69 @@ class AppUpdater(
             )
         }
 
+        val parsedWebBundle = json.optJSONObject("webBundle")?.let { wb ->
+            val wbCode = wb.optInt("versionCode", versionCode)
+            val wbName = wb.optString("versionName", versionName).trim().ifEmpty { versionName }
+            val wbUrl = wb.optString("url", "").trim()
+            val wbSha = wb.optString("sha256", "").trim().lowercase()
+            val wbBytes = wb.optLong("byteSize", -1L)
+            val wbMinNative = wb.optInt("minNativeVersionCode", 1)
+            val wbFp = wb.optString("nativeFingerprint", rawNativeFp).trim().lowercase()
+            if (
+                wbCode > 0 &&
+                wbBytes > 0L &&
+                isTrustedDownloadUrl(wbUrl) &&
+                SHA256_REGEX.matches(wbSha) &&
+                SHA256_REGEX.matches(wbFp)
+            ) {
+                WebBundleDescriptor(
+                    versionCode = wbCode,
+                    versionName = wbName,
+                    url = wbUrl,
+                    sha256 = wbSha,
+                    byteSize = wbBytes,
+                    minNativeVersionCode = wbMinNative,
+                    nativeFingerprint = wbFp
+                )
+            } else {
+                null
+            }
+        }
+
+        val parsedDeltas = buildList {
+            val arr = json.optJSONArray("deltas")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val d = arr.optJSONObject(i) ?: continue
+                    val baseCode = d.optInt("baseVersionCode", -1)
+                    val baseName = d.optString("baseVersionName", "").trim()
+                    val baseSha = d.optString("baseSha256", "").trim().lowercase()
+                    val dUrl = d.optString("url", "").trim()
+                    val dSha = d.optString("sha256", "").trim().lowercase()
+                    val dBytes = d.optLong("byteSize", -1L)
+                    if (
+                        baseCode > 0 &&
+                        baseCode < versionCode &&
+                        dBytes > 0L &&
+                        SHA256_REGEX.matches(baseSha) &&
+                        isTrustedDownloadUrl(dUrl) &&
+                        SHA256_REGEX.matches(dSha)
+                    ) {
+                        add(
+                            DeltaPatchDescriptor(
+                                baseVersionCode = baseCode,
+                                baseVersionName = baseName,
+                                baseSha256 = baseSha,
+                                url = dUrl,
+                                sha256 = dSha,
+                                byteSize = dBytes
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
         return ManifestLookupResult.Found(
             ReleaseManifest(
                 versionCode = versionCode,
@@ -908,7 +1556,11 @@ class AppUpdater(
                 sha256 = sha256,
                 releaseNotes = notes,
                 signerSha256 = signerSha256,
-                releaseUrl = defaultGitHubReleasesUrl()
+                releaseUrl = defaultGitHubReleasesUrl(),
+                byteSize = byteSize,
+                nativeFingerprint = nativeFp,
+                webBundle = parsedWebBundle,
+                deltas = parsedDeltas
             )
         )
     }
@@ -1171,9 +1823,10 @@ class AppUpdater(
         }
     }
 
-    private fun downloadAndHashApkFile(
+    private fun downloadAndHashFile(
         apkUrl: String,
         targetFile: File,
+        expectedTotalBytes: Long = -1L,
         onProgress: (bytesDownloaded: Long, totalBytes: Long, percent: Int) -> Unit
     ): DownloadResult {
         val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
@@ -1184,23 +1837,23 @@ class AppUpdater(
         val (conn, connErr) = try {
             openTrustedConnection(apkUrl)
         } catch (err: Exception) {
-            return DownloadResult.Failed("network_error", err.localizedMessage ?: "Failed to connect to APK host.")
+            return DownloadResult.Failed("network_error", err.localizedMessage ?: "Failed to connect to download host.")
         }
         if (conn == null) {
             val isTrustIssue = connErr?.contains("verification", ignoreCase = true) == true
             return DownloadResult.Failed(
                 if (isTrustIssue) "untrusted_url" else "network_error",
-                connErr ?: "Could not open trusted APK download connection."
+                connErr ?: "Could not open trusted update download connection."
             )
         }
 
         return try {
             val code = conn.responseCode
             if (code !in 200..299) {
-                return DownloadResult.Failed("network_error", "APK download returned HTTP $code.")
+                return DownloadResult.Failed("network_error", "Update download returned HTTP $code.")
             }
 
-            val totalBytes = conn.contentLengthLong
+            val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: expectedTotalBytes
             var downloadedBytes = 0L
             var lastReportedPct = -1
             var lastReportedTime = 0L

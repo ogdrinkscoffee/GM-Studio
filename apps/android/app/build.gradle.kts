@@ -13,6 +13,11 @@ val resolvedGithubRepo = (
         ?: System.getenv("GITHUB_REPOSITORY")?.takeIf { it.isNotBlank() }
         ?: "ogdrinkscoffee/GM-Studio"
     ).replace("\"", "")
+val resolvedNativeFingerprint = (
+    (project.findProperty("nativeFingerprint") as String?)?.takeIf { it.isNotBlank() }
+        ?: System.getenv("NATIVE_FINGERPRINT")?.takeIf { it.isNotBlank() }
+        ?: ""
+    ).trim().lowercase().replace("\"", "")
 val resolvedWebAppUrl = (
     (project.findProperty("webAppUrl") as String?)?.takeIf { it.isNotBlank() }
         ?: System.getenv("VITE_WEB_APP_URL")?.takeIf { it.isNotBlank() }
@@ -109,6 +114,11 @@ android {
             "String",
             "PRE_WEB_APP_HOST",
             "\"$preWebAppHost\""
+        )
+        buildConfigField(
+            "String",
+            "NATIVE_FINGERPRINT",
+            "\"$resolvedNativeFingerprint\""
         )
     }
 

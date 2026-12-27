@@ -420,9 +420,19 @@ class MainActivity : ComponentActivity() {
             .setDomain(APP_HOST)
             .addPathHandler("/") { path ->
                 val cleanPath = path.trimStart('/').ifEmpty { "index.html" }
+                val otaStream = WebOtaStore.openAssetStream(this, cleanPath)
+                if (otaStream != null) {
+                    val mime = resolveMimeType(cleanPath) ?: "application/octet-stream"
+                    return@addPathHandler WebResourceResponse(mime, null, otaStream)
+                }
+
                 var response = assetsHandler.handle(cleanPath)
                 var servedPath = cleanPath
                 if ((response == null || response.data == null) && !cleanPath.contains('.')) {
+                    val otaIndex = WebOtaStore.openAssetStream(this, "index.html")
+                    if (otaIndex != null) {
+                        return@addPathHandler WebResourceResponse("text/html", null, otaIndex)
+                    }
                     response = assetsHandler.handle("index.html")
                     servedPath = "index.html"
                 }
@@ -790,7 +800,20 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun startApkUpdateDownload() {
-            appUpdater.startUpdateDownload()
+            appUpdater.startUpdateDownload(forceFullApk = false)
+        }
+
+        @JavascriptInterface
+        fun startFullApkFallbackDownload() {
+            appUpdater.startUpdateDownload(forceFullApk = true)
+        }
+
+        @JavascriptInterface
+        fun reloadUpdatedApp() {
+            runOnUiThread {
+                webView.clearCache(false)
+                webView.loadUrl(START_URL)
+            }
         }
 
         @JavascriptInterface

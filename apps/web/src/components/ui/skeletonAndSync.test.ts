@@ -280,6 +280,76 @@ test('AndroidUpdateBanner visibility and determinate download bar vs skeleton st
   );
   assert.match(conflictHtml, /data-testid="apk-error-open-release"/);
   assert.match(conflictHtml, /Open Release/);
+
+  const webUpdateHtml = render(
+    React.createElement(AndroidUpdateBannerModal, {
+      state: {
+        ...baseState,
+        status: 'available',
+        latestVersion: '1.2.40',
+        latestVersionCode: 240,
+        updateSource: 'in_app_manifest',
+        updateDelivery: 'web_bundle',
+        downloadBytes: 2_500_000,
+        fullApkBytes: 250_000_000,
+        totalBytes: 2_500_000
+      }
+    })
+  );
+  assert.match(webUpdateHtml, /Web update/);
+  assert.match(webUpdateHtml, /2\.4 MB · saves 236\.0 MB/);
+  assert.match(webUpdateHtml, /Update \(2\.4 MB\)/);
+
+  const deltaUpdateHtml = render(
+    React.createElement(AndroidUpdateBannerModal, {
+      state: {
+        ...baseState,
+        status: 'available',
+        latestVersion: '1.2.41',
+        latestVersionCode: 241,
+        updateSource: 'in_app_manifest',
+        updateDelivery: 'apk_delta',
+        downloadBytes: 4_200_000,
+        fullApkBytes: 250_000_000,
+        totalBytes: 4_200_000,
+        patchBaseVersionCode: 240
+      }
+    })
+  );
+  assert.match(deltaUpdateHtml, /Delta patch/);
+  assert.match(deltaUpdateHtml, /4\.0 MB · saves 234\.4 MB/);
+
+  const webReadyHtml = render(
+    React.createElement(AndroidUpdateBannerModal, {
+      state: {
+        ...baseState,
+        status: 'ready',
+        latestVersion: '1.2.40',
+        latestVersionCode: 240,
+        installerMode: 'web_reload',
+        updateDelivery: 'web_bundle'
+      }
+    })
+  );
+  assert.match(webReadyHtml, /Web update ready/);
+  assert.match(webReadyHtml, /data-testid="apk-web-reload-btn"/);
+  assert.match(webReadyHtml, /Reload Now/);
+
+  const fallbackErrorHtml = render(
+    React.createElement(AndroidUpdateBannerModal, {
+      state: {
+        ...baseState,
+        status: 'error',
+        isManual: true,
+        errorCode: 'patch_fallback_available',
+        errorMessage: 'Delta reconstruction failed.',
+        updateDelivery: 'apk_full',
+        fullApkBytes: 250_000_000
+      }
+    })
+  );
+  assert.match(fallbackErrorHtml, /data-testid="apk-full-fallback-btn"/);
+  assert.match(fallbackErrorHtml, /Full APK \(238\.4 MB\)/);
 });
 
 test('resolveBoardFlippedForMatch orients resumed and started games to the player side', () => {
