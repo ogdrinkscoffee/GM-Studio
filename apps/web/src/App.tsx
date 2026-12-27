@@ -9,7 +9,7 @@ import {
   OpponentMode,
   CoachId
 } from './types/chess';
-import { LegalTab } from './components/LegalModal';
+import type { LegalTab } from './components/LegalModal';
 import { SearchActionTarget } from './engine/globalSearch';
 import { hasOpenModalDialog, resolveGlobalNavigationShortcut } from './engine/keyboardShortcuts';
 import { setEngineRuntimeOptions, warmUpEngine } from './engine/engineClient';
@@ -27,7 +27,7 @@ import {
 import { ENDGAME_PROGRESS_KEY } from './engine/endgameDrills';
 import { OPENING_PROGRESS_KEY } from './engine/openingRepertoire';
 import { DAILY_STREAK_STORAGE_KEY, VISION_BEST_STORAGE_KEY } from './engine/dailyPuzzleStreak';
-import { COURSES_PROGRESS_KEY } from './engine/courses';
+import { COURSES_PROGRESS_KEY } from './engine/courseMeta';
 import { PUZZLE_GLICKO2_STORAGE_KEY, loadPuzzleGlicko2State } from './engine/puzzleMeta';
 import { AdaptivePosture, DEFEATED_BOTS_STORAGE_KEY } from './engine/adaptiveBot';
 import { DASHBOARD_SEEN_RATINGS_KEY } from './components/DashboardView';
@@ -41,15 +41,10 @@ import {
   getActiveLocalSession
 } from './services/localAuthService';
 import {
-  formatFirebaseSyncError,
-  subscribeFirebaseAuthState
-} from './services/firebaseClient';
-import {
   CLOUD_SYNC_META_KEY,
   loadSyncStatusMeta,
-  saveSyncStatusMeta,
-  syncAllStudioDataWithCloud
-} from './services/firebaseSyncService';
+  saveSyncStatusMeta
+} from './services/syncMeta';
 import { CLOUD_MERGED_UID_KEY } from './engine/cloudSyncMerge';
 import {
   SRS_CARDS_STORAGE_KEY,
@@ -73,6 +68,7 @@ import {
   QuickPlayRequest
 } from './components/AppViewProps';
 import { DesktopView } from './components/DesktopView';
+import { OfflineSyncBanner } from './components/OfflineSyncBanner';
 import { AndroidUpdateBanner } from './components/AndroidUpdateBanner';
 import { TournamentMatchLaunch } from './components/TournamentView';
 import { isOfflineAndroidApkRuntime, syncAndroidSystemBars } from './utils/androidBridge';
@@ -114,6 +110,12 @@ const DEFAULT_SETTINGS: UserSettings = {
   moveImpactFx: 'subtle',
   hapticsEnabled: true,
   batterySaver: false,
+  motionPreset: 'subtle',
+  wallpaperEffect: 'auto',
+  wallpaperIntensity: 65,
+  enable3dTilt: true,
+  enableParallax: true,
+  enableFilmGrain: true,
   evalBarPosition: 'left',
   boardSize: 100,
   showLiveEval: true,
@@ -449,6 +451,7 @@ export default function App() {
     prevHeaderRapidEloRef.current = endVal;
     const reduced =
       profile.settings.batterySaver ||
+      profile.settings.motionPreset === 'off' ||
       (typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -463,7 +466,7 @@ export default function App() {
       onComplete: () => setDisplayHeaderRapidElo(endVal)
     });
     return () => controls.stop();
-  }, [profile.ratings.rapid, profile.settings.batterySaver]);
+  }, [profile.ratings.rapid, profile.settings.batterySaver, profile.settings.motionPreset]);
 
   useEffect(() => {
     const id = window.setTimeout(warmUpEngine, 1500);
@@ -499,46 +502,60 @@ export default function App() {
       cloudSyncBusyRef.current = true;
       setCloudSyncStatus(prev => ({ ...prev, enabled: true, syncing: true, error: null }));
       try {
-        const res = await syncAllStudioDataWithCloud({
-          uid,
-          googleDisplayName: opts?.displayNameOverride ?? authUser?.displayName ?? null,
-          googleEmail: opts?.emailOverride ?? authUser?.email ?? null,
-          localProfile: profileRef.current,
-          localMatches: matchesRef.current,
-          defaultSettings: DEFAULT_SETTINGS,
-          strategy: 'merge'
-        });
-
-        suppressProfileBroadcastRef.current = true;
-        setProfile({
-          ...res.mergedProfile,
-          settings: normalizeThemeSettings({
-            ...DEFAULT_SETTINGS,
-            ...res.mergedProfile.settings
-          })
-        });
-        matchesModifiedLocallyRef.current = true;
-        setMatches(res.mergedMatches);
+        const [{ syncAllStudioDataWithCloud }, { formatFirebaseSyncError }] = await Promise.all([
+          import('./services/firebaseSyncService'),
+          import('./services/firebaseClient')
+        ]);
         try {
-          localStorage.setItem(CLOUD_MERGED_UID_KEY, uid);
-        } catch {
-          // ignore storage quota errors
+          const res = await syncAllStudioDataWithCloud({
+            uid,
+            googleDisplayName: opts?.displayNameOverride ?? authUser?.displayName ?? null,
+            googleEmail: opts?.emailOverride ?? authUser?.email ?? null,
+            localProfile: profileRef.current,
+            localMatches: matchesRef.current,
+            defaultSettings: DEFAULT_SETTINGS,
+            strategy: 'merge'
+          });
+
+          suppressProfileBroadcastRef.current = true;
+          setProfile({
+            ...res.mergedProfile,
+            settings: normalizeThemeSettings({
+              ...DEFAULT_SETTINGS,
+              ...res.mergedProfile.settings
+            })
+          });
+          matchesModifiedLocallyRef.current = true;
+          setMatches(res.mergedMatches);
+          try {
+            localStorage.setItem(CLOUD_MERGED_UID_KEY, uid);
+          } catch {
+            // ignore storage quota errors
+          }
+          lastCloudSyncDigestRef.current = `${res.mergedProfile.username}:${res.mergedProfile.stats.gamesPlayed}:${res.mergedProfile.stats.puzzlesAttempted}:${res.mergedMatches.length}:${res.mergedSrsCards.length}`;
+          setCloudSyncStatus({
+            enabled: true,
+            syncing: false,
+            lastSyncedAtMs: res.syncedAtMs,
+            error: null
+          });
+        } catch (err) {
+          const msg = formatFirebaseSyncError(err);
+          saveSyncStatusMeta({ lastSyncedAtMs: loadSyncStatusMeta().lastSyncedAtMs, lastError: msg });
+          setCloudSyncStatus(prev => ({
+            ...prev,
+            enabled: true,
+            syncing: false,
+            error: msg
+          }));
         }
-        lastCloudSyncDigestRef.current = `${res.mergedProfile.username}:${res.mergedProfile.stats.gamesPlayed}:${res.mergedProfile.stats.puzzlesAttempted}:${res.mergedMatches.length}:${res.mergedSrsCards.length}`;
-        setCloudSyncStatus({
-          enabled: true,
-          syncing: false,
-          lastSyncedAtMs: res.syncedAtMs,
-          error: null
-        });
-      } catch (err) {
-        const msg = formatFirebaseSyncError(err);
-        saveSyncStatusMeta({ lastSyncedAtMs: loadSyncStatusMeta().lastSyncedAtMs, lastError: msg });
+      } catch (loadErr) {
+        console.warn('[App] Could not load cloud sync modules:', loadErr);
         setCloudSyncStatus(prev => ({
           ...prev,
           enabled: true,
           syncing: false,
-          error: msg
+          error: loadErr instanceof Error ? loadErr.message : 'Cloud sync module unavailable.'
         }));
       } finally {
         cloudSyncBusyRef.current = false;
@@ -565,68 +582,78 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    const unsubFirebase = subscribeFirebaseAuthState(({ authReady, user }) => {
-      if (!active) return;
-      setFirebaseAuthReady(authReady);
-      if (user) {
-        const fbUser: LocalAuthUser = {
-          uid: user.uid,
-          email: user.email || '',
-          displayName: user.displayName || profileRef.current.username || 'GMPlayer',
-          createdAt: user.metadata.creationTime ? Date.parse(user.metadata.creationTime) || Date.now() : Date.now(),
-          provider: 'firebase_google'
-        };
-        setFirebaseUid(user.uid);
-        setAuthUser(fbUser);
-        setPublicProfile(
-          buildLocalPublicProfile(fbUser, {
-            ...profileRef.current,
-            username: fbUser.displayName || profileRef.current.username
-          })
-        );
-        setCloudSyncStatus(prev => ({ ...prev, enabled: true }));
-        let mergedUid: string | null = null;
-        try {
-          mergedUid = localStorage.getItem(CLOUD_MERGED_UID_KEY);
-        } catch {
-          mergedUid = null;
-        }
-        if (mergedUid === user.uid) {
-          void runCloudSync({
-            uidOverride: user.uid,
-            displayNameOverride: user.displayName,
-            emailOverride: user.email
-          });
-        }
-      } else {
-        setFirebaseUid(null);
-        setCloudSyncStatus(prev => ({ ...prev, enabled: false, syncing: false }));
-        void getActiveLocalSession()
-          .then(localUser => {
-            if (!active) return;
-            if (!localUser) {
-              setAuthUser(null);
-              setPublicProfile(null);
-              return;
-            }
-            const tagged: LocalAuthUser = { ...localUser, provider: 'local' };
-            setAuthUser(tagged);
+    let unsubFirebase: (() => void) | undefined;
+
+    void import('./services/firebaseClient')
+      .then(({ subscribeFirebaseAuthState }) => {
+        if (!active) return;
+        unsubFirebase = subscribeFirebaseAuthState(({ authReady, user }) => {
+          if (!active) return;
+          setFirebaseAuthReady(authReady);
+          if (user) {
+            const fbUser: LocalAuthUser = {
+              uid: user.uid,
+              email: user.email || '',
+              displayName: user.displayName || profileRef.current.username || 'GMPlayer',
+              createdAt: user.metadata.creationTime ? Date.parse(user.metadata.creationTime) || Date.now() : Date.now(),
+              provider: 'firebase_google'
+            };
+            setFirebaseUid(user.uid);
+            setAuthUser(fbUser);
             setPublicProfile(
-              buildLocalPublicProfile(tagged, {
+              buildLocalPublicProfile(fbUser, {
                 ...profileRef.current,
-                username: tagged.displayName || profileRef.current.username
+                username: fbUser.displayName || profileRef.current.username
               })
             );
-          })
-          .catch(() => {
-            if (!active) return;
-            setAuthUser(null);
-          });
-      }
-    });
+            setCloudSyncStatus(prev => ({ ...prev, enabled: true }));
+            let mergedUid: string | null = null;
+            try {
+              mergedUid = localStorage.getItem(CLOUD_MERGED_UID_KEY);
+            } catch {
+              mergedUid = null;
+            }
+            if (mergedUid === user.uid) {
+              void runCloudSync({
+                uidOverride: user.uid,
+                displayNameOverride: user.displayName,
+                emailOverride: user.email
+              });
+            }
+          } else {
+            setFirebaseUid(null);
+            setCloudSyncStatus(prev => ({ ...prev, enabled: false, syncing: false }));
+            void getActiveLocalSession()
+              .then(localUser => {
+                if (!active) return;
+                if (!localUser) {
+                  setAuthUser(null);
+                  setPublicProfile(null);
+                  return;
+                }
+                const tagged: LocalAuthUser = { ...localUser, provider: 'local' };
+                setAuthUser(tagged);
+                setPublicProfile(
+                  buildLocalPublicProfile(tagged, {
+                    ...profileRef.current,
+                    username: tagged.displayName || profileRef.current.username
+                  })
+                );
+              })
+              .catch(() => {
+                if (!active) return;
+                setAuthUser(null);
+              });
+          }
+        });
+      })
+      .catch(err => {
+        console.warn('[App] Deferred Firebase auth initialization failed:', err);
+      });
+
     return () => {
       active = false;
-      unsubFirebase();
+      unsubFirebase?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1327,6 +1354,14 @@ export default function App() {
           </button>
         </div>
       )}
+      <OfflineSyncBanner
+        onRetryPending={() => {
+          void runCloudSync({ force: true });
+        }}
+        onReviewConflict={() => {
+          setIsSettingsOpen(true);
+        }}
+      />
       <DesktopView {...viewProps} />
       <AndroidUpdateBanner />
     </ThemeProvider>

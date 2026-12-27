@@ -418,7 +418,7 @@ export const PuzzleBattleView: React.FC<PuzzleBattleViewProps> = ({
       <div
         ref={viewRef}
         className="h-[100dvh] w-full flex flex-col overflow-hidden select-none"
-        style={{ backgroundColor: 'var(--gm-bg)', color: theme.textPrimary }}
+        style={{ color: theme.textPrimary }}
       >
         <MobileBoardTopBar
           title="Puzzle Battle"

@@ -44,6 +44,34 @@ export interface QueuedPremove {
 
 export type TapAnnotationTool = 'off' | 'mark' | 'arrow';
 
+export type AnnotationColorHex = '#f59e0b' | '#10b981' | '#f43f5e' | '#38bdf8';
+
+export const ANNOTATION_COLORS: ReadonlyArray<{ hex: AnnotationColorHex; label: string; shortcut: string }> = [
+  { hex: '#f59e0b', label: 'Amber', shortcut: 'Right-click' },
+  { hex: '#10b981', label: 'Emerald', shortcut: 'Shift+Right-click' },
+  { hex: '#f43f5e', label: 'Crimson', shortcut: 'Alt+Right-click' },
+  { hex: '#38bdf8', label: 'Sky', shortcut: 'Ctrl+Right-click' }
+];
+
+export function resolveAnnotationColor(mods?: {
+  shiftKey?: boolean;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+}): AnnotationColorHex {
+  if (mods?.shiftKey) return '#10b981';
+  if (mods?.altKey) return '#f43f5e';
+  if (mods?.ctrlKey || mods?.metaKey) return '#38bdf8';
+  return '#f59e0b';
+}
+
+function annotationMarkerSlug(color: string): 'amber' | 'emerald' | 'crimson' | 'sky' {
+  if (color === '#10b981') return 'emerald';
+  if (color === '#f43f5e') return 'crimson';
+  if (color === '#38bdf8') return 'sky';
+  return 'amber';
+}
+
 export function toggleAnnotationSquare(
   highlights: Record<string, string>,
   squareId: string,
@@ -63,7 +91,10 @@ export function toggleAnnotationArrow(
 ): Array<{ from: string; to: string; color: string }> {
   if (!from || !to || from === to) return arrows;
   const existsIdx = arrows.findIndex(a => a.from === from && a.to === to);
-  if (existsIdx >= 0) return arrows.filter((_, idx) => idx !== existsIdx);
+  if (existsIdx >= 0) {
+    if (arrows[existsIdx].color === color) return arrows.filter((_, idx) => idx !== existsIdx);
+    return arrows.map((a, idx) => (idx === existsIdx ? { ...a, color } : a));
+  }
   return [...arrows, { from, to, color }];
 }
 
@@ -434,7 +465,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
   const highlightLegal = runtime.highlightLegalMoves !== false;
   const inputMethod = runtime.moveInputMethod || 'both';
   const autoQueen = runtime.autoQueen === true;
-  const reduceMotion = runtime.batterySaver;
+  const reduceMotion = runtime.batterySaver || runtime.effectiveMotion === 'off';
   const keyboardControlEnabled = runtime.keyboardControl;
   const moveImpactFx = reduceMotion ? 'off' : runtime.moveImpactFx || 'subtle';
   const hideBoardPlating = Boolean(runtime.hideBoardPlating);
@@ -470,6 +501,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
   const [highlightedSquares, setHighlightedSquares] = useState<Record<string, string>>({});
   const [userArrows, setUserArrows] = useState<Array<{ from: string; to: string; color: string }>>([]);
   const [internalAnnotationTool, setInternalAnnotationTool] = useState<TapAnnotationTool>('off');
+  const [tapAnnotationColor, setTapAnnotationColor] = useState<AnnotationColorHex>('#f59e0b');
   const [tapArrowOrigin, setTapArrowOrigin] = useState<string | null>(null);
   const rightDragOriginRef = useRef<string | null>(null);
 
@@ -1387,15 +1419,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
     rightDragOriginRef.current = null;
     if (!origin) return;
 
+    const color = resolveAnnotationColor(e);
     if (origin === squareId) {
       if (premoves.length > 0 && onCancelPremoves) {
         onCancelPremoves();
         return;
       }
-      const color = e.shiftKey ? '#10b981' : e.altKey ? '#38bdf8' : '#f59e0b';
       setHighlightedSquares(prev => toggleAnnotationSquare(prev, squareId, color));
     } else {
-      const color = e.shiftKey ? '#10b981' : '#f59e0b';
       setUserArrows(prev => toggleAnnotationArrow(prev, origin, squareId, color));
     }
   };
@@ -1403,7 +1434,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
   const handleTapAnnotateSquare = (squareId: string): boolean => {
     if (activeAnnotationTool === 'off') return false;
     if (activeAnnotationTool === 'mark') {
-      setHighlightedSquares(prev => toggleAnnotationSquare(prev, squareId, '#f59e0b'));
+      setHighlightedSquares(prev => toggleAnnotationSquare(prev, squareId, tapAnnotationColor));
       return true;
     }
     if (!tapArrowOrigin) {
@@ -1414,7 +1445,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
       setTapArrowOrigin(null);
       return true;
     }
-    setUserArrows(prev => toggleAnnotationArrow(prev, tapArrowOrigin, squareId, '#f59e0b'));
+    setUserArrows(prev => toggleAnnotationArrow(prev, tapArrowOrigin, squareId, tapAnnotationColor));
     setTapArrowOrigin(null);
     return true;
   };
@@ -1438,7 +1469,31 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           color: 'var(--gm-text)'
         }}
       >
-        <span className="text-[11px] font-semibold truncate">{statusText}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[11px] font-semibold truncate">{statusText}</span>
+          <div className="flex items-center gap-1" role="group" aria-label="Annotation ink color">
+            {ANNOTATION_COLORS.map(c => {
+              const isSelectedColor = tapAnnotationColor === c.hex;
+              return (
+                <button
+                  key={c.hex}
+                  type="button"
+                  onClick={() => setTapAnnotationColor(c.hex)}
+                  aria-label={`${c.label} annotation ink (${c.shortcut})`}
+                  aria-pressed={isSelectedColor}
+                  title={`${c.label} (${c.shortcut})`}
+                  className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer flex items-center justify-center ${
+                    isSelectedColor ? 'scale-110 ring-2 ring-white/80' : 'opacity-80 hover:opacity-100'
+                  }`}
+                  style={{
+                    backgroundColor: c.hex,
+                    borderColor: isSelectedColor ? '#ffffff' : 'rgba(15,23,42,0.55)'
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -1515,13 +1570,15 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           willChange: 'transform'
         }}
       >
-        <ChessPieceIcon
-          type={dragState.pieceType}
-          color={dragState.pieceColor}
-          set={activePieceSet}
-          kingFinial={activeFinial}
-          disableShadowFilter
-        />
+        <div className={reduceMotion ? 'w-full h-full' : 'w-full h-full gm-drag-lift'}>
+          <ChessPieceIcon
+            type={dragState.pieceType}
+            color={dragState.pieceColor}
+            set={activePieceSet}
+            kingFinial={activeFinial}
+            disableShadowFilter
+          />
+        </div>
       </div>
     );
   };
@@ -1569,7 +1626,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           data-electric-board={isElectricBoard ? 'true' : undefined}
           data-sig-skin={activeSigSkin?.skinKey}
           data-sig-still={isSigBoard && (reduceMotion || isActivelyDragging) ? 'true' : undefined}
-          className={`chess-board-shell${isElectricBoard ? ' electric-board' : isSigBoard && activeSigSkin ? ` sig-board sig-skin-${activeSigSkin.skinKey}` : ''} relative w-full overflow-hidden select-none touch-none ${
+          className={`chess-board-shell${!reduceMotion && !edgeToEdge ? ' gm-board-perspective' : ''}${isElectricBoard ? ' electric-board' : isSigBoard && activeSigSkin ? ` sig-board sig-skin-${activeSigSkin.skinKey}` : ''} relative w-full overflow-hidden select-none touch-none ${
             edgeToEdge
               ? 'rounded-none sm:rounded-xl sm:shadow-2xl'
               : isFramed
@@ -1887,6 +1944,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                       isKingInCheck && !isSigBoard ? 'ring-3 ring-inset ring-rose-500' : ''
                     }`}
                   >
+                    {isKingInCheck && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 pointer-events-none z-0"
+                        style={{
+                          background:
+                            'radial-gradient(circle, rgba(239,68,68,0.85) 0%, rgba(220,38,38,0.45) 52%, transparent 76%)'
+                        }}
+                      />
+                    )}
                     {isPendingMoveSq && (
                       <div className="absolute inset-0 pointer-events-none z-0 bg-amber-400/20" />
                     )}
@@ -1970,7 +2037,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                       ) : isSigBoard ? (
                         <div className="sig-legal-orb" />
                       ) : (
-                        <div className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-black/25 ring-1 ring-white/30 z-10 pointer-events-none" />
+                        <div className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-slate-950/35 ring-1 ring-white/45 z-10 pointer-events-none" />
                       )
                     )}
                     {isTargetLegal && piece && !hasDuck && (
@@ -1979,7 +2046,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                       ) : isSigBoard ? (
                         <div className="sig-legal-capture-ring" />
                       ) : (
-                        <div className="absolute inset-1 rounded-full border-[3px] border-black/30 z-10 pointer-events-none" />
+                        <div className="absolute inset-1 rounded-full border-[3px] border-slate-950/45 shadow-[inset_0_0_0_1.5px_rgba(255,255,255,0.45)] z-10 pointer-events-none" />
                       )
                     )}
 
@@ -2110,6 +2177,26 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                 >
                   <polygon points="0 0, 4 2, 0 4" fill="#10b981" />
                 </marker>
+                <marker
+                  id={`custom-arrowhead-crimson-${arrowMarkerId}`}
+                  markerWidth="4"
+                  markerHeight="4"
+                  refX="2.5"
+                  refY="2"
+                  orient="auto"
+                >
+                  <polygon points="0 0, 4 2, 0 4" fill="#f43f5e" />
+                </marker>
+                <marker
+                  id={`custom-arrowhead-sky-${arrowMarkerId}`}
+                  markerWidth="4"
+                  markerHeight="4"
+                  refX="2.5"
+                  refY="2"
+                  orient="auto"
+                >
+                  <polygon points="0 0, 4 2, 0 4" fill="#38bdf8" />
+                </marker>
                 {multiPvArrows.map((pv, idx) => (
                   <marker
                     key={`custom-pv-marker-${idx}`}
@@ -2129,7 +2216,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                 const start = getCustomSquareGridCoords(arrow.from);
                 const end = getCustomSquareGridCoords(arrow.to);
                 if (!start || !end) return null;
-                const isGreen = arrow.color === '#10b981';
+                const slug = annotationMarkerSlug(arrow.color);
                 return (
                   <line
                     key={`custom-user-${idx}`}
@@ -2140,8 +2227,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                     stroke={arrow.color}
                     strokeWidth="2.1"
                     strokeLinecap="round"
-                    opacity="0.82"
-                    markerEnd={`url(#${isGreen ? `custom-arrowhead-emerald-${arrowMarkerId}` : `custom-arrowhead-amber-${arrowMarkerId}`})`}
+                    opacity="0.86"
+                    markerEnd={`url(#custom-arrowhead-${slug}-${arrowMarkerId})`}
                   />
                 );
               })}
@@ -2616,6 +2703,30 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                     isKingInCheck && !isSigBoard ? 'ring-3 ring-inset ring-rose-500' : ''
                   }`}
                 >
+                  {isKingInCheck && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 pointer-events-none z-0"
+                      style={{
+                        background:
+                          'radial-gradient(circle, rgba(239,68,68,0.85) 0%, rgba(220,38,38,0.45) 52%, transparent 76%)'
+                      }}
+                    />
+                  )}
+                  {isPremoveFrom && !displayedPiece && !isPremoveTo && (
+                    <div
+                      aria-hidden="true"
+                      data-premove-origin={square}
+                      className="absolute inset-1.5 rounded-lg border border-dashed border-rose-300/70 pointer-events-none z-0"
+                    />
+                  )}
+                  {isGhostVirtualPiece && (
+                    <div
+                      aria-hidden="true"
+                      data-premove-ghost="true"
+                      className="absolute inset-1 rounded-lg border-2 border-dashed border-rose-400/75 pointer-events-none z-20"
+                    />
+                  )}
                   {isPendingMoveSq && (
                     <div className="absolute inset-0 pointer-events-none z-0 bg-amber-400/20" />
                   )}
@@ -2674,10 +2785,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                       <div
                         className={`w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full z-20 pointer-events-none ${
                           canPremoveNow
-                            ? 'bg-rose-400/50 ring-1 ring-rose-200/50'
+                            ? 'bg-rose-400/55 ring-1 ring-rose-200/60'
                             : isFogged
                             ? 'bg-sky-300/60 ring-1 ring-white/50'
-                            : 'bg-black/25 ring-1 ring-white/30'
+                            : 'bg-slate-950/35 ring-1 ring-white/45'
                         }`}
                       />
                     )
@@ -2690,7 +2801,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                     ) : (
                       <div
                         className={`absolute inset-1 rounded-full border-[3px] z-20 pointer-events-none ${
-                          canPremoveNow ? 'border-rose-400/70' : 'border-black/30'
+                          canPremoveNow
+                            ? 'border-rose-400/80 shadow-[inset_0_0_0_1.5px_rgba(255,255,255,0.35)]'
+                            : 'border-slate-950/45 shadow-[inset_0_0_0_1.5px_rgba(255,255,255,0.45)]'
                         }`}
                       />
                     )
@@ -2737,8 +2850,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                   {displayedPiece && !hasDuck && (
                     <div
                       key={isSettling ? `settle-${moveNonce}` : 'idle'}
+                      data-premove-piece-ghost={isGhostVirtualPiece ? 'true' : undefined}
                       className={`${isElectricBoard ? 'piece-wrap ' : isSigBoard ? 'sig-piece-wrap ' : ''}w-full h-full ${hideBoardPlating ? 'p-0.5 sm:p-1' : 'p-1 sm:p-1.5'} flex items-center justify-center z-10 transition-opacity duration-100 ${
-                        isBeingDraggedOrigin ? 'opacity-20' : isGhostVirtualPiece ? 'opacity-80' : ''
+                        isBeingDraggedOrigin ? 'opacity-20' : isGhostVirtualPiece ? 'opacity-65' : ''
                       } ${
                         stdGlideDelta
                           ? 'animate-piece-glide'
@@ -2794,7 +2908,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
         {/* Interactive Promotion Picker Modal when Auto-Queen is OFF */}
         {pendingPromotion && (
           <div
-            className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+            className="absolute inset-0 z-40 bg-black/68 flex items-center justify-center p-4"
             onClick={() => setPendingPromotion(null)}
           >
             <div
@@ -2925,6 +3039,26 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
               >
                 <polygon points="0 0, 4 2, 0 4" fill="#10b981" />
               </marker>
+              <marker
+                id={`arrowhead-crimson-${arrowMarkerId}`}
+                markerWidth="4"
+                markerHeight="4"
+                refX="2.5"
+                refY="2"
+                orient="auto"
+              >
+                <polygon points="0 0, 4 2, 0 4" fill="#f43f5e" />
+              </marker>
+              <marker
+                id={`arrowhead-sky-${arrowMarkerId}`}
+                markerWidth="4"
+                markerHeight="4"
+                refX="2.5"
+                refY="2"
+                orient="auto"
+              >
+                <polygon points="0 0, 4 2, 0 4" fill="#38bdf8" />
+              </marker>
               {multiPvArrows.map((pv, idx) => (
                 <marker
                   key={`pv-marker-${idx}`}
@@ -2945,7 +3079,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
               const start = getSquareGridCoords(arrow.from);
               const end = getSquareGridCoords(arrow.to);
               if (!start || !end) return null;
-              const isGreen = arrow.color === '#10b981';
+              const slug = annotationMarkerSlug(arrow.color);
               return (
                 <line
                   key={`user-${idx}`}
@@ -2956,8 +3090,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                   stroke={arrow.color}
                   strokeWidth="2.1"
                   strokeLinecap="round"
-                  opacity="0.82"
-                  markerEnd={`url(#${isGreen ? `arrowhead-emerald-${arrowMarkerId}` : `arrowhead-amber-${arrowMarkerId}`})`}
+                  opacity="0.86"
+                  markerEnd={`url(#arrowhead-${slug}-${arrowMarkerId})`}
                 />
               );
             })}
@@ -3131,6 +3265,25 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
       )}
       {renderFloatingDragPiece()}
       {renderTapAnnotationBar()}
+      {canPremoveNow && premoves.length > 0 && onCancelPremoves && !disabled && (
+        <div className="mt-1.5 flex items-center justify-center">
+          <button
+            type="button"
+            onClick={onCancelPremoves}
+            data-testid="cancel-premoves-btn"
+            className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--gm-card)',
+              borderColor: 'rgba(244,63,94,0.45)',
+              color: 'var(--gm-text)'
+            }}
+          >
+            <span className="inline-block w-2 h-2 rounded-full bg-rose-500" aria-hidden="true" />
+            <span>Clear Premoves ({premoves.length})</span>
+            <span className="text-[10px] font-mono opacity-75">Right-click or Esc</span>
+          </button>
+        </div>
+      )}
       {keyboardControlEnabled && keyboardCursor && (
         <div className="mt-1.5 flex items-center justify-center gap-2 text-[11px] font-mono" style={{ color: 'var(--gm-muted)' }}>
           <span>Key Cursor:</span>

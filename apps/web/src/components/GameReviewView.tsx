@@ -105,7 +105,7 @@ interface GameReviewViewProps {
   onSaveToVault?: () => void;
   onPracticeOpeningLine?: (lineId: string, contextLabel?: string) => void;
   onUpdateMatch?: (updatedGame: GameHistoryItem) => void;
-  onOpenBlunderBuster?: () => void;
+  onOpenBlunderBuster?: (gameId?: string) => void;
 }
 
 interface CoachMoveDetail {
@@ -864,7 +864,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
       <div
         ref={viewRef}
         className="h-[100dvh] w-full flex flex-col justify-between overflow-hidden"
-        style={{ backgroundColor: 'var(--gm-bg)', color: 'var(--gm-text)' }}
+        style={{ color: 'var(--gm-text)' }}
       >
         <MobileBoardTopBar
           title="Game Review"
@@ -1243,8 +1243,10 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 type="button"
                 onClick={() => {
                   setReviewSheet('none');
-                  onOpenBlunderBuster();
+                  ensureSrsCardsSyncedFromMatches([{ ...game, analyzedMoves: enrichedMoves }]);
+                  onOpenBlunderBuster(game.id);
                 }}
+                data-testid="review-drill-now-mobile"
                 className="w-full min-h-[44px] px-3 rounded-xl font-bold text-xs flex items-center justify-between gap-2 border cursor-pointer"
                 style={{
                   backgroundColor: 'rgba(244,63,94,0.12)',
@@ -1256,7 +1258,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                   <ShieldAlert className="w-4 h-4 shrink-0" />
                   <span>{gameMistakeDrillsCount} Mistake {gameMistakeDrillsCount === 1 ? 'Drill' : 'Drills'} Queued in SRS</span>
                 </span>
-                <span className="whitespace-nowrap">Drill Now →</span>
+                <span className="whitespace-nowrap">Drill Now</span>
               </button>
             )}
           </div>
@@ -1940,14 +1942,13 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                   Repertoire Deviation · {repertoireDeviation.eco}
                 </span>
                 <span
-                  className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold uppercase"
+                  className="font-mono text-[11px] font-semibold uppercase tracking-wide shrink-0"
                   style={{
-                    backgroundColor: currentTheme.cardSecondaryHex,
                     color:
                       repertoireDeviation.evaluation.verdict === 'mistake'
-                        ? '#fb7185'
+                        ? 'var(--status-danger-fg)'
                         : repertoireDeviation.evaluation.verdict === 'inaccuracy'
-                        ? '#fbbf24'
+                        ? 'var(--status-warn-fg)'
                         : currentTheme.accentHex
                   }}
                 >
@@ -2584,7 +2585,11 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
               <div className="mt-3 pt-3 border-t" style={{ borderColor: currentTheme.cardBorderHex }}>
                 <button
                   type="button"
-                  onClick={onOpenBlunderBuster}
+                  onClick={() => {
+                    ensureSrsCardsSyncedFromMatches([{ ...game, analyzedMoves: enrichedMoves }]);
+                    onOpenBlunderBuster(game.id);
+                  }}
+                  data-testid="review-drill-now-desktop"
                   className="w-full min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition hover:opacity-90 cursor-pointer"
                   style={{
                     backgroundColor: 'rgba(244,63,94,0.12)',
@@ -2598,7 +2603,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                       {gameMistakeDrillsCount} Mistake {gameMistakeDrillsCount === 1 ? 'Drill' : 'Drills'} Queued
                     </span>
                   </span>
-                  <span className="shrink-0 whitespace-nowrap">Drill Mistakes →</span>
+                  <span className="shrink-0 whitespace-nowrap">Drill Mistakes</span>
                 </button>
               </div>
             )}

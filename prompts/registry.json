@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-27T00:00:00Z",
+  "prompts": [
+    {
+      "id": "coach.analyze-game",
+      "version": "1.0.0",
+      "status": "active",
+      "modelProfile": "gemini-4-hydrogen",
+      "promptFile": "prompts/coach/analyze-game.v1.0.md",
+      "schemaFile": "prompts/coach/analyze-game.schema.json",
+      "timeoutMs": 20000,
+      "piiRedaction": "required",
+      "allowedTools": []
+    },
+    {
+      "id": "coach.explain-move",
+      "version": "1.0.0",
+      "status": "active",
+      "modelProfile": "gemini-4-hydrogen",
+      "promptFile": "prompts/coach/explain-move.v1.0.md",
+      "schemaFile": "prompts/coach/explain-move.schema.json",
+      "timeoutMs": 20000,
+      "piiRedaction": "required",
+      "allowedTools": []
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 import { Chess, Square } from 'chess.js';
 import { PROGRESS_EVENT } from './progressEvents';
+import { COURSES_PROGRESS_KEY, COURSE_LIBRARY_COUNT } from './courseMeta';
 
-export const COURSES_PROGRESS_KEY = 'gm_courses_progress_v1';
+export { COURSES_PROGRESS_KEY, COURSE_LIBRARY_COUNT };
 
 export type CourseCategory = 'Openings' | 'Tactics' | 'Strategy' | 'Endgames' | 'Classics';
 export type CourseLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Master';

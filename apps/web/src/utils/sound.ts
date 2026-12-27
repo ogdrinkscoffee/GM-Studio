@@ -35,7 +35,9 @@ class SoundController {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      this.ctx.resume().catch((err: unknown) => {
+        console.warn('[SoundController] AudioContext resume deferred:', err);
+      });
     }
     return this.ctx;
   }

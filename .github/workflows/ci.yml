@@ -1,0 +1,62 @@
+name: CI Quality & Security Gate
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions: read-all
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test, Build & Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies (frozen lockfile when present)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            echo "::warning::package-lock.json missing; falling back to npm install. Commit package-lock.json for reproducible builds."
+            npm install --legacy-peer-deps
+          fi
+
+      - name: Typecheck web and server
+        run: npm run typecheck
+
+      - name: Lint Firestore security rules
+        run: npm run lint:rules
+
+      - name: Run unit and contract test suites
+        run: npm test
+
+      - name: Production web build
+        run: npm run build
+
+      - name: Dependency security audit (when lockfile exists)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm run audit
+          else
+            echo "::notice::Skipping npm audit because package-lock.json is not committed."
+          fi

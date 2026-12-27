@@ -23,7 +23,8 @@ import {
   Wrench,
   GitBranch,
   Trash2,
-  ArrowUp
+  ArrowUp,
+  Pencil
 } from 'lucide-react';
 import {
   InlineRefreshHairline,
@@ -33,7 +34,7 @@ import {
   TABULAR_NUM_CLASSES,
   useSubsystemLoadingState
 } from './ui/Skeleton';
-import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
+import { ChessBoard, getBoardMaxWidthPx, TapAnnotationTool } from './ChessBoard';
 import { EvalBar } from './EvalBar';
 import { useAppTheme, useBoardRuntime } from '../context/ThemeContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
@@ -482,6 +483,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
   const nextNodeId = () => `vn_${++nodeSeqRef.current}`;
 
   const [isFlipped, setIsFlipped] = useState(false);
+  const [tapAnnotationTool, setTapAnnotationTool] = useState<TapAnnotationTool>('off');
   const [lines, setLines] = useState<EngineLine[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
@@ -1353,6 +1355,8 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
           isFlipped={isFlipped}
           bestMoveArrow={arrow}
           multiPvArrows={multiPvArrows}
+          tapAnnotationTool={tapAnnotationTool}
+          onTapAnnotationToolChange={setTapAnnotationTool}
           onCustomMove={applyCustomMove}
           edgeToEdge={edgeToEdgeMode}
           maxViewportHeightOffsetPx={offsetPx}
@@ -1366,6 +1370,8 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
         premoveMode="off"
         bestMoveArrow={arrow}
         multiPvArrows={multiPvArrows}
+        tapAnnotationTool={tapAnnotationTool}
+        onTapAnnotationToolChange={setTapAnnotationTool}
         threatenedSquares={threatenedSquares}
         pendingDropTargets={crazyhouseDropTargets}
         onDropPiece={applyCrazyhouseDrop}
@@ -1486,12 +1492,7 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
             className="w-full px-3 min-h-[40px] py-1 flex items-center justify-between gap-2 text-xs border-y shrink-0"
             style={{
               backgroundColor: theme.cardHex,
-              borderTopColor: theme.cardBorderHex,
-              borderRightColor: theme.cardBorderHex,
-              borderBottomColor: theme.cardBorderHex,
-              borderLeftWidth: '3px',
-              borderLeftStyle: 'solid',
-              borderLeftColor: theme.accentHex,
+              borderColor: theme.cardBorderHex,
               color: theme.textPrimary
             }}
           >
@@ -2115,6 +2116,23 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                   <span>Copy {kind.toUpperCase()}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                aria-pressed={tapAnnotationTool !== 'off'}
+                onClick={() => {
+                  setTapAnnotationTool(t => (t === 'off' ? 'arrow' : 'off'));
+                  setAnalysisSheet('none');
+                }}
+                className="col-span-2 min-h-[44px] rounded-xl border font-bold flex items-center justify-center gap-2"
+                style={{
+                  backgroundColor: tapAnnotationTool !== 'off' ? `${theme.accentHex}22` : 'var(--gm-card-2)',
+                  borderColor: tapAnnotationTool !== 'off' ? theme.accentHex : 'var(--gm-border)',
+                  color: tapAnnotationTool !== 'off' ? theme.accentHex : 'var(--gm-text)'
+                }}
+              >
+                <Pencil className="w-4 h-4" />
+                <span>{tapAnnotationTool !== 'off' ? 'Hide Tap Arrows & Marks' : 'Draw Arrows & Marks'}</span>
+              </button>
             </div>
 
 
@@ -2195,16 +2213,11 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
           const isWhiteTurn = activeTurn === 'w';
           return (
             <div
-              className="w-full flex items-center justify-between gap-2 px-3.5 py-2 min-h-[44px] rounded-lg border text-xs font-semibold"
+              className="w-full flex items-center justify-between gap-2 px-3.5 py-2 min-h-[44px] rounded-xl border text-xs font-semibold"
               style={{
                 maxWidth: plateMaxWidth,
                 backgroundColor: theme.cardHex,
-                borderTopColor: theme.cardBorderHex,
-                borderRightColor: theme.cardBorderHex,
-                borderBottomColor: theme.cardBorderHex,
-                borderLeftWidth: '3px',
-                borderLeftStyle: 'solid',
-                borderLeftColor: theme.accentHex,
+                borderColor: theme.cardBorderHex,
                 color: theme.textPrimary
               }}
             >
@@ -2338,6 +2351,21 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
           {navButton('Next move (→)', <ChevronRight className="w-4 h-4" />, () => setCursor(c => Math.min(moves.length, c + 1)), cursor >= moves.length)}
           {navButton('Last move', <SkipForward className="w-4 h-4" />, () => setCursor(moves.length), cursor >= moves.length)}
           {navButton('Flip board', <ArrowUpDown className="w-4 h-4" />, () => setIsFlipped(f => !f), false)}
+          <button
+            type="button"
+            aria-label="Toggle board annotation tools"
+            aria-pressed={tapAnnotationTool !== 'off'}
+            title="Draw arrows and square highlights (Shift=Green, Alt=Red, Ctrl=Blue)"
+            onClick={() => setTapAnnotationTool(t => (t === 'off' ? 'arrow' : 'off'))}
+            className="gm-3d-btn-surface flex items-center justify-center px-3 py-2 rounded-lg border transition hover:opacity-80"
+            style={{
+              backgroundColor: tapAnnotationTool !== 'off' ? `${theme.accentHex}22` : undefined,
+              borderColor: tapAnnotationTool !== 'off' ? theme.accentHex : theme.cardBorderHex,
+              color: tapAnnotationTool !== 'off' ? theme.accentHex : theme.textPrimary
+            }}
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
         </div>
 
       </div>

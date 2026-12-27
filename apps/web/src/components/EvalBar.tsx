@@ -10,6 +10,7 @@ import {
   EVAL_BAR_HORIZONTAL_FRAME_CLASSES,
   EVAL_BAR_VERTICAL_FRAME_CLASSES
 } from './ui/Skeleton';
+import { CountUp } from './ui/CountUp';
 
 interface EvalBarProps {
   scoreCp: number;
@@ -35,7 +36,7 @@ export const EvalBar: React.FC<EvalBarProps> = ({
   horizontal = false,
   gameOverResult = null
 }) => {
-  const { theme } = useAppTheme();
+  const { theme, effectiveMotion } = useAppTheme();
   const runtime = useBoardRuntime();
   if (position === 'hidden') return null;
 
@@ -43,6 +44,16 @@ export const EvalBar: React.FC<EvalBarProps> = ({
   const blackPercent = Number((100 - whitePercent).toFixed(2));
   const evalText = formatEvalBar(scoreCp, gameOverResult);
   const fullEvalText = formatEvalLine(scoreCp, gameOverResult);
+  const isNumericEval = !gameOverResult && /^\d+(\.\d+)?$/.test(evalText);
+  const evalNode = isNumericEval ? (
+    <CountUp
+      value={Number(evalText)}
+      decimals={evalText.includes('.') ? 1 : 0}
+      durationMs={260}
+    />
+  ) : (
+    evalText
+  );
   const isDrawResult = gameOverResult === '1/2-1/2';
   const showInWhite =
     !isDrawResult &&
@@ -55,9 +66,10 @@ export const EvalBar: React.FC<EvalBarProps> = ({
     typeof engineDepth === 'number' && engineDepth > 0 ? ` · Depth ${engineDepth}` : '';
   const tooltipText = `Evaluation: ${fullEvalText}${depthSuffix}${isEvaluating ? ' (analyzing)' : ''}`;
   const verticalFontClass = evalText.length >= 4 ? 'text-[9.5px]' : 'text-[10.5px]';
-  const motionTransitionClass = runtime.batterySaver
-    ? ''
-    : 'transition-transform duration-300 ease-out';
+  const motionTransitionClass =
+    runtime.batterySaver || effectiveMotion === 'off'
+      ? ''
+      : 'transition-transform duration-300 ease-out';
 
   const whiteSection = {
     percent: whitePercent,
@@ -102,10 +114,10 @@ export const EvalBar: React.FC<EvalBarProps> = ({
         {/* Crisp static score overlay anchored inside the winning half */}
         <div className="relative z-10 w-full flex items-center justify-between px-2 text-[10.5px] font-bold font-mono tabular-nums tracking-[-0.02em] leading-none pointer-events-none">
           <span className="whitespace-nowrap" style={{ color: leftSection.fg }}>
-            {leftSection.showText ? evalText : ''}
+            {leftSection.showText ? evalNode : ''}
           </span>
           <span className="whitespace-nowrap" style={{ color: rightSection.fg }}>
-            {rightSection.showText ? evalText : ''}
+            {rightSection.showText ? evalNode : ''}
           </span>
         </div>
 
@@ -179,10 +191,10 @@ export const EvalBar: React.FC<EvalBarProps> = ({
         className={`relative z-10 h-full w-full flex flex-col justify-between items-center py-1.5 px-0.5 ${verticalFontClass} font-bold font-mono tabular-nums tracking-[-0.03em] leading-none pointer-events-none`}
       >
         <span className="whitespace-nowrap" style={{ color: topSection.fg }}>
-          {topSection.showText ? evalText : ''}
+          {topSection.showText ? evalNode : ''}
         </span>
         <span className="whitespace-nowrap" style={{ color: bottomSection.fg }}>
-          {bottomSection.showText ? evalText : ''}
+          {bottomSection.showText ? evalNode : ''}
         </span>
       </div>
 

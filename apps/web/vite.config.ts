@@ -107,8 +107,17 @@ export default defineConfig(() => {
             if (id.includes('/src/engine/puzzleBank')) {
               return 'puzzle-bank';
             }
+            if (id.includes('/src/engine/courses.ts') || id.includes('/src/engine/courses')) {
+              return 'courses-catalog';
+            }
             if (!id.includes('node_modules')) {
               return undefined;
+            }
+            if (
+              id.includes('node_modules/firebase/') ||
+              id.includes('node_modules/@firebase/')
+            ) {
+              return 'vendor-firebase';
             }
             if (id.includes('node_modules/react-dom/') || id.includes('node_modules/react/') || id.includes('node_modules/scheduler/')) {
               return 'vendor-react';

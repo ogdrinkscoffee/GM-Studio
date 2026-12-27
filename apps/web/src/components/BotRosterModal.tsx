@@ -11,6 +11,7 @@ import {
 import { AdaptiveBotResolution, AdaptivePosture, resolveAdaptiveBot } from '../engine/adaptiveBot';
 import { GameHistoryItem } from '../types/chess';
 import { BotCharacterAvatar } from './BotCharacterAvatar';
+import { DlcPackBanner } from './DlcPackBanner';
 import { useAppTheme } from '../context/ThemeContext';
 import {
   Crown,
@@ -287,6 +288,7 @@ export const BotRosterModal: React.FC<BotRosterModalProps> = ({
         {/* MOBILE VIEW (< md): 3-Column Compact Avatar Grid with Sticky Bottom Challenge Bar */}
         <div className="flex-1 min-h-0 flex flex-col md:hidden overflow-hidden relative">
           <div className="flex-1 overflow-y-auto p-2.5 space-y-4 pb-28">
+            <DlcPackBanner packId="maia3_79m" compact onOpenPacks={onClose} />
             {visibleSections.map(section => {
               const botsInSection = resolvedBots.filter(b => {
                 if (b.category !== section.category) return false;
@@ -646,6 +648,7 @@ export const BotRosterModal: React.FC<BotRosterModalProps> = ({
         <div className="hidden md:grid md:grid-cols-12 flex-1 min-h-0 overflow-hidden">
           {/* Left: Categorized Bot Grid */}
           <div className="md:col-span-7 overflow-y-auto p-4 sm:p-5 space-y-5">
+            <DlcPackBanner packId="maia3_79m" onOpenPacks={onClose} />
             {visibleSections.map(section => {
               const botsInSection = resolvedBots.filter(b => {
                 if (b.category !== section.category) return false;

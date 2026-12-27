@@ -6,10 +6,12 @@ import {
   emptyProgressSnapshot,
   mergeStudioData
 } from '../engine/cloudSyncMerge';
-import { readErrorFromResponse } from './problemDetails';
+import { ApiProblemError, parseProblemResponse } from './problemDetails';
+import { createIdempotencyKey, offlineOutbox } from '../core/storage/offlineOutbox';
 
 export const VAULT_ID_PATTERN = /^[a-zA-Z0-9_-]{3,64}$/;
 export const E2EE_VAULT_ID_STORAGE_KEY = 'gm_e2ee_vault_id_v1';
+export const E2EE_VAULT_ETAG_PREFIX = 'gm_e2ee_vault_etag_v1:';
 const PBKDF2_ITERATIONS = 120_000;
 
 export interface StudioBackupEnvelope {
@@ -242,31 +244,105 @@ export function loadRememberedVaultId(): string {
   }
 }
 
+export function saveVaultEtag(vaultId: string, etag: string): void {
+  if (typeof localStorage === 'undefined' || !etag) return;
+  try {
+    localStorage.setItem(`${E2EE_VAULT_ETAG_PREFIX}${vaultId.trim()}`, etag);
+  } catch (err) {
+    console.warn('Could not persist vault ETag:', err);
+  }
+}
+
+export function loadVaultEtag(vaultId: string): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    return localStorage.getItem(`${E2EE_VAULT_ETAG_PREFIX}${vaultId.trim()}`) || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function pushEncryptedVault(params: {
   vaultId: string;
   passphrase: string;
   studioPayload: { profile?: UserProfile; matches?: GameHistoryItem[] };
-}): Promise<{ updatedAt: number; protected: boolean }> {
+  forceOverwrite?: boolean;
+  idempotencyKey?: string;
+}): Promise<{ updatedAt: number; version: number; etag: string; protected: boolean }> {
   const cleanId = validateVaultId(params.vaultId);
   const backupJson = buildStudioBackupJson(params.studioPayload);
   const encryptedPayload = await encryptVaultPayload(backupJson, params.passphrase);
   const token = await deriveVaultAuthToken(cleanId, params.passphrase);
+  const idemKey = params.idempotencyKey || createIdempotencyKey('vaultpush');
+  const knownEtag = params.forceOverwrite ? null : loadVaultEtag(cleanId);
 
-  const res = await fetch('/api/sync/push', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-vault-token': token
-    },
-    body: JSON.stringify({ vaultId: cleanId, encryptedPayload })
-  });
-
-  if (!res.ok) {
-    throw new Error(await readErrorFromResponse(res, 'Failed to push encrypted backup to server vault.'));
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-vault-token': token,
+    'Idempotency-Key': idemKey
+  };
+  if (knownEtag) {
+    headers['If-Match'] = knownEtag;
   }
 
+  let res: Response;
+  try {
+    res = await fetch('/api/v1/sync/push', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ vaultId: cleanId, encryptedPayload })
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Network error reaching sync server.';
+    offlineOutbox.enqueue({
+      kind: 'e2ee_vault_push',
+      idempotencyKey: idemKey,
+      lastErrorCode: 'NETWORK_OFFLINE',
+      lastErrorMessage: message
+    });
+    throw err;
+  }
+
+  if (!res.ok) {
+    const problem = await parseProblemResponse(res, 'Failed to push encrypted backup to server vault.');
+    if (problem.status === 409) {
+      const queued = offlineOutbox.enqueue({
+        kind: 'e2ee_vault_push',
+        idempotencyKey: idemKey,
+        lastErrorCode: problem.code ?? 'CONFLICT_STALE_VERSION',
+        lastErrorMessage: problem.message,
+        traceId: problem.traceId
+      });
+      if (queued.ok) {
+        offlineOutbox.markConflict(queued.item.id, {
+          code: problem.code,
+          message: problem.message,
+          traceId: problem.traceId
+        });
+      }
+    }
+    throw new ApiProblemError(problem);
+  }
+
+  const result = (await res.json()) as {
+    updatedAt: number;
+    version?: number;
+    etag?: string;
+    protected: boolean;
+  };
+  const resolvedVersion = typeof result.version === 'number' && result.version >= 1 ? result.version : 1;
+  const resolvedEtag = result.etag || res.headers.get('etag') || `"v${resolvedVersion}"`;
+
+  saveVaultEtag(cleanId, resolvedEtag);
   rememberVaultId(cleanId);
-  return (await res.json()) as { updatedAt: number; protected: boolean };
+  offlineOutbox.removeByKind('e2ee_vault_push');
+
+  return {
+    updatedAt: result.updatedAt,
+    version: resolvedVersion,
+    etag: resolvedEtag,
+    protected: result.protected
+  };
 }
 
 export async function pullAndMergeVault(params: {
@@ -274,11 +350,14 @@ export async function pullAndMergeVault(params: {
   passphrase: string;
   localPayload: { profile?: UserProfile; matches?: GameHistoryItem[] };
   fallbackSettings: UserSettings;
+  strategy?: 'merge' | 'keep_local' | 'use_cloud';
 }): Promise<{
   mergedProfile: UserProfile;
   mergedMatches: GameHistoryItem[];
   mergedProgress: StudioProgressSnapshot;
   updatedAt: number;
+  version: number;
+  etag: string;
 }> {
   const cleanId = validateVaultId(params.vaultId);
   if (!params.passphrase.trim()) {
@@ -286,7 +365,7 @@ export async function pullAndMergeVault(params: {
   }
   const token = await deriveVaultAuthToken(cleanId, params.passphrase);
 
-  const res = await fetch(`/api/sync/pull/${encodeURIComponent(cleanId)}`, {
+  const res = await fetch(`/api/v1/sync/pull/${encodeURIComponent(cleanId)}`, {
     method: 'GET',
     headers: {
       'x-vault-token': token
@@ -294,10 +373,16 @@ export async function pullAndMergeVault(params: {
   });
 
   if (!res.ok) {
-    throw new Error(await readErrorFromResponse(res, 'Failed to pull encrypted backup from server vault.'));
+    const problem = await parseProblemResponse(res, 'Failed to pull encrypted backup from server vault.');
+    throw new ApiProblemError(problem);
   }
 
-  const remote = (await res.json()) as { ciphertext?: string; updatedAt?: number };
+  const remote = (await res.json()) as {
+    ciphertext?: string;
+    updatedAt?: number;
+    version?: number;
+    etag?: string;
+  };
   if (!remote.ciphertext) {
     throw new Error('Server vault returned an empty ciphertext payload.');
   }
@@ -326,16 +411,23 @@ export async function pullAndMergeVault(params: {
       progress: remoteBackup.progress
     },
     cloudGames: remoteBackup.matches,
-    strategy: 'merge'
+    strategy: params.strategy ?? 'merge'
   });
 
+  const resolvedVersion = typeof remote.version === 'number' && remote.version >= 1 ? remote.version : 1;
+  const resolvedEtag = remote.etag || res.headers.get('etag') || `"v${resolvedVersion}"`;
+
   applyProgressSnapshotToLocalStorage(merged.mergedProgress);
+  saveVaultEtag(cleanId, resolvedEtag);
   rememberVaultId(cleanId);
+  offlineOutbox.removeByKind('e2ee_vault_push');
 
   return {
     mergedProfile: merged.mergedProfile,
     mergedMatches: merged.mergedMatches,
     mergedProgress: merged.mergedProgress,
-    updatedAt: Number(remote.updatedAt || Date.now())
+    updatedAt: Number(remote.updatedAt || Date.now()),
+    version: resolvedVersion,
+    etag: resolvedEtag
   };
 }

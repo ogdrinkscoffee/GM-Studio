@@ -1521,8 +1521,19 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
                         onClick={() => {
                           const fen = gridToFen(currentVariant.grid);
                           setFenDraft(fen);
-                          navigator.clipboard?.writeText(fen).catch(() => {});
-                          setFenFeedback('Copied current grid FEN.');
+                          if (navigator.clipboard?.writeText) {
+                            navigator.clipboard
+                              .writeText(fen)
+                              .then(() => {
+                                setFenFeedback('Copied current grid FEN.');
+                              })
+                              .catch((err: unknown) => {
+                                console.warn('[CustomVariantStudio] Clipboard write failed:', err);
+                                setFenFeedback('FEN loaded into input (clipboard copy unavailable).');
+                              });
+                          } else {
+                            setFenFeedback('FEN loaded into input (clipboard unavailable).');
+                          }
                           setTimeout(() => setFenFeedback(null), 2500);
                         }}
                         className="text-[10px] font-bold hover:underline cursor-pointer"
@@ -1905,7 +1916,7 @@ export const CustomVariantStudio: React.FC<CustomVariantStudioProps> = ({
 
                 {pendingPlayPromotion && (
                   <div
-                    className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+                    className="absolute inset-0 z-40 bg-black/68 flex items-center justify-center p-4"
                     onClick={() => setPendingPlayPromotion(null)}
                   >
                     <div

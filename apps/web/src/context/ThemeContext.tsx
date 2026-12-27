@@ -1,14 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { AppThemeConfig, BoardThemeConfig, getAppTheme, resolveBoardTheme } from '../theme/themes';
-import {
-  BoardThemeId,
-  CustomBoardRecipe,
-  KingFinialStyle,
-  MoveImpactFxMode,
-  PieceSetId,
-  SoundPackId,
-  UserSettings
-} from '../types/chess';
+import { MotionPresetId, BoardThemeId, CustomBoardRecipe, KingFinialStyle, MoveImpactFxMode, PieceSetId, SoundPackId, UserSettings } from '../types/chess';
 import { sounds } from '../utils/sound';
 import { isOfflineAndroidApkRuntime } from '../utils/androidBridge';
 import { resolveViewportTier } from '../hooks/useViewportTier';
@@ -21,6 +13,7 @@ interface ThemeContextType {
   pieceSet: PieceSetId;
   kingFinial: KingFinialStyle;
   settings: UserSettings;
+  effectiveMotion: MotionPresetId;
 }
 
 export interface PieceDisplayContextType {
@@ -47,6 +40,7 @@ export interface BoardRuntimeContextType {
   moveInputMethod: UserSettings['moveInputMethod'];
   autoQueen: boolean;
   batterySaver: boolean;
+  effectiveMotion: MotionPresetId;
   keyboardControl: boolean;
   moveImpactFx: MoveImpactFxMode;
 }
@@ -72,6 +66,12 @@ const defaultSettings: UserSettings = {
   moveImpactFx: 'subtle',
   hapticsEnabled: true,
   batterySaver: false,
+  motionPreset: 'subtle',
+  wallpaperEffect: 'auto',
+  wallpaperIntensity: 65,
+  enable3dTilt: true,
+  enableParallax: true,
+  enableFilmGrain: true,
   evalBarPosition: 'left',
   boardSize: 100,
   showLiveEval: true,
@@ -97,7 +97,8 @@ const defaultContext: ThemeContextType = {
   boardTheme: defaultBoardTheme,
   pieceSet: 'basic_cburnett',
   kingFinial: 'crescent',
-  settings: defaultSettings
+  settings: defaultSettings,
+  effectiveMotion: 'subtle'
 };
 
 const defaultPieceDisplayContext: PieceDisplayContextType = {
@@ -124,6 +125,7 @@ const defaultBoardRuntimeContext: BoardRuntimeContextType = {
   moveInputMethod: 'both',
   autoQueen: false,
   batterySaver: false,
+  effectiveMotion: 'subtle',
   keyboardControl: false,
   moveImpactFx: 'subtle'
 };
@@ -229,11 +231,34 @@ export const ThemeProvider: React.FC<{
     [boardThemeId, basicClassicBoardId, boardGradient, matchBoardToPieces, pieceSet, customBoards]
   );
 
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const effectiveMotion: MotionPresetId =
+    prefersReducedMotion || batterySaver
+      ? 'off'
+      : settings.motionPreset === 'off' || settings.motionPreset === 'full'
+      ? settings.motionPreset
+      : 'subtle';
+
   // Sync root classes, theme attributes, and CSS custom properties before paint
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme.id;
     root.dataset.colorMode = theme.mode;
+    root.dataset.motionMode = effectiveMotion;
+    root.dataset.batterySaver = batterySaver ? 'true' : 'false';
     root.classList.toggle('dark', theme.mode === 'dark');
     root.classList.toggle('light', theme.mode === 'light');
     root.style.colorScheme = theme.mode;
@@ -248,12 +273,15 @@ export const ThemeProvider: React.FC<{
     root.style.setProperty('--gm-border', theme.cardBorderHex);
     root.style.setProperty('--gm-accent', theme.accentHex);
     root.style.setProperty('--gm-accent-2', theme.accent2Hex);
+    root.style.setProperty('--gm-accent-tint', theme.accentTintHex || theme.cardSecondaryHex);
     root.style.setProperty('--gm-accent-text', theme.accentTextHex);
     root.style.setProperty('--gm-text', theme.textPrimary);
     root.style.setProperty('--gm-text-2', theme.textSecondary);
     root.style.setProperty('--gm-muted', theme.textMutedHex);
     root.style.setProperty('--gm-hover', theme.surfaceHoverHex);
-  }, [theme]);
+    const fxIntensity = typeof settings.wallpaperIntensity === 'number' ? settings.wallpaperIntensity : 65;
+    root.style.setProperty('--gm-fx-intensity', String(Math.max(0, Math.min(1, fxIntensity / 100))));
+  }, [theme, effectiveMotion, batterySaver, settings.wallpaperIntensity]);
 
   // Sync root board colors & textures independently from dark/light or app-theme toggles
   useLayoutEffect(() => {
@@ -293,6 +321,7 @@ export const ThemeProvider: React.FC<{
       moveInputMethod,
       autoQueen,
       batterySaver,
+      effectiveMotion,
       keyboardControl,
       moveImpactFx
     }),
@@ -314,14 +343,15 @@ export const ThemeProvider: React.FC<{
       moveInputMethod,
       autoQueen,
       batterySaver,
+      effectiveMotion,
       keyboardControl,
       moveImpactFx
     ]
   );
 
   const themeValue = useMemo<ThemeContextType>(
-    () => ({ theme, boardTheme, pieceSet, kingFinial, settings }),
-    [theme, boardTheme, pieceSet, kingFinial, settings]
+    () => ({ theme, boardTheme, pieceSet, kingFinial, settings, effectiveMotion }),
+    [theme, boardTheme, pieceSet, kingFinial, settings, effectiveMotion]
   );
 
   return (

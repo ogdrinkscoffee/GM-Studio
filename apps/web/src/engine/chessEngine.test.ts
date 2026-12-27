@@ -1635,6 +1635,235 @@ test('Studio Charcoal is the default theme with one-time migration and Basic boa
   assert.equal(migratedCyberSettings.appTheme, 'smoked_onyx');
   assert.equal(migratedCyberSettings.boardTheme, 'abyssal_slate');
   assert.equal(migratedCyberSettings.basicClassicBoardId, 'abyssal_slate');
+
+  // Every theme family (dark + light) must provide 3 valid crisp hex colors:
+  // Canvas (bgHex), Primary Accent (accentHex), and vivid Secondary Accent (accent2Hex)
+  assert.equal(APP_THEME_FAMILIES.length, 14);
+  for (const family of APP_THEME_FAMILIES) {
+    for (const mode of ['dark', 'light'] as const) {
+      const palette = family[mode];
+      assert.match(palette.bgHex, /^#[0-9a-fA-F]{6}$/, `${family.id}.${mode}.bgHex must be 6-digit hex`);
+      assert.match(palette.accentHex, /^#[0-9a-fA-F]{6}$/, `${family.id}.${mode}.accentHex must be 6-digit hex`);
+      assert.match(palette.accent2Hex, /^#[0-9a-fA-F]{6}$/, `${family.id}.${mode}.accent2Hex must be 6-digit hex`);
+      assert.notEqual(
+        palette.accent2Hex.toLowerCase(),
+        palette.cardSecondaryHex.toLowerCase(),
+        `${family.id}.${mode}.accent2Hex must be a secondary accent, not a card tint`
+      );
+      assert.notEqual(
+        palette.accent2Hex.toLowerCase(),
+        palette.bgHex.toLowerCase(),
+        `${family.id}.${mode}.accent2Hex must be distinct from bgHex`
+      );
+    }
+  }
+  assert.equal(getAppTheme('blueprint', 'light').accent2Hex, '#0284c7');
+
+  const visualDefaults = normalizeThemeSettings<Partial<import('../types/chess').UserSettings>>({
+    themeMigratedStudioCharcoal: true,
+    wallpaperIntensity: 180
+  });
+  assert.equal(visualDefaults.motionPreset, 'subtle');
+  assert.equal(visualDefaults.wallpaperEffect, 'auto');
+  assert.equal(visualDefaults.wallpaperIntensity, 100);
+  assert.equal(visualDefaults.enable3dTilt, true);
+  assert.equal(visualDefaults.enableParallax, true);
+  assert.equal(visualDefaults.enableFilmGrain, true);
+
+  const { DEFAULT_WALLPAPER_BY_THEME, resolveWallpaperEffect, WallpaperLayers, AmbientWallpaper } =
+    await import('../components/ui/AmbientWallpaper');
+  for (const family of APP_THEME_FAMILIES) {
+    assert.ok(
+      DEFAULT_WALLPAPER_BY_THEME[family.id],
+      `${family.id} must have a default wallpaper effect`
+    );
+    assert.equal(
+      resolveWallpaperEffect(family.id, 'auto'),
+      DEFAULT_WALLPAPER_BY_THEME[family.id]
+    );
+    assert.equal(resolveWallpaperEffect(family.id, 'grid'), 'grid');
+  }
+
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ThemeProvider } = await import('../context/ThemeContext');
+  const { TiltCard } = await import('../components/ui/TiltCard');
+  const { CountUp } = await import('../components/ui/CountUp');
+
+  const baseSettings = normalizeThemeSettings<import('../types/chess').UserSettings>({
+    appTheme: 'royal_velvet',
+    colorMode: 'dark',
+    boardTheme: 'basic',
+    basicClassicBoardId: 'wood',
+    boardGradient: false,
+    matchBoardToPieces: false,
+    customBoards: [],
+    pieceSet: 'basic_cburnett',
+    kingFinial: 'crescent',
+    soundEnabled: true,
+    soundVolume: 0.6,
+    hapticsEnabled: true,
+    batterySaver: false,
+    motionPreset: 'subtle',
+    wallpaperEffect: 'aurora',
+    wallpaperIntensity: 75,
+    enable3dTilt: true,
+    enableParallax: true,
+    enableFilmGrain: true,
+    evalBarPosition: 'left',
+    boardSize: 100,
+    showLiveEval: true,
+    showCoordinates: 'inside',
+    showBestMoveArrow: true,
+    autoQueen: false,
+    moveInputMethod: 'both',
+    keyboardControl: false,
+    notationInput: false,
+    autoFlipLocal2P: false,
+    premoveMode: 'infinite',
+    aiThinkingMode: 'human',
+    highlightLegalMoves: true,
+    engineMaxDepth: 16
+  });
+
+  // 1) Distinct rendered markup for every selectable wallpaper preset
+  const presetHtml = new Map<string, string>();
+  for (const preset of ['aurora', 'beams', 'grid', 'starfield', 'caustics', 'grain'] as const) {
+    const html = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        settings: { ...baseSettings, wallpaperEffect: preset },
+        children: React.createElement(AmbientWallpaper)
+      })
+    );
+    assert.ok(
+      html.includes(`data-gm-wallpaper="${preset}"`),
+      `AmbientWallpaper should stamp active preset "${preset}"`
+    );
+    presetHtml.set(preset, html);
+  }
+  assert.notEqual(presetHtml.get('aurora'), presetHtml.get('beams'));
+  assert.notEqual(presetHtml.get('grid'), presetHtml.get('starfield'));
+  assert.notEqual(presetHtml.get('caustics'), presetHtml.get('grain'));
+  assert.ok(presetHtml.get('aurora')!.includes('gm-wall-aurora-a'));
+  assert.ok(presetHtml.get('beams')!.includes('gm-wall-beams'));
+  assert.ok(presetHtml.get('grid')!.includes('gm-wall-grid'));
+  assert.ok(presetHtml.get('starfield')!.includes('gm-wall-starfield'));
+  assert.ok(presetHtml.get('caustics')!.includes('gm-wall-caustics'));
+
+  // 2) Intensity 0 hides wallpaper layer while 100 produces visible non-zero layer
+  const sampleTheme = getAppTheme('royal_velvet', 'dark');
+  const zeroHtml = renderToStaticMarkup(
+    React.createElement(WallpaperLayers, {
+      theme: sampleTheme,
+      effect: 'aurora',
+      intensityPercent: 0,
+      enableFilmGrain: false,
+      effectiveMotion: 'subtle'
+    })
+  );
+  const maxHtml = renderToStaticMarkup(
+    React.createElement(WallpaperLayers, {
+      theme: sampleTheme,
+      effect: 'aurora',
+      intensityPercent: 100,
+      enableFilmGrain: false,
+      effectiveMotion: 'full'
+    })
+  );
+  assert.ok(zeroHtml.includes('opacity:0'), 'Intensity 0 should hide wallpaper layer');
+  assert.ok(maxHtml.includes('opacity:1'), 'Intensity 100 should activate wallpaper layer');
+  assert.notEqual(zeroHtml, maxHtml);
+
+  // 3) Film grain toggle turns [data-gm-film-grain="on"] off even on Grain-default theme
+  const grainOnHtml = renderToStaticMarkup(
+    React.createElement(WallpaperLayers, {
+      theme: getAppTheme('lichess_obsidian', 'dark'),
+      effect: 'grain',
+      intensityPercent: 65,
+      enableFilmGrain: true,
+      effectiveMotion: 'subtle'
+    })
+  );
+  const grainOffHtml = renderToStaticMarkup(
+    React.createElement(WallpaperLayers, {
+      theme: getAppTheme('lichess_obsidian', 'dark'),
+      effect: 'grain',
+      intensityPercent: 65,
+      enableFilmGrain: false,
+      effectiveMotion: 'subtle'
+    })
+  );
+  assert.ok(grainOnHtml.includes('data-gm-film-grain="on"'));
+  assert.ok(!grainOffHtml.includes('data-gm-film-grain="on"'));
+
+  // 4) Motion Off hard-stops animation classes and TiltCard cursor highlight layers
+  const motionOffWall = renderToStaticMarkup(
+    React.createElement(WallpaperLayers, {
+      theme: sampleTheme,
+      effect: 'aurora',
+      intensityPercent: 75,
+      enableFilmGrain: true,
+      effectiveMotion: 'off'
+    })
+  );
+  assert.ok(!motionOffWall.includes('gm-wall-aurora-a'), 'Motion Off must strip wallpaper keyframe classes');
+
+  const tiltOnHtml = renderToStaticMarkup(
+    React.createElement(ThemeProvider, {
+      settings: { ...baseSettings, enable3dTilt: true, motionPreset: 'full' },
+      children: React.createElement(TiltCard, {
+        children: React.createElement(
+          React.Fragment,
+          null,
+          React.createElement('span', null, 'Hero'),
+          React.createElement(CountUp, { value: 1842, suffix: '%' })
+        )
+      })
+    })
+  );
+  const tiltOffHtml = renderToStaticMarkup(
+    React.createElement(ThemeProvider, {
+      settings: { ...baseSettings, enable3dTilt: false, motionPreset: 'full' },
+      children: React.createElement(TiltCard, {
+        children: React.createElement('span', null, 'Hero')
+      })
+    })
+  );
+  assert.ok(tiltOnHtml.includes('--tilt-mx'), 'TiltCard enabled renders specular border & sheen layers');
+  assert.ok(tiltOnHtml.includes('1842%'), 'CountUp renders formatted target value');
+  assert.ok(!tiltOffHtml.includes('--tilt-mx'), 'Disabling 3D hero tilt removes tilt sheen layers');
+
+  // 5) SettingsModal renders Visual Effects & Motion controls + Live Preview
+  const { SettingsModal } = await import('../components/SettingsModal');
+  const modalSettings = normalizeThemeSettings({
+    ...baseSettings,
+    wallpaperEffect: 'beams',
+    wallpaperIntensity: 80,
+    motionPreset: 'full'
+  });
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(ThemeProvider, {
+      settings: modalSettings,
+      children: React.createElement(SettingsModal, {
+        settings: modalSettings,
+        isOpen: true,
+        onClose: () => {},
+        onSaveSettings: () => {},
+        fullDataPayload: {},
+        onRestoreDataPayload: () => {},
+        initialTab: 'customization'
+      })
+    })
+  );
+  assert.ok(modalHtml.includes('Visual Effects &amp; Motion'));
+  assert.ok(modalHtml.includes('beams wallpaper preview'));
+  assert.ok(modalHtml.includes('80%'));
+  assert.ok(modalHtml.includes('aria-label="Motion quality"'));
+  assert.ok(modalHtml.includes('aria-label="Wallpaper style"'));
+  assert.ok(modalHtml.includes('id="gm-wallpaper-intensity"'));
+  assert.ok(modalHtml.includes('3D hero tilt'));
+  assert.ok(modalHtml.includes('Cursor parallax'));
+  assert.ok(modalHtml.includes('Film grain'));
 });
 
 test('Aimchess 360 scouting computes 6 pillars and extracts Weakness Workouts', async () => {
@@ -3703,4 +3932,211 @@ test('Puzzle tactical theme filter options, normalization, and motif matching wo
     );
   }
 });
+
+test('4-color annotation modifier resolution, arrow color switching, and ChessBoard premove ghost/cancel UI', async () => {
+  const React = await import('react');
+  Reflect.set(globalThis, 'React', (React as { default?: unknown }).default ?? React);
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const {
+    ChessBoard,
+    ANNOTATION_COLORS,
+    resolveAnnotationColor,
+    toggleAnnotationArrow
+  } = await import('../components/ChessBoard');
+  const { ThemeProvider } = await import('../context/ThemeContext');
+  const { normalizeThemeSettings } = await import('../theme/themes');
+
+  assert.equal(ANNOTATION_COLORS.length, 4);
+  assert.equal(resolveAnnotationColor({}), '#f59e0b');
+  assert.equal(resolveAnnotationColor({ shiftKey: true }), '#10b981');
+  assert.equal(resolveAnnotationColor({ altKey: true }), '#f43f5e');
+  assert.equal(resolveAnnotationColor({ ctrlKey: true }), '#38bdf8');
+  assert.equal(resolveAnnotationColor({ metaKey: true }), '#38bdf8');
+
+  let arrows = toggleAnnotationArrow([], 'e2', 'e4', '#f59e0b');
+  assert.equal(arrows[0].color, '#f59e0b');
+  arrows = toggleAnnotationArrow(arrows, 'e2', 'e4', '#38bdf8');
+  assert.equal(arrows.length, 1);
+  assert.equal(arrows[0].color, '#38bdf8');
+  arrows = toggleAnnotationArrow(arrows, 'e2', 'e4', '#38bdf8');
+  assert.equal(arrows.length, 0);
+
+  // Black to move so White can queue premoves
+  const premoveChess = new Chess('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+  const baseSettings = normalizeThemeSettings<import('../types/chess').UserSettings>({
+    appTheme: 'royal_velvet',
+    colorMode: 'dark',
+    boardTheme: 'basic',
+    basicClassicBoardId: 'wood',
+    boardGradient: false,
+    matchBoardToPieces: false,
+    customBoards: [],
+    pieceSet: 'basic_cburnett',
+    kingFinial: 'crescent',
+    soundEnabled: true,
+    soundVolume: 0.6,
+    hapticsEnabled: true,
+    batterySaver: false,
+    motionPreset: 'subtle',
+    wallpaperEffect: 'aurora',
+    wallpaperIntensity: 75,
+    enable3dTilt: true,
+    enableParallax: true,
+    enableFilmGrain: true,
+    evalBarPosition: 'left',
+    boardSize: 100,
+    showLiveEval: true,
+    showCoordinates: 'inside',
+    showBestMoveArrow: true,
+    autoQueen: false,
+    moveInputMethod: 'both',
+    keyboardControl: false,
+    notationInput: false,
+    autoFlipLocal2P: false,
+    premoveMode: 'infinite',
+    aiThinkingMode: 'human',
+    highlightLegalMoves: true,
+    engineMaxDepth: 16
+  });
+  const boardHtml = renderToStaticMarkup(
+    React.createElement(ThemeProvider, {
+      settings: baseSettings,
+      children: React.createElement(ChessBoard, {
+        chess: premoveChess,
+        isFlipped: false,
+        playerColor: 'w',
+        premoveMode: 'infinite',
+        premoves: [
+          { from: 'd2', to: 'd4' },
+          { from: 'd4', to: 'd5' }
+        ],
+        onQueuePremove: () => {},
+        onCancelPremoves: () => {}
+      })
+    })
+  );
+  assert.ok(boardHtml.includes('data-premove-origin="d2"'));
+  assert.ok(boardHtml.includes('data-premove-ghost="true"'));
+  assert.ok(boardHtml.includes('data-testid="premove-badge-d5"'));
+  assert.ok(boardHtml.includes('data-testid="cancel-premoves-btn"'));
+  assert.ok(boardHtml.includes('Clear Premoves (2)'));
+});
+
+test('COURSE_LIBRARY_COUNT matches COURSE_LIBRARY.length and BlunderBusterView scopes to focusGameId', async () => {
+  const React = await import('react');
+  Reflect.set(globalThis, 'React', (React as { default?: unknown }).default ?? React);
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { COURSE_LIBRARY_COUNT } = await import('./courseMeta');
+  const { COURSE_LIBRARY } = await import('./courses');
+  assert.equal(COURSE_LIBRARY_COUNT, COURSE_LIBRARY.length);
+
+  const { BlunderBusterView } = await import('../components/BlunderBusterView');
+  const { ThemeProvider } = await import('../context/ThemeContext');
+  const { normalizeThemeSettings } = await import('../theme/themes');
+
+  const focusedMatch = {
+    id: 'game-focus-1',
+    date: '2026-12-27',
+    opponentName: 'Grandmaster Bot',
+    opponentElo: 2100,
+    playerColor: 'w' as const,
+    result: '0-1' as const,
+    reason: 'resignation' as const,
+    variant: 'standard' as const,
+    timeControl: 'Rapid',
+    movesCount: 2,
+    pgn: '1. e4 e5 2. Qh5',
+    analyzedMoves: [
+      {
+        san: 'e4',
+        from: 'e2',
+        to: 'e4',
+        classification: 'good' as const,
+        evalBefore: 20,
+        evalAfter: 25,
+        bestMoveSan: 'e4',
+        bestFrom: 'e2',
+        bestTo: 'e4'
+      },
+      {
+        san: 'e5',
+        from: 'e7',
+        to: 'e5',
+        classification: 'good' as const,
+        evalBefore: 25,
+        evalAfter: 20
+      },
+      {
+        san: 'Qh5',
+        from: 'd1',
+        to: 'h5',
+        classification: 'blunder' as const,
+        evalBefore: 20,
+        evalAfter: -380,
+        bestMoveSan: 'Nf3',
+        bestFrom: 'g1',
+        bestTo: 'f3'
+      }
+    ]
+  };
+  const otherMatch = {
+    ...focusedMatch,
+    id: 'game-other-2',
+    opponentName: 'Club Tactician'
+  };
+
+  const baseSettings = normalizeThemeSettings<import('../types/chess').UserSettings>({
+    appTheme: 'royal_velvet',
+    colorMode: 'dark',
+    boardTheme: 'basic',
+    basicClassicBoardId: 'wood',
+    boardGradient: false,
+    matchBoardToPieces: false,
+    customBoards: [],
+    pieceSet: 'basic_cburnett',
+    kingFinial: 'crescent',
+    soundEnabled: true,
+    soundVolume: 0.6,
+    hapticsEnabled: true,
+    batterySaver: false,
+    motionPreset: 'subtle',
+    wallpaperEffect: 'aurora',
+    wallpaperIntensity: 75,
+    enable3dTilt: true,
+    enableParallax: true,
+    enableFilmGrain: true,
+    evalBarPosition: 'left',
+    boardSize: 100,
+    showLiveEval: true,
+    showCoordinates: 'inside',
+    showBestMoveArrow: true,
+    autoQueen: false,
+    moveInputMethod: 'both',
+    keyboardControl: false,
+    notationInput: false,
+    autoFlipLocal2P: false,
+    premoveMode: 'infinite',
+    aiThinkingMode: 'human',
+    highlightLegalMoves: true,
+    engineMaxDepth: 16
+  });
+
+  const bbHtml = renderToStaticMarkup(
+    React.createElement(ThemeProvider, {
+      settings: baseSettings,
+      children: React.createElement(BlunderBusterView, {
+        matches: [focusedMatch, otherMatch],
+        focusGameId: 'game-focus-1',
+        onClearFocusGame: () => {}
+      })
+    })
+  );
+
+  assert.ok(bbHtml.includes('data-testid="blunder-focus-game-banner"'));
+  assert.ok(bbHtml.includes('Reviewing vs. Grandmaster Bot'));
+  assert.ok(bbHtml.includes('This Game (1)'));
+  assert.ok(bbHtml.includes('data-testid="blunder-clear-focus-game"'));
+  assert.ok(bbHtml.includes('Show All Games'));
+});
+
 

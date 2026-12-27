@@ -31,7 +31,7 @@ import {
   LogIn,
   ChevronRight
 } from 'lucide-react';
-import { COURSE_LIBRARY } from '../engine/courses';
+import { COURSE_LIBRARY_COUNT } from '../engine/courseMeta';
 import {
   AnalyzeSection,
   AppTab,
@@ -64,11 +64,13 @@ const BatchAnalyzerView = lazy(() => import('./BatchAnalyzerView').then(m => ({ 
 const AnalysisBoard = lazy(() => import('./AnalysisBoard').then(m => ({ default: m.AnalysisBoard })));
 const PositionEditor = lazy(() => import('./PositionEditor').then(m => ({ default: m.PositionEditor })));
 const CoursesView = lazy(() => import('./CoursesView').then(m => ({ default: m.CoursesView })));
-import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+const KeyboardShortcutsModal = lazy(() =>
+  import('./KeyboardShortcutsModal').then(m => ({ default: m.KeyboardShortcutsModal }))
+);
 import { AchievementToast } from './Achievements';
-import { SettingsModal } from './SettingsModal';
-import { LegalModal } from './LegalModal';
-import { AuthModal } from './AuthModal';
+const SettingsModal = lazy(() => import('./SettingsModal').then(m => ({ default: m.SettingsModal })));
+const LegalModal = lazy(() => import('./LegalModal').then(m => ({ default: m.LegalModal })));
+const AuthModal = lazy(() => import('./AuthModal').then(m => ({ default: m.AuthModal })));
 import { AccountAvatar } from './GoogleAvatar';
 import { CookieConsentBanner } from './CookieConsentBanner';
 import { BrandLogo } from './BrandLogo';
@@ -79,6 +81,7 @@ import { MobileBottomSheet, MobileShellProvider, useMobileShell } from './Mobile
 import { ChessStudioSkeleton } from './ui/Skeleton';
 import { GlobalSearch } from './GlobalSearch';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AmbientWallpaper } from './ui/AmbientWallpaper';
 
 const PRIMARY_NAV_ITEMS: { id: AppTab; label: string; icon: React.ReactNode }[] = [
   { id: 'home', label: 'Home', icon: <Home className="w-[18px] h-[18px] min-[1200px]:w-4 min-[1200px]:h-4 shrink-0" /> },
@@ -221,6 +224,13 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
   });
   const [analysisBoardFenRequest, setAnalysisBoardFenRequest] = useState<{ fen: string; key: number } | null>(null);
   const [analysisBoardPgnRequest, setAnalysisBoardPgnRequest] = useState<{ pgn: string; key: number } | null>(null);
+  const [blunderFocusGameId, setBlunderFocusGameId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (analyzeSection !== 'blunders') {
+      setBlunderFocusGameId(null);
+    }
+  }, [analyzeSection]);
   const motion = useSpatialMotion(Boolean(profile.settings.batterySaver));
   const shellEntranceRef = useSpatialEntrance<HTMLDivElement>({
     disabled: !motion,
@@ -250,14 +260,16 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
     current: T,
     onChange: (id: T) => void
   ) => (
-    <div className={`${hideChromeForBoard ? 'hidden min-[768px]:block' : ''} max-w-[1440px] mx-auto w-full px-3 min-[768px]:px-4 min-[1200px]:px-6 pt-2 min-[768px]:pt-2 pb-0 shrink-0`}>
+    <div
+      className={`${hideChromeForBoard ? 'hidden min-[768px]:block' : ''} max-w-[1440px] mx-auto w-full px-3 min-[768px]:px-4 min-[1200px]:px-6 pt-1.5 pb-0 shrink-0 border-b`}
+      style={{ borderColor: currentAppTheme.cardBorderHex }}
+    >
       <HorizontalScrollRow
         as="nav"
         ariaLabel={label}
         activeKey={current}
-        fadeColor={currentAppTheme.cardHex}
-        className="p-1 rounded-xl border w-full max-w-full"
-        style={{ backgroundColor: themeOrHex(currentAppTheme.cardHex), borderColor: currentAppTheme.cardBorderHex }}
+        fadeColor={currentAppTheme.bgHex}
+        className="w-full max-w-full gap-1"
       >
         {items.map(item => {
           const active = item.id === current;
@@ -267,14 +279,22 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => onChange(item.id)}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[38px] sm:min-h-[34px] rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
+              className="gm-club-interactive relative inline-flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] sm:min-h-[38px] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border-b-2 -mb-px"
               style={
                 active
-                  ? { backgroundColor: currentAppTheme.accentHex, color: currentAppTheme.accentTextHex }
-                  : { color: currentAppTheme.textSecondary }
+                  ? {
+                      color: currentAppTheme.textPrimary,
+                      borderBottomColor: currentAppTheme.accentHex
+                    }
+                  : {
+                      color: currentAppTheme.textSecondary,
+                      borderBottomColor: 'transparent'
+                    }
               }
             >
-              {item.icon}
+              <span style={{ color: active ? currentAppTheme.accentHex : currentAppTheme.textMutedHex }}>
+                {item.icon}
+              </span>
               <span>{item.label}</span>
             </button>
           );
@@ -283,26 +303,24 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
     </div>
   );
 
-  function themeOrHex(hex: string) {
-    return hex;
-  }
+
 
   const SidebarContent = (
     <div className="flex flex-col h-full justify-between p-3.5 gap-4">
       <div className="flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: currentAppTheme.cardBorderHex }}>
           <button
             type="button"
             data-gm-shell-enter
             onClick={() => handleNavClick('home')}
-            className="gm-lift flex items-center gap-2.5 cursor-pointer group select-none text-left focus:outline-none min-w-0"
+            className="flex items-center gap-2.5 cursor-pointer group select-none text-left focus:outline-none min-w-0"
           >
-            <BrandLogo size={36} roundedClassName="rounded-xl" className="transition-transform group-hover:scale-105" />
-            <div className="min-w-0">
-              <div className="font-display font-extrabold text-sm tracking-tight truncate" style={{ color: currentAppTheme.textPrimary }}>
+            <BrandLogo size={32} roundedClassName="rounded-lg" className="shrink-0" />
+            <div className="min-w-0 leading-none">
+              <div className="font-display font-bold text-sm tracking-tight truncate" style={{ color: currentAppTheme.textPrimary }}>
                 Grandmaster
               </div>
-              <div className="font-mono text-[10px] font-bold uppercase tracking-widest" style={{ color: currentAppTheme.accentHex }}>
+              <div className="font-mono text-[10px] font-medium tracking-[0.14em] uppercase mt-1" style={{ color: currentAppTheme.textMutedHex }}>
                 Studio
               </div>
             </div>
@@ -354,7 +372,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
         </div>
 
         {/* 6 Core Pillars Vertical Navigation */}
-        <nav className="gm-stage flex flex-col gap-1" aria-label="Main navigation">
+        <nav className="flex flex-col gap-0.5" aria-label="Main navigation">
           {PRIMARY_NAV_ITEMS.map(item => {
             const isActive = activeTab === item.id;
             return (
@@ -364,19 +382,16 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 data-gm-shell-enter
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleNavClick(item.id)}
-                className="gm-3d-nav relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition cursor-pointer text-left whitespace-nowrap"
+                className="gm-club-interactive relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-semibold cursor-pointer text-left whitespace-nowrap border"
                 style={{
-                  backgroundColor: isActive ? `${currentAppTheme.accentHex}1c` : 'transparent',
-                  color: isActive ? currentAppTheme.accentHex : currentAppTheme.textSecondary
+                  backgroundColor: isActive ? currentAppTheme.cardSecondaryHex : 'transparent',
+                  borderColor: isActive ? currentAppTheme.cardBorderHex : 'transparent',
+                  color: isActive ? currentAppTheme.textPrimary : currentAppTheme.textSecondary
                 }}
               >
-                {isActive && (
-                  <span
-                    className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full"
-                    style={{ backgroundColor: currentAppTheme.accentHex }}
-                  />
-                )}
-                <span className="gm-icon3d">{item.icon}</span>
+                <span style={{ color: isActive ? currentAppTheme.accentHex : currentAppTheme.textMutedHex }}>
+                  {item.icon}
+                </span>
                 <span>{item.label}</span>
               </button>
             );
@@ -508,15 +523,10 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
       className="relative isolate min-h-[100dvh] min-[768px]:h-[100dvh] flex overflow-x-hidden min-[768px]:overflow-hidden"
       style={{ color: 'var(--gm-text)' }}
     >
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 -z-10 pointer-events-none"
-        style={{
-          backgroundColor: 'var(--bg-color)',
-          backgroundImage: 'var(--bg-gradient)',
-          transform: 'translateZ(0)'
-        }}
-      />
+      <a href="#main-content" className="skip-to-content">
+        Skip to main content
+      </a>
+      <AmbientWallpaper />
 
       {/* Desktop Left Navigation Sidebar (>=1200px): open by default, collapses to 72px icon rail */}
       {!sidebarCollapsed ? (
@@ -586,19 +596,16 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                     title={item.label}
                     onClick={() => handleNavClick(item.id)}
-                    className="relative w-full min-h-[48px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold tracking-tight transition cursor-pointer"
+                    className="gm-club-interactive relative w-full min-h-[48px] px-1 py-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 text-[10px] font-semibold tracking-tight cursor-pointer"
                     style={{
-                      backgroundColor: isActive ? `${currentAppTheme.accentHex}1f` : 'transparent',
-                      color: isActive ? currentAppTheme.accentHex : currentAppTheme.textSecondary
+                      backgroundColor: isActive ? currentAppTheme.cardSecondaryHex : 'transparent',
+                      borderColor: isActive ? currentAppTheme.cardBorderHex : 'transparent',
+                      color: isActive ? currentAppTheme.textPrimary : currentAppTheme.textSecondary
                     }}
                   >
-                    {isActive && (
-                      <span
-                        className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full"
-                        style={{ backgroundColor: currentAppTheme.accentHex }}
-                      />
-                    )}
-                    {item.icon}
+                    <span style={{ color: isActive ? currentAppTheme.accentHex : currentAppTheme.textMutedHex }}>
+                      {item.icon}
+                    </span>
                     <span className="truncate max-w-full">{item.label}</span>
                   </button>
                 );
@@ -690,19 +697,16 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => handleNavClick(item.id)}
-                  className="relative w-full min-h-[52px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold tracking-tight transition cursor-pointer"
+                  className="gm-club-interactive relative w-full min-h-[52px] px-1 py-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 text-[10px] font-semibold tracking-tight cursor-pointer"
                   style={{
-                    backgroundColor: isActive ? `${currentAppTheme.accentHex}1f` : 'transparent',
-                    color: isActive ? currentAppTheme.accentHex : currentAppTheme.textSecondary
+                    backgroundColor: isActive ? currentAppTheme.cardSecondaryHex : 'transparent',
+                    borderColor: isActive ? currentAppTheme.cardBorderHex : 'transparent',
+                    color: isActive ? currentAppTheme.textPrimary : currentAppTheme.textSecondary
                   }}
                 >
-                  {isActive && (
-                    <span
-                      className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full"
-                      style={{ backgroundColor: currentAppTheme.accentHex }}
-                    />
-                  )}
-                  {item.icon}
+                  <span style={{ color: isActive ? currentAppTheme.accentHex : currentAppTheme.textMutedHex }}>
+                    {item.icon}
+                  </span>
                   <span className="truncate max-w-full">{item.label}</span>
                 </button>
               );
@@ -807,12 +811,12 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
               onClick={() => handleNavClick('home')}
               className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
             >
-              <BrandLogo size={32} roundedClassName="rounded-lg" />
+              <BrandLogo size={30} roundedClassName="rounded-lg" />
               <div className="min-w-0 leading-none">
-                <div className="font-display font-extrabold text-sm tracking-tight truncate" style={{ color: currentAppTheme.textPrimary }}>
+                <div className="font-display font-bold text-sm tracking-tight truncate" style={{ color: currentAppTheme.textPrimary }}>
                   Grandmaster
                 </div>
-                <div className="font-mono text-[10px] font-bold uppercase tracking-widest truncate mt-0.5" style={{ color: currentAppTheme.accentHex }}>
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] truncate mt-0.5" style={{ color: currentAppTheme.textMutedHex }}>
                   Studio
                 </div>
               </div>
@@ -871,14 +875,14 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 type="button"
                 onClick={() => onOpenSettings(undefined)}
                 aria-label="Open Studio Settings"
-                className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer transition hover:opacity-85 shrink-0"
+                className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer gm-club-interactive hover:opacity-85 shrink-0"
                 style={{
                   backgroundColor: currentAppTheme.cardSecondaryHex,
                   borderColor: currentAppTheme.cardBorderHex,
-                  color: currentAppTheme.textPrimary
+                  color: currentAppTheme.textSecondary
                 }}
               >
-                <Settings className="w-4 h-4" style={{ color: currentAppTheme.accentHex }} />
+                <Settings className="w-4 h-4" />
               </button>
             </div>
           </header>
@@ -886,14 +890,17 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
 
         {/* Main Workspace (outer window stays locked on desktop; each workspace owns internal scroll) */}
         <main
+          id="main-content"
+          tabIndex={-1}
           className={
             hideChromeForBoard
-              ? 'flex-1 min-h-0 flex flex-col pb-0 min-[768px]:overflow-hidden'
+              ? 'flex-1 min-h-0 flex flex-col pb-0 min-[768px]:overflow-hidden focus:outline-none'
               : activeTab === 'home'
-              ? 'flex-1 min-h-0 flex flex-col pb-0 min-[768px]:overflow-hidden'
-              : 'flex-1 min-h-0 flex flex-col pb-4 min-[768px]:pb-0 min-[768px]:overflow-hidden'
+              ? 'flex-1 min-h-0 flex flex-col pb-0 min-[768px]:overflow-hidden focus:outline-none'
+              : 'flex-1 min-h-0 flex flex-col pb-4 min-[768px]:pb-0 min-[768px]:overflow-hidden focus:outline-none'
           }
         >
+          <div key={activeTab} className="gm-view-enter flex-1 min-h-0 flex flex-col">
           {activeTab === 'home' && (
             <div className="flex-1 min-h-0 overflow-y-auto">
               <HomeView
@@ -1222,6 +1229,8 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 <div className="flex-1 min-h-0 overflow-y-auto">
                   <BlunderBusterView
                     matches={matches}
+                    focusGameId={blunderFocusGameId}
+                    onClearFocusGame={() => setBlunderFocusGameId(null)}
                     onUpdateMatch={onUpdateMatch}
                     onOpenDailyReviewQueue={onOpenDailyReviewQueue}
                   />
@@ -1257,7 +1266,10 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                     onBack={() => onSelectAnalyzeSection('overview')}
                     onPracticeOpeningLine={onPracticeOpeningLine}
                     onUpdateMatch={onUpdateMatch}
-                    onOpenBlunderBuster={() => onSelectAnalyzeSection('blunders')}
+                    onOpenBlunderBuster={gameId => {
+                      setBlunderFocusGameId(gameId ?? null);
+                      onSelectAnalyzeSection('blunders');
+                    }}
                   />
                 </div>
               )}
@@ -1270,7 +1282,10 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                       onUpdateMatch={onUpdateMatch}
                       onImportAnalyzedGames={onBatchImportGames}
                       onReviewGame={onRunGameReview}
-                      onOpenBlunderBuster={() => onSelectAnalyzeSection('blunders')}
+                      onOpenBlunderBuster={() => {
+                        setBlunderFocusGameId(null);
+                        onSelectAnalyzeSection('blunders');
+                      }}
                     />
                   </div>
                 </div>
@@ -1316,6 +1331,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
               </Suspense>
             </div>
           )}
+          </div>
         </main>
 
       </div>
@@ -1331,10 +1347,10 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
           }}
         >
           {[
-            { id: 'home' as const, label: 'Home', icon: <Home className="w-5 h-5 shrink-0" /> },
-            { id: 'play' as const, label: 'Play', icon: <Swords className="w-5 h-5 shrink-0" /> },
-            { id: 'puzzles' as const, label: 'Puzzles', icon: <Trophy className="w-5 h-5 shrink-0" /> },
-            { id: 'learn' as const, label: 'Learn', icon: <GraduationCap className="w-5 h-5 shrink-0" /> }
+            { id: 'home' as const, label: 'Home', icon: <Home className="w-[18px] h-[18px] shrink-0" /> },
+            { id: 'play' as const, label: 'Play', icon: <Swords className="w-[18px] h-[18px] shrink-0" /> },
+            { id: 'puzzles' as const, label: 'Puzzles', icon: <Trophy className="w-[18px] h-[18px] shrink-0" /> },
+            { id: 'learn' as const, label: 'Learn', icon: <GraduationCap className="w-[18px] h-[18px] shrink-0" /> }
           ].map(item => {
             const isActive = !moreSheetOpen && activeTab === item.id;
             return (
@@ -1343,18 +1359,13 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleNavClick(item.id)}
-                className="relative min-h-[52px] h-full px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold tracking-tight whitespace-nowrap transition cursor-pointer"
+                className="gm-club-interactive relative min-h-[56px] h-full px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold tracking-tight whitespace-nowrap cursor-pointer border-t-2 -mt-px"
                 style={{
-                  color: isActive ? currentAppTheme.textPrimary : currentAppTheme.textSecondary
+                  color: isActive ? currentAppTheme.textPrimary : currentAppTheme.textMutedHex,
+                  borderTopColor: isActive ? currentAppTheme.accentHex : 'transparent'
                 }}
               >
-                <span
-                  className="inline-flex items-center justify-center rounded-full px-4 py-1 transition-colors"
-                  style={{
-                    backgroundColor: isActive ? currentAppTheme.accent2Hex : 'transparent',
-                    color: isActive ? currentAppTheme.textPrimary : currentAppTheme.textSecondary
-                  }}
-                >
+                <span style={{ color: isActive ? currentAppTheme.accentHex : currentAppTheme.textMutedHex }}>
                   {item.icon}
                 </span>
                 <span>{item.label}</span>
@@ -1366,28 +1377,27 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
             type="button"
             aria-expanded={moreSheetOpen}
             onClick={() => setMoreSheetOpen(true)}
-            className="relative min-h-[52px] h-full px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-bold tracking-tight whitespace-nowrap transition cursor-pointer"
+            className="gm-club-interactive relative min-h-[56px] h-full px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold tracking-tight whitespace-nowrap cursor-pointer border-t-2 -mt-px"
             style={{
               color:
                 moreSheetOpen || activeTab === 'analyze' || activeTab === 'courses'
                   ? currentAppTheme.textPrimary
-                  : currentAppTheme.textSecondary
+                  : currentAppTheme.textMutedHex,
+              borderTopColor:
+                moreSheetOpen || activeTab === 'analyze' || activeTab === 'courses'
+                  ? currentAppTheme.accentHex
+                  : 'transparent'
             }}
           >
             <span
-              className="inline-flex items-center justify-center rounded-full px-4 py-1 transition-colors"
               style={{
-                backgroundColor:
-                  moreSheetOpen || activeTab === 'analyze' || activeTab === 'courses'
-                    ? currentAppTheme.accent2Hex
-                    : 'transparent',
                 color:
                   moreSheetOpen || activeTab === 'analyze' || activeTab === 'courses'
-                    ? currentAppTheme.textPrimary
-                    : currentAppTheme.textSecondary
+                    ? currentAppTheme.accentHex
+                    : currentAppTheme.textMutedHex
               }}
             >
-              <MoreHorizontal className="w-5 h-5 shrink-0" />
+              <MoreHorizontal className="w-[18px] h-[18px] shrink-0" />
             </span>
             <span>More</span>
           </button>
@@ -1422,7 +1432,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                   <div
                     className="w-[42px] h-[42px] rounded-full flex items-center justify-center shrink-0"
                     style={{
-                      backgroundColor: currentAppTheme.accent2Hex,
+                      backgroundColor: currentAppTheme.accentTintHex || currentAppTheme.cardSecondaryHex,
                       color: currentAppTheme.accentHex
                     }}
                   >
@@ -1438,7 +1448,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                       <span
                         className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded"
                         style={{
-                          backgroundColor: currentAppTheme.accent2Hex,
+                          backgroundColor: currentAppTheme.accentTintHex || currentAppTheme.cardSecondaryHex,
                           color: currentAppTheme.accentHex
                         }}
                       >
@@ -1462,7 +1472,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 }}
                 className="min-h-[44px] px-3.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform cursor-pointer"
                 style={{
-                  backgroundColor: authUser ? currentAppTheme.accent2Hex : currentAppTheme.accentHex,
+                  backgroundColor: authUser ? (currentAppTheme.accentTintHex || currentAppTheme.cardSecondaryHex) : currentAppTheme.accentHex,
                   color: authUser ? currentAppTheme.textPrimary : currentAppTheme.accentTextHex
                 }}
               >
@@ -1514,7 +1524,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Bots & AI',
                   sub: 'Calibrated characters, Coaches & Fairy Elo',
-                  icon: <Swords className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.accentHex }} />,
+                  icon: <Swords className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectPlaySection('arena');
                     onSelectNavTab('play');
@@ -1523,7 +1533,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Variants',
                   sub: '76 variants & Custom 4×4–12×12 Studio',
-                  icon: <Compass className="w-4 h-4 shrink-0 text-sky-400" />,
+                  icon: <Compass className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectPlaySection('variants');
                     onSelectTab('play');
@@ -1532,7 +1542,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Tournaments',
                   sub: 'Elo-calibrated Swiss & Arena events',
-                  icon: <Trophy className="w-4 h-4 shrink-0 text-amber-400" />,
+                  icon: <Trophy className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectPlaySection('tournaments');
                     onSelectTab('play');
@@ -1541,7 +1551,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Engines',
                   sub: 'Stockfish 19 vs Fairy-Stockfish arena',
-                  icon: <Cpu className="w-4 h-4 shrink-0 text-violet-400" />,
+                  icon: <Cpu className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectPlaySection('engines');
                     onSelectNavTab('play');
@@ -1555,7 +1565,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Puzzles',
                   sub: 'Stockfish-verified tactics & Glicko-2 rating',
-                  icon: <Trophy className="w-4 h-4 shrink-0 text-amber-400" />,
+                  icon: <Trophy className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectPuzzlesSection('tactics');
                     onSelectNavTab('puzzles');
@@ -1564,7 +1574,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Solo Chess',
                   sub: 'Capture-only puzzles · 2 captures per piece',
-                  icon: <Crown className="w-4 h-4 shrink-0 text-amber-400" />,
+                  icon: <Crown className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectPuzzlesSection('solo');
                     onSelectNavTab('puzzles');
@@ -1573,22 +1583,22 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Learn & Coaches',
                   sub: 'Interactive sparring tutors & lessons',
-                  icon: <GraduationCap className="w-4 h-4 shrink-0 text-emerald-400" />,
+                  icon: <GraduationCap className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectLearnSection('coaches');
                     onSelectNavTab('learn');
                   }
                 },
                 {
-                  label: `Courses (${COURSE_LIBRARY.length})`,
+                  label: `Courses (${COURSE_LIBRARY_COUNT})`,
                   sub: 'Annotated master classics & spaced recall',
-                  icon: <BookOpen className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.accentHex }} />,
+                  icon: <BookOpen className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => onSelectTab('courses')
                 },
                 {
                   label: 'Openings',
                   sub: 'ECO book trees & live explorer',
-                  icon: <BookMarked className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.accentHex }} />,
+                  icon: <BookMarked className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectLearnSection('openings');
                     onSelectTab('learn');
@@ -1597,7 +1607,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Endgames',
                   sub: 'Engine-verified conversion drills',
-                  icon: <GraduationCap className="w-4 h-4 shrink-0 text-emerald-400" />,
+                  icon: <GraduationCap className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectLearnSection('endgames');
                     onSelectTab('learn');
@@ -1611,7 +1621,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Stats & Archive',
                   sub: 'Rating progression & game history',
-                  icon: <BarChart3 className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.accentHex }} />,
+                  icon: <BarChart3 className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectAnalyzeSection('overview');
                     onSelectTab('analyze');
@@ -1620,7 +1630,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Game Review',
                   sub: 'Win% curve, Brilliant !! & move review',
-                  icon: <Microscope className="w-4 h-4 shrink-0 text-sky-400" />,
+                  icon: <Microscope className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectAnalyzeSection('review');
                     onSelectTab('analyze');
@@ -1629,7 +1639,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Analysis Board',
                   sub: 'MultiPV 3 arrows, telemetry & engine switcher',
-                  icon: <Compass className="w-4 h-4 shrink-0 text-emerald-400" />,
+                  icon: <Compass className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectAnalyzeSection('board');
                     onSelectTab('analyze');
@@ -1638,7 +1648,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Blunder Buster',
                   sub: 'Refute real mistakes from your games',
-                  icon: <ShieldAlert className="w-4 h-4 shrink-0 text-rose-400" />,
+                  icon: <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectAnalyzeSection('blunders');
                     onSelectTab('analyze');
@@ -1647,7 +1657,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: '360 Scouting',
                   sub: 'Phase accuracy, ECO & blunder telemetry',
-                  icon: <Activity className="w-4 h-4 shrink-0 text-amber-400" />,
+                  icon: <Activity className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectAnalyzeSection('scouting');
                     onSelectTab('analyze');
@@ -1656,7 +1666,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Batch Audit',
                   sub: 'Sequential multi-game Stockfish review',
-                  icon: <Layers className="w-4 h-4 shrink-0 text-cyan-400" />,
+                  icon: <Layers className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectAnalyzeSection('batch');
                     onSelectTab('analyze');
@@ -1665,7 +1675,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 {
                   label: 'Position Editor',
                   sub: 'FEN setup & instant engine probe',
-                  icon: <PenTool className="w-4 h-4 shrink-0 text-violet-400" />,
+                  icon: <PenTool className="w-4 h-4 shrink-0" style={{ color: currentAppTheme.textSecondary }} />,
                   action: () => {
                     onSelectAnalyzeSection('editor');
                     onSelectTab('analyze');
@@ -1736,56 +1746,66 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
         }}
       />
 
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        initialTab={settingsInitialTab}
-        onClose={onCloseSettings}
-        settings={profile.settings}
-        onSaveSettings={onUpdateSettings}
-        fullDataPayload={{ profile, matches }}
-        onRestoreDataPayload={onRestoreDataPayload}
-        onResetLocalData={onResetLocalData}
-        onOpenLegalModal={tab => {
-          onCloseSettings();
-          onOpenLegalModal(tab);
-        }}
-      />
+      <Suspense fallback={null}>
+        {isSettingsOpen && (
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            initialTab={settingsInitialTab}
+            onClose={onCloseSettings}
+            settings={profile.settings}
+            onSaveSettings={onUpdateSettings}
+            fullDataPayload={{ profile, matches }}
+            onRestoreDataPayload={onRestoreDataPayload}
+            onResetLocalData={onResetLocalData}
+            onOpenLegalModal={tab => {
+              onCloseSettings();
+              onOpenLegalModal(tab);
+            }}
+          />
+        )}
 
-      <KeyboardShortcutsModal
-        isOpen={isShortcutsOpen}
-        onClose={onCloseShortcuts}
-        keyboardControl={Boolean(profile.settings.keyboardControl)}
-        notationInput={Boolean(profile.settings.notationInput)}
-        onToggleSetting={onToggleShortcutSetting}
-      />
+        {isShortcutsOpen && (
+          <KeyboardShortcutsModal
+            isOpen={isShortcutsOpen}
+            onClose={onCloseShortcuts}
+            keyboardControl={Boolean(profile.settings.keyboardControl)}
+            notationInput={Boolean(profile.settings.notationInput)}
+            onToggleSetting={onToggleShortcutSetting}
+          />
+        )}
 
-      <LegalModal
-        isOpen={isLegalModalOpen}
-        initialTab={legalInitialTab}
-        onClose={onCloseLegalModal}
-        onOpenAccountModal={focusDelete => onOpenAuthModal(focusDelete)}
-        cookieConsent={cookieConsent}
-        onSelectCookieConsent={onSelectCookieConsent}
-      />
+        {isLegalModalOpen && (
+          <LegalModal
+            isOpen={isLegalModalOpen}
+            initialTab={legalInitialTab}
+            onClose={onCloseLegalModal}
+            onOpenAccountModal={focusDelete => onOpenAuthModal(focusDelete)}
+            cookieConsent={cookieConsent}
+            onSelectCookieConsent={onSelectCookieConsent}
+          />
+        )}
 
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={onCloseAuthModal}
-        authUser={authUser}
-        publicProfile={publicProfile}
-        profile={profile}
-        matches={matches}
-        onOpenLegal={onOpenLegalModal}
-        onAccountDeleted={onAccountDeleted}
-        onSignedOut={onSignedOut}
-        onPublicProfileUpdated={onPublicProfileUpdated}
-        onAuthFlowCompleted={onAuthFlowCompleted}
-        onUpdateProfile={onUpdateProfile}
-        onRestoreDataPayload={onRestoreDataPayload}
-        cloudSyncStatus={cloudSyncStatus}
-        onTriggerCloudSyncNow={onTriggerCloudSyncNow}
-        initialFocusDelete={authModalFocusDelete}
-      />
+        {isAuthModalOpen && (
+          <AuthModal
+            isOpen={isAuthModalOpen}
+            onClose={onCloseAuthModal}
+            authUser={authUser}
+            publicProfile={publicProfile}
+            profile={profile}
+            matches={matches}
+            onOpenLegal={onOpenLegalModal}
+            onAccountDeleted={onAccountDeleted}
+            onSignedOut={onSignedOut}
+            onPublicProfileUpdated={onPublicProfileUpdated}
+            onAuthFlowCompleted={onAuthFlowCompleted}
+            onUpdateProfile={onUpdateProfile}
+            onRestoreDataPayload={onRestoreDataPayload}
+            cloudSyncStatus={cloudSyncStatus}
+            onTriggerCloudSyncNow={onTriggerCloudSyncNow}
+            initialFocusDelete={authModalFocusDelete}
+          />
+        )}
+      </Suspense>
 
       <CookieConsentBanner
         isOpen={isCookieBannerOpen}

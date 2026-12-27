@@ -15,6 +15,7 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "moduleDetection": "force",
+    "strict": true,
     "allowJs": true,
     "jsx": "react-jsx",
     "paths": {

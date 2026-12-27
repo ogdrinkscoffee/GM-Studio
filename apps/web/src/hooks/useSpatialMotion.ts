@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import gsap from 'gsap';
 import { useAppTheme } from '../context/ThemeContext';
+import type { MotionPresetId } from '../types/chess';
 
 /**
- * 2026 spatial motion primitives.
+ * 60/120fps delta-normalized spatial motion primitives.
  *
- * Every cursor-driven effect below writes only GPU-composited channels:
- * `transform` (GSAP quickTo) or the individual `translate` property (magnetic
- * pull). Nothing here touches width, height, top, left or box-shadow inside a
- * pointer loop.
+ * Every cursor-driven effect writes only GPU-composited channels (`transform`,
+ * `translate`, `opacity`) and uses exponential smoothing scaled by frame delta
+ * (`1 - exp(-speed * dt)`) so 60Hz, 120Hz, and 144Hz displays move identically.
  */
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -19,11 +19,12 @@ function mediaPrefersReducedMotion(): boolean {
 }
 
 /**
- * Spatial motion is allowed unless the OS asks for reduced motion or the user
- * enabled Battery Saver in Studio settings.
+ * Spatial motion is allowed unless the OS asks for reduced motion, the user
+ * enabled Battery Saver, or Motion Quality is set to 'off'.
  */
-export function useSpatialMotion(batterySaver = false): boolean {
+export function useSpatialMotion(batterySaver = false, presetOverride?: MotionPresetId): boolean {
   const [reduced, setReduced] = useState<boolean>(mediaPrefersReducedMotion);
+  const { effectiveMotion } = useAppTheme();
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -34,19 +35,52 @@ export function useSpatialMotion(batterySaver = false): boolean {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  return !reduced && !batterySaver;
+  const resolved = presetOverride ?? effectiveMotion;
+  return !reduced && !batterySaver && resolved !== 'off';
+}
+
+export interface ResolvedMotionState {
+  enabled: boolean;
+  preset: MotionPresetId;
+  tiltMaxDeg: number;
+  parallaxMaxPx: number;
+  supportsFinePointer: boolean;
+}
+
+export function useResolvedMotion(): ResolvedMotionState {
+  const { effectiveMotion } = useAppTheme();
+  const [finePointer, setFinePointer] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+    return !window.matchMedia('(pointer: coarse)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(pointer: coarse)');
+    const sync = () => setFinePointer(!mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const enabled = effectiveMotion !== 'off';
+  return {
+    enabled,
+    preset: effectiveMotion,
+    tiltMaxDeg: effectiveMotion === 'full' ? 5.5 : effectiveMotion === 'subtle' ? 2.8 : 0,
+    parallaxMaxPx: effectiveMotion === 'full' ? 14 : effectiveMotion === 'subtle' ? 6 : 0,
+    supportsFinePointer: finePointer
+  };
 }
 
 /**
- * Cursor-tracking magnetic pull for every `[data-magnetic]` descendant of the
- * given container. Uses a single rAF spring that writes the composited
- * `translate` property, so it composes with (and never overwrites) the 3D
- * `transform` bevel/lift of the button it belongs to.
+ * Delta-normalized cursor magnetic pull for every `[data-magnetic]` descendant.
+ * Writes individual `translate` CSS property so it composes cleanly with `transform`.
  */
 export function useMagneticGroup<T extends HTMLElement>(
   ref: RefObject<T | null>,
   disabled = false,
-  strength = 7
+  strength = 6
 ): void {
   useEffect(() => {
     const root = ref.current;
@@ -55,6 +89,7 @@ export function useMagneticGroup<T extends HTMLElement>(
     type Magnet = { x: number; y: number; tx: number; ty: number; el: HTMLElement; rect: DOMRect | null };
     const magnets = new Map<HTMLElement, Magnet>();
     let frame = 0;
+    let lastTs = 0;
     let tracking: HTMLElement | null = null;
 
     const magnetFor = (el: HTMLElement): Magnet => {
@@ -72,8 +107,13 @@ export function useMagneticGroup<T extends HTMLElement>(
       });
     };
 
-    const tick = () => {
+    const tick = (now: number) => {
       frame = 0;
+      const dt = lastTs > 0 ? Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000)) : 1 / 60;
+      lastTs = now;
+      // Exponential smoothing equivalent to ~0.2 per 60fps frame (speed ~14/s)
+      const alpha = 1 - Math.exp(-14 * dt);
+
       let running = false;
       magnets.forEach((m, el) => {
         if (m.x === m.tx && m.y === m.ty) {
@@ -83,9 +123,9 @@ export function useMagneticGroup<T extends HTMLElement>(
           }
           return;
         }
-        m.x += (m.tx - m.x) * 0.2;
-        m.y += (m.ty - m.y) * 0.2;
-        if (Math.abs(m.tx - m.x) < 0.08 && Math.abs(m.ty - m.y) < 0.08) {
+        m.x += (m.tx - m.x) * alpha;
+        m.y += (m.ty - m.y) * alpha;
+        if (Math.abs(m.tx - m.x) < 0.06 && Math.abs(m.ty - m.y) < 0.06) {
           m.x = m.tx;
           m.y = m.ty;
         } else {
@@ -97,7 +137,11 @@ export function useMagneticGroup<T extends HTMLElement>(
           magnets.delete(el);
         }
       });
-      if (running) frame = requestAnimationFrame(tick);
+      if (running) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        lastTs = 0;
+      }
     };
 
     const start = () => {
@@ -114,6 +158,7 @@ export function useMagneticGroup<T extends HTMLElement>(
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-magnetic]') ?? null;
       if (target !== tracking) {
         if (tracking) {
@@ -164,19 +209,23 @@ export function useMagneticGroup<T extends HTMLElement>(
 
 interface EntranceOptions {
   disabled?: boolean;
-  /** Attribute selector for the staggered nodes. */
   selector?: string;
   stagger?: number;
   distance?: number;
 }
 
 /**
- * Choreographed load entrance: opacity + translateY + rotateX on a Power3.out
- * curve, staggered down the DOM. Currently-tweened targets are skipped so a
- * pointer interaction can never fight the intro.
+ * Choreographed Bento/view load entrance scaled cleanly by Motion Quality preset.
  */
 export function useSpatialEntrance<T extends HTMLElement>(options: EntranceOptions = {}) {
-  const { disabled = false, selector = '[data-gm-enter]', stagger = 0.055, distance = 24 } = options;
+  const { effectiveMotion } = useAppTheme();
+  const isFull = effectiveMotion === 'full';
+  const {
+    disabled = effectiveMotion === 'off',
+    selector = '[data-gm-enter]',
+    stagger = isFull ? 0.05 : 0.035,
+    distance = isFull ? 20 : 10
+  } = options;
   const ref = useRef<T>(null);
 
   useLayoutEffect(() => {
@@ -185,43 +234,39 @@ export function useSpatialEntrance<T extends HTMLElement>(options: EntranceOptio
     const targets = Array.from(root.querySelectorAll<HTMLElement>(selector));
     if (targets.length === 0) return;
 
-    const tween = gsap.fromTo(
-      targets,
-      { opacity: 0, y: distance, rotationX: -8 },
-      {
-        opacity: 1,
-        y: 0,
-        rotationX: 0,
-        duration: 0.85,
-        ease: 'power3.out',
-        stagger,
-        overwrite: false,
-        clearProps: 'opacity,transform'
-      }
-    );
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        targets,
+        { opacity: 0, y: distance, rotationX: isFull ? -5 : 0 },
+        {
+          opacity: 1,
+          y: 0,
+          rotationX: 0,
+          duration: isFull ? 0.65 : 0.42,
+          ease: 'power3.out',
+          stagger,
+          overwrite: false,
+          clearProps: 'opacity,transform'
+        }
+      );
+    }, root);
 
     return () => {
-      tween.kill();
-      targets.forEach(node => {
-        node.style.removeProperty('opacity');
-        node.style.removeProperty('transform');
-      });
+      ctx.revert();
     };
-  }, [disabled, selector, stagger, distance]);
+  }, [disabled, selector, stagger, distance, isFull]);
 
   return ref;
 }
 
 /**
- * One call to give a whole view the spatial treatment: a perspective stage,
- * the staggered load entrance and the magnetic pull for `[data-magnetic]`
- * controls — all gated on reduced-motion / Battery Saver. Attach the
- * returned ref to the view's root element and add `gm-stage` to its class.
+ * Combines delta-normalized staggered entrance and cursor magnetic controls
+ * respecting reduced-motion, Battery Saver, and Motion Quality settings.
  */
 export function useSpatialView<T extends HTMLElement>(options: Omit<EntranceOptions, 'disabled'> = {}) {
-  const { settings } = useAppTheme();
-  const motion = useSpatialMotion(Boolean(settings.batterySaver));
+  const { settings, effectiveMotion } = useAppTheme();
+  const motion = useSpatialMotion(Boolean(settings.batterySaver), effectiveMotion);
   const ref = useSpatialEntrance<T>({ ...options, disabled: !motion });
-  useMagneticGroup(ref, !motion);
+  useMagneticGroup(ref, !motion, effectiveMotion === 'full' ? 7 : 4);
   return ref;
 }

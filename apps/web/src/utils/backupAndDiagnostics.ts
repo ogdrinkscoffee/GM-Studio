@@ -64,14 +64,46 @@ export async function createAtomicBackupBundle(params: {
   };
 }
 
+export const MAX_BACKUP_IMPORT_BYTES = 10 * 1024 * 1024; // 10 MiB
+
+const FORBIDDEN_BACKUP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasForbiddenBackupKey(value: unknown, maxDepth = 16, depth = 0): boolean {
+  if (depth > maxDepth) return true;
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (hasForbiddenBackupKey(value[i], maxDepth, depth + 1)) return true;
+    }
+    return false;
+  }
+  const keys = Object.keys(value as Record<string, unknown>);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (FORBIDDEN_BACKUP_KEYS.has(key)) return true;
+    if (hasForbiddenBackupKey((value as Record<string, unknown>)[key], maxDepth, depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Strictly validate an imported backup JSON payload (and verify SHA-256 checksum when present)
- * before touching live browser storage (Q33).
+ * before touching live browser storage (Q33 / FR-008).
  */
 export async function validateBackupPayload(raw: unknown): Promise<BackupValidationResult> {
   const errors: string[] = [];
   if (!raw || typeof raw !== 'object') {
     return { valid: false, errors: ['Backup data must be a JSON object.'], matches: [], checksumVerified: false };
+  }
+  if (hasForbiddenBackupKey(raw)) {
+    return {
+      valid: false,
+      errors: ['Backup rejected: disallowed or overly nested object keys detected.'],
+      matches: [],
+      checksumVerified: false
+    };
   }
 
   const obj = raw as Record<string, unknown>;
@@ -137,6 +169,39 @@ export function exportMatchesAsPgn(matches: GameHistoryItem[]): string {
     .join('\n\n');
 }
 
+export interface PgnArchiveManifest {
+  schemaVersion: number;
+  exportedAt: string;
+  format: 'pgn';
+  gameCount: number;
+  byteLength: number;
+  sha256: string;
+}
+
+/**
+ * Computes a SHA-256 integrity manifest for an exported PGN archive (FR-009).
+ */
+export async function createPgnArchiveManifest(matches: GameHistoryItem[]): Promise<{
+  pgn: string;
+  manifest: PgnArchiveManifest;
+}> {
+  const valid = matches.filter(m => m && typeof m.pgn === 'string' && m.pgn.trim().length > 0);
+  const pgn = valid.map(m => m.pgn.trim()).join('\n\n');
+  const bytes = new TextEncoder().encode(pgn);
+  const sha256 = await sha256Hex(bytes);
+  return {
+    pgn,
+    manifest: {
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      format: 'pgn',
+      gameCount: valid.length,
+      byteLength: bytes.byteLength,
+      sha256
+    }
+  };
+}
+
 /**
  * Build an opt-in local diagnostic JSON snapshot with zero telemetry upload (Q35).
  */
@@ -154,3 +219,4 @@ export function buildLocalDiagnosticReport(extra: Record<string, unknown> = {}):
   };
   return JSON.stringify(report, null, 2);
 }
+

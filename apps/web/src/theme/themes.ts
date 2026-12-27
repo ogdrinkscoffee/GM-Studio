@@ -83,7 +83,10 @@ export interface AppThemeConfig {
   cardBorderHex: string;
   /** Must stay a 6-digit hex: components append alpha suffixes to it. */
   accentHex: string;
+  /** Paired thematic secondary accent (6-digit hex, never a surface tint). */
   accent2Hex: string;
+  /** Subtle active-control fill derived from accent or muted surface tint. */
+  accentTintHex?: string;
   accentTextHex: string;
   textPrimary: string;
   textSecondary: string;
@@ -880,17 +883,18 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     description: 'Material 3 matte charcoal surfaces with calm cobalt-blue tonal accents',
     dark: {
       bgHex: '#161512',
-      headerHex: 'rgba(22, 21, 18, 0.94)',
+      headerHex: 'rgba(22, 21, 18, 0.96)',
       cardHex: '#201F1C',
       cardSecondaryHex: '#262522',
-      cardBorderHex: 'rgba(255, 255, 255, 0.06)',
+      cardBorderHex: 'rgba(255, 255, 255, 0.09)',
       accentHex: '#4E78C9',
-      accent2Hex: '#2E3543',
+      accent2Hex: '#D4A857',
+      accentTintHex: '#2E3543',
       accentTextHex: '#FFFFFF',
       textPrimary: '#E6E4DF',
-      textSecondary: '#9E9B93',
-      textMutedHex: '#6E6B64',
-      surfaceHoverHex: 'rgba(255, 255, 255, 0.05)',
+      textSecondary: '#A6A29A',
+      textMutedHex: '#7C7870',
+      surfaceHoverHex: 'rgba(255, 255, 255, 0.045)',
       bgGradient: 'none'
     },
     light: {
@@ -900,7 +904,8 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
       cardSecondaryHex: '#E4E2DD',
       cardBorderHex: 'rgba(0, 0, 0, 0.08)',
       accentHex: '#3961AE',
-      accent2Hex: '#DCE3F1',
+      accent2Hex: '#B67B1E',
+      accentTintHex: '#DCE3F1',
       accentTextHex: '#FFFFFF',
       textPrimary: '#1C1B18',
       textSecondary: '#54514B',
@@ -924,7 +929,7 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     },
     light: {
       bgHex: '#f3ede1', headerHex: 'rgba(247, 242, 233, 0.86)', cardHex: '#faf6ee', cardSecondaryHex: '#ece4d4',
-      cardBorderHex: '#dccfb6', accentHex: '#c8261d', accent2Hex: '#44403c', accentTextHex: '#ffffff',
+      cardBorderHex: '#dccfb6', accentHex: '#c8261d', accent2Hex: '#9A6B2F', accentTextHex: '#ffffff',
       textPrimary: '#1c1917', textSecondary: '#44403c', textMutedHex: '#716a62', surfaceHoverHex: 'rgba(200, 38, 29, 0.06)',
       bgGradient: [
         'radial-gradient(circle at 88% 16%, rgba(200,38,29,0.85) 0 70px, rgba(200,38,29,0.12) 72px, transparent 200px)',
@@ -964,7 +969,7 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     },
     light: {
       bgHex: '#f5f1ea', headerHex: 'rgba(250, 247, 240, 0.88)', cardHex: '#fcfaf5', cardSecondaryHex: '#ece5d8',
-      cardBorderHex: '#ddd2bf', accentHex: '#b47714', accent2Hex: '#6b5b42', accentTextHex: '#ffffff',
+      cardBorderHex: '#ddd2bf', accentHex: '#b47714', accent2Hex: '#8f6a2e', accentTextHex: '#ffffff',
       textPrimary: '#1a1612', textSecondary: '#4d4438', textMutedHex: '#786e60', surfaceHoverHex: 'rgba(180, 119, 20, 0.07)',
       bgGradient: [
         glow('12%', '6%', 'rgba(229,169,60,0.14)', '1050px', '640px'),
@@ -977,7 +982,7 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     id: 'abyssal_slate', name: 'Abyssal Slate', description: 'Deep abyssal obsidian slate with cool ice-blue highlights',
     dark: {
       bgHex: '#080c14', headerHex: 'rgba(10, 15, 25, 0.86)', cardHex: '#101723', cardSecondaryHex: '#172131',
-      cardBorderHex: 'rgba(96, 165, 250, 0.17)', accentHex: '#60a5fa', accent2Hex: '#94a3b8', accentTextHex: '#061529',
+      cardBorderHex: 'rgba(96, 165, 250, 0.17)', accentHex: '#60a5fa', accent2Hex: '#38bdf8', accentTextHex: '#061529',
       textPrimary: '#f1f5f9', textSecondary: '#b4c2d4', textMutedHex: '#77879c', surfaceHoverHex: 'rgba(96, 165, 250, 0.08)',
       bgGradient: [
         glow('12%', '4%', 'rgba(96,165,250,0.15)', '1140px', '680px'),
@@ -988,7 +993,7 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     },
     light: {
       bgHex: '#edf2f8', headerHex: 'rgba(246, 249, 253, 0.88)', cardHex: '#fafcff', cardSecondaryHex: '#e1e9f3',
-      cardBorderHex: '#c8d5e6', accentHex: '#2563eb', accent2Hex: '#475569', accentTextHex: '#ffffff',
+      cardBorderHex: '#c8d5e6', accentHex: '#2563eb', accent2Hex: '#0284c7', accentTextHex: '#ffffff',
       textPrimary: '#0f172a', textSecondary: '#3b4a62', textMutedHex: '#64748b', surfaceHoverHex: 'rgba(37, 99, 235, 0.07)',
       bgGradient: [
         glow('14%', '6%', 'rgba(96,165,250,0.16)', '1050px', '640px'),
@@ -1038,7 +1043,8 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
       cardSecondaryHex: '#1F2B27',
       cardBorderHex: 'rgba(143, 184, 154, 0.14)',
       accentHex: '#8FB89A',
-      accent2Hex: '#2B3E36',
+      accent2Hex: '#6BB5C9',
+      accentTintHex: '#2B3E36',
       accentTextHex: '#0E1A13',
       textPrimary: '#ECF2EE',
       textSecondary: '#AABAB0',
@@ -1057,7 +1063,8 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
       cardSecondaryHex: '#E1E7E2',
       cardBorderHex: '#C8D3CA',
       accentHex: '#3A634D',
-      accent2Hex: '#D3E0D7',
+      accent2Hex: '#2A7B8E',
+      accentTintHex: '#D3E0D7',
       accentTextHex: '#FFFFFF',
       textPrimary: '#15201A',
       textSecondary: '#3F5247',
@@ -1074,13 +1081,13 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     id: 'royal_velvet', name: 'Grandmaster Crimson', description: 'Deep matte plum-charcoal surfaces with Grandmaster crimson accents',
     dark: {
       bgHex: '#171315', headerHex: 'rgba(23, 19, 21, 0.94)', cardHex: '#221C1F', cardSecondaryHex: '#2B2327',
-      cardBorderHex: 'rgba(217, 78, 92, 0.16)', accentHex: '#D94E5C', accent2Hex: '#3A2328', accentTextHex: '#FFFFFF',
+      cardBorderHex: 'rgba(217, 78, 92, 0.16)', accentHex: '#D94E5C', accent2Hex: '#E5B869', accentTintHex: '#3A2328', accentTextHex: '#FFFFFF',
       textPrimary: '#F3ECEE', textSecondary: '#BCAEB2', textMutedHex: '#87787D', surfaceHoverHex: 'rgba(217, 78, 92, 0.09)',
       bgGradient: [glow('50%', '-12%', 'rgba(217,78,92,0.18)', '1100px', '600px'), glow('100%', '100%', 'rgba(217,78,92,0.06)'), DAMASK('rgba(217,78,92,0.025)')].join(', ')
     },
     light: {
       bgHex: '#F9F3F4', headerHex: 'rgba(255, 250, 251, 0.92)', cardHex: '#FFFFFF', cardSecondaryHex: '#F2E5E7',
-      cardBorderHex: '#E5CED2', accentHex: '#B83242', accent2Hex: '#F3D8DC', accentTextHex: '#FFFFFF',
+      cardBorderHex: '#E5CED2', accentHex: '#B83242', accent2Hex: '#A6751E', accentTintHex: '#F3D8DC', accentTextHex: '#FFFFFF',
       textPrimary: '#241418', textSecondary: '#5B3E44', textMutedHex: '#886970', surfaceHoverHex: 'rgba(184, 50, 66, 0.07)',
       bgGradient: [glow('50%', '-12%', 'rgba(217,78,92,0.10)', '1100px', '600px'), DAMASK('rgba(184,50,66,0.03)')].join(', ')
     }
@@ -1140,7 +1147,7 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     },
     light: {
       bgHex: '#e8f0fb', headerHex: 'rgba(244, 248, 255, 0.86)', cardHex: '#f7faff', cardSecondaryHex: '#dde8f8',
-      cardBorderHex: '#bcd0ee', accentHex: '#1d4ed8', accent2Hex: '#d97706', accentTextHex: '#ffffff',
+      cardBorderHex: '#bcd0ee', accentHex: '#1d4ed8', accent2Hex: '#0284c7', accentTextHex: '#ffffff',
       textPrimary: '#0b1f44', textSecondary: '#33507f', textMutedHex: '#56709b', surfaceHoverHex: 'rgba(29, 78, 216, 0.06)',
       bgGradient: [DRAFT_GRID('29,78,216', 0.06, 0.12), glow('50%', '-20%', 'rgba(59,130,246,0.12)', '1200px', '600px')].join(', ')
     }
@@ -1159,7 +1166,7 @@ export const APP_THEME_FAMILIES: AppThemeFamily[] = [
     },
     light: {
       bgHex: '#e4e5e9', headerHex: 'rgba(240, 241, 244, 0.84)', cardHex: '#f4f4f6', cardSecondaryHex: '#e9eaee',
-      cardBorderHex: '#c9cbd2', accentHex: '#18181b', accent2Hex: '#3b82f6', accentTextHex: '#fafafa',
+      cardBorderHex: '#c9cbd2', accentHex: '#18181b', accent2Hex: '#2563eb', accentTextHex: '#fafafa',
       textPrimary: '#0b0b0d', textSecondary: '#3f3f46', textMutedHex: '#63636c', surfaceHoverHex: 'rgba(24, 24, 27, 0.06)',
       bgGradient: [
         'linear-gradient(115deg, transparent 20%, rgba(255,255,255,0.75) 40%, rgba(255,255,255,0.15) 52%, transparent 65%)',
@@ -1199,14 +1206,19 @@ export function getAppTheme(id: AppThemeId | string, mode: ColorMode = 'dark'): 
     APP_THEME_FAMILIES.find(f => f.id === familyId) ||
     APP_THEME_FAMILIES.find(f => f.id === 'studio_charcoal') ||
     APP_THEME_FAMILIES[0];
+  const variant = mode === 'light' ? family.light : family.dark;
   return {
     id: family.id,
     name: family.name,
     description: family.description,
     mode,
-    ...(mode === 'light' ? family.light : family.dark)
+    ...variant,
+    accentTintHex: variant.accentTintHex || withAlpha(variant.accentHex, mode === 'light' ? 0.14 : 0.18)
   };
 }
+
+const VALID_MOTION_PRESETS = new Set(['off', 'subtle', 'full']);
+const VALID_WALLPAPER_EFFECTS = new Set(['auto', 'aurora', 'beams', 'grid', 'starfield', 'caustics', 'grain']);
 
 /** Upgrades settings saved by older versions (legacy theme ids, missing toggles). */
 export function normalizeThemeSettings<T extends Partial<UserSettings>>(s: T): T {
@@ -1259,6 +1271,20 @@ export function normalizeThemeSettings<T extends Partial<UserSettings>>(s: T): T
   } else if (typeof next.autoQueen !== 'boolean') {
     next.autoQueen = false;
   }
+  if (!next.motionPreset || !VALID_MOTION_PRESETS.has(next.motionPreset)) {
+    next.motionPreset = next.batterySaver ? 'off' : 'subtle';
+  }
+  if (!next.wallpaperEffect || !VALID_WALLPAPER_EFFECTS.has(next.wallpaperEffect)) {
+    next.wallpaperEffect = 'auto';
+  }
+  if (typeof next.wallpaperIntensity !== 'number' || !Number.isFinite(next.wallpaperIntensity)) {
+    next.wallpaperIntensity = 65;
+  } else {
+    next.wallpaperIntensity = Math.max(0, Math.min(100, Math.round(next.wallpaperIntensity)));
+  }
+  if (typeof next.enable3dTilt !== 'boolean') next.enable3dTilt = true;
+  if (typeof next.enableParallax !== 'boolean') next.enableParallax = true;
+  if (typeof next.enableFilmGrain !== 'boolean') next.enableFilmGrain = true;
   next.boardSize = 100;
   return next;
 }

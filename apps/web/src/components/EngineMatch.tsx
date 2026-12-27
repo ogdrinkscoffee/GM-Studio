@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
 import { ChessPieceIcon } from './ChessPieces';
+import { DlcPackBanner } from './DlcPackBanner';
 import { EvalBar } from './EvalBar';
 import {
   HorizontalMoveTicker,
@@ -235,7 +236,9 @@ export const EngineMatch: React.FC = () => {
             );
           }
         })
-        .catch(() => {})
+        .catch((err: unknown) => {
+          console.warn('[EngineMatch] Live evaluation request failed:', err);
+        })
         .finally(() => {
           if (matchSessionRef.current === sessionId) setIsEvaluating(false);
         });
@@ -609,6 +612,8 @@ export const EngineMatch: React.FC = () => {
           ))}
         </div>
       </div>
+
+      <DlcPackBanner packId="maia3_79m" compact onOpenPacks={() => setMobileSheet('none')} />
     </div>
   );
 
@@ -693,7 +698,7 @@ export const EngineMatch: React.FC = () => {
       <div
         ref={viewRef}
         className="h-[100dvh] flex flex-col justify-between overflow-hidden select-none"
-        style={{ color: theme.textPrimary, backgroundColor: 'var(--bg-color)' }}
+        style={{ color: theme.textPrimary }}
       >
         <MobileBoardTopBar
           backIcon="menu"

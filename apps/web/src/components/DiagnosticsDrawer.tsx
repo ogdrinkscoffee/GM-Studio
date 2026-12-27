@@ -94,11 +94,47 @@ export const DiagnosticsDrawer: React.FC<DiagnosticsDrawerProps> = ({
   const [probingAll, setProbingAll] = useState(false);
   const [retryingId, setRetryingId] = useState<SubsystemId | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+  const [serverEvents, setServerEvents] = useState<
+    Array<{ ts: string; event: string; outcome: string; status: number; code: string | null; traceId: string }>
+  >([]);
+  const [serverEventsError, setServerEventsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     const unsub = studioSubsystemStore.subscribe(setSnapshots);
     return unsub;
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const controller = new AbortController();
+    setServerEventsError(null);
+    fetch('/api/v1/diagnostics/events?limit=15', { signal: controller.signal })
+      .then(async res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          events?: Array<{
+            ts: string;
+            event: string;
+            outcome: string;
+            status: number;
+            code: string | null;
+            traceId: string;
+          }>;
+        };
+        if (active && Array.isArray(data.events)) {
+          setServerEvents(data.events);
+        }
+      })
+      .catch(err => {
+        if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
+        setServerEventsError('Server event log unavailable offline.');
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -417,6 +453,61 @@ export const DiagnosticsDrawer: React.FC<DiagnosticsDrawerProps> = ({
                 </div>
               ))}
             </div>
+          </section>
+
+          <section aria-label="Recent redacted server events" className="space-y-2">
+            <h3 className="text-xs font-bold" style={{ color: theme.textPrimary || '#E6E4DF' }}>
+              Recent Server Events (Redacted)
+            </h3>
+            {serverEventsError ? (
+              <div
+                className="p-3 rounded-[14px] border text-[11px]"
+                style={{
+                  backgroundColor: theme.cardHex || '#201F1C',
+                  borderColor: theme.cardBorderHex || 'rgba(255,255,255,0.06)',
+                  color: theme.textSecondary || '#9E9B93'
+                }}
+              >
+                {serverEventsError}
+              </div>
+            ) : serverEvents.length === 0 ? (
+              <div
+                className="p-3 rounded-[14px] border text-[11px]"
+                style={{
+                  backgroundColor: theme.cardHex || '#201F1C',
+                  borderColor: theme.cardBorderHex || 'rgba(255,255,255,0.06)',
+                  color: theme.textSecondary || '#9E9B93'
+                }}
+              >
+                No recent server audit events recorded in this session.
+              </div>
+            ) : (
+              <div
+                className="rounded-[14px] border divide-y text-[11px]"
+                style={{
+                  backgroundColor: theme.cardHex || '#201F1C',
+                  borderColor: theme.cardBorderHex || 'rgba(255,255,255,0.06)'
+                }}
+              >
+                {serverEvents.map((ev, idx) => (
+                  <div
+                    key={`${ev.traceId}-${idx}`}
+                    className="px-3 py-2 flex items-center justify-between gap-2"
+                    style={{ borderColor: theme.cardBorderHex || 'rgba(255,255,255,0.06)' }}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono truncate">{ev.event}</div>
+                      <div className="text-[10px] font-mono tabular-nums truncate" style={{ color: theme.textMutedHex || '#6E6B64' }}>
+                        {ev.traceId} · {ev.outcome}{ev.code ? ` · ${ev.code}` : ''}
+                      </div>
+                    </div>
+                    <span className="font-mono tabular-nums font-semibold shrink-0" style={{ color: ev.status >= 400 ? 'var(--status-danger-fg)' : 'var(--status-success-fg)' }}>
+                      {ev.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
 

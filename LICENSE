@@ -1,0 +1,34 @@
+MIT License
+
+Copyright (c) 2026 Grandmaster Studio Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Third-Party License Boundary Notice:
+The MIT license above applies strictly to original Grandmaster Studio application
+code and workspace crates (`crates/app-core`, `crates/app-wasm`, `crates/app-ffi`,
+`apps/web/src`, `server.ts`, `apps/android`, `apps/desktop/src-tauri`).
+Bundled or optional third-party engines, neural models, fonts, and datasets
+(including GPL-3.0 Stockfish 19 and Fairy-Stockfish, optional AGPL-3.0 Maia-3 79M,
+CC0-1.0 Lichess Puzzle DB, ODbL-1.0 Polyglot book.bin, BSD-2-Clause chess.js,
+and OFL-1.1 fonts) remain governed exclusively by their respective upstream
+licenses. See `THIRD_PARTY_LICENSES.md` and `README.md` §10 for complete notices
+and source-code offers.

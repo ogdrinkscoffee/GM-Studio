@@ -419,6 +419,8 @@ export type AIThinkingMode = 'human' | 'instant';
 
 export type SoundPackId = 'classic' | 'crystal' | 'arcade' | 'retro_arcade' | 'felt';
 export type MoveImpactFxMode = 'off' | 'subtle' | 'arcade';
+export type MotionPresetId = 'off' | 'subtle' | 'full';
+export type WallpaperEffectId = 'auto' | 'aurora' | 'beams' | 'grid' | 'starfield' | 'caustics' | 'grain';
 
 export interface UserSettings {
   appTheme: AppThemeId;
@@ -452,6 +454,18 @@ export interface UserSettings {
   moveImpactFx?: MoveImpactFxMode;
   hapticsEnabled: boolean;
   batterySaver: boolean;
+  /** Motion quality preset: 'off' (0ms), 'subtle' (calm editorial spring), 'full' (expressive 60/120fps). */
+  motionPreset?: MotionPresetId;
+  /** Ambient background wallpaper layer style ('auto' follows active theme defaults). */
+  wallpaperEffect?: WallpaperEffectId;
+  /** Ambient wallpaper visibility & drift intensity (0 to 100). */
+  wallpaperIntensity?: number;
+  /** Subtle GPU 3D perspective tilt & hairline sheen on Home hero/featured cards. */
+  enable3dTilt?: boolean;
+  /** Gentle 4-8px desktop pointer parallax on ambient wallpaper layers. */
+  enableParallax?: boolean;
+  /** Monochrome SVG film grain texture overlay. */
+  enableFilmGrain?: boolean;
   evalBarPosition: 'left' | 'right' | 'hidden';
   /** Board size as a percentage of the standard 540px board (60–140). */
   boardSize: number;

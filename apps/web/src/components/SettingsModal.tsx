@@ -9,7 +9,9 @@ import {
   PieceType,
   PieceColor,
   UserProfile,
-  GameHistoryItem
+  GameHistoryItem,
+  MotionPresetId,
+  WallpaperEffectId
 } from '../types/chess';
 import { SOUND_PACKS, sounds } from '../utils/sound';
 import {
@@ -112,13 +114,19 @@ import {
   pushEncryptedVault
 } from '../utils/cloudSyncClient';
 import {
+  MAX_BACKUP_IMPORT_BYTES,
   buildLocalDiagnosticReport,
   createAtomicBackupBundle,
-  exportMatchesAsPgn,
+  createPgnArchiveManifest,
   validateBackupPayload
 } from '../utils/backupAndDiagnostics';
+import { ApiProblemError } from '../utils/problemDetails';
+import { SyncConflictDescriptor, SyncConflictModal } from './SyncConflictModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { InlineRefreshHairline } from './ui/Skeleton';
+import { WallpaperLayers, resolveWallpaperEffect } from './ui/AmbientWallpaper';
+import { TiltCard } from './ui/TiltCard';
+import { CountUp } from './ui/CountUp';
 import { getAndroidApkDownloadUrl } from '../config/apk';
 import {
   getAndroidUpdateStateSnapshot,
@@ -383,7 +391,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab,
   onOpenLegalModal
 }) => {
-  const { theme: currentTheme } = useAppTheme();
+  const { theme: currentTheme, effectiveMotion } = useAppTheme();
   const { canUseBoardPlating, hideBoardPlating, toggleHideBoardPlating } = useBoardRuntime();
   const [current, setCurrent] = useState<UserSettings>(settings);
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab || 'customization');
@@ -401,6 +409,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showEncryptedVault, setShowEncryptedVault] = useState<boolean>(false);
   const [syncBusy, setSyncBusy] = useState<'push' | 'pull' | 'import' | null>(null);
   const [syncStatus, setSyncStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [vaultConflict, setVaultConflict] = useState<SyncConflictDescriptor | null>(null);
+  const [vaultConflictBusy, setVaultConflictBusy] = useState(false);
+  const [vaultConflictError, setVaultConflictError] = useState<string | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const [arenaState, setArenaState] = useState<ArenaColorState>(() => readArenaColorState());
   const [customHexDraft, setCustomHexDraft] = useState<string>(() => readArenaColorState().customHex.toUpperCase());
@@ -585,7 +596,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col md:items-center md:justify-center md:p-4"
+      className="fixed inset-0 z-50 bg-black/52 flex flex-col md:items-center md:justify-center md:p-4"
       onMouseDown={e => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -1583,6 +1594,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {APP_THEME_FAMILIES.map(family => {
                     const isSelected = activeFamily.id === family.id;
                     const t = colorMode === 'light' ? family.light : family.dark;
+                    const swatchBorder =
+                      colorMode === 'light' ? 'rgba(15, 23, 42, 0.24)' : 'rgba(255, 255, 255, 0.28)';
+                    const swatchSep = `0 0 0 1.5px ${currentTheme.cardHex}`;
                     return (
                       <button
                         key={family.id}
@@ -1597,25 +1611,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="flex items-center shrink-0 -space-x-1">
+                          <span
+                            className="flex items-center shrink-0 -space-x-1"
+                            aria-label={`${family.name} palette colors`}
+                          >
                             <span
-                              className="w-3 h-3 rounded-full border"
+                              className="w-3 h-3 rounded-full shrink-0 border"
                               style={{
                                 backgroundColor: t.bgHex,
-                                backgroundImage:
-                                  t.bgGradient !== 'none'
-                                    ? `linear-gradient(135deg, ${t.bgHex} 0%, ${t.cardSecondaryHex} 55%, ${t.accentHex}4d 100%)`
-                                    : undefined,
-                                borderColor: 'rgba(255,255,255,0.22)'
+                                borderColor: swatchBorder,
+                                boxShadow: swatchSep
                               }}
                             />
                             <span
-                              className="w-3 h-3 rounded-full border"
-                              style={{ backgroundColor: t.accentHex, borderColor: 'rgba(0,0,0,0.25)' }}
+                              className="w-3 h-3 rounded-full shrink-0 border"
+                              style={{
+                                backgroundColor: t.accentHex,
+                                borderColor: swatchBorder,
+                                boxShadow: swatchSep
+                              }}
                             />
                             <span
-                              className="w-3 h-3 rounded-full border"
-                              style={{ backgroundColor: t.accent2Hex, borderColor: 'rgba(0,0,0,0.25)' }}
+                              className="w-3 h-3 rounded-full shrink-0 border"
+                              style={{
+                                backgroundColor: t.accent2Hex,
+                                borderColor: swatchBorder,
+                                boxShadow: swatchSep
+                              }}
                             />
                           </span>
                           <span className="font-semibold text-[11px] truncate">{family.name}</span>
@@ -1624,6 +1646,214 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Row 3b: Visual Effects & Motion */}
+              <div
+                className="p-3 rounded-xl space-y-3"
+                style={{
+                  backgroundColor: currentTheme.cardSecondaryHex,
+                  border: `1px solid ${currentTheme.cardBorderHex}`
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-bold text-xs flex items-center gap-1.5" style={{ color: currentTheme.textPrimary }}>
+                    <Wand2 className="w-3.5 h-3.5 shrink-0" style={{ color: currentTheme.accentHex }} />
+                    <span>Visual Effects &amp; Motion</span>
+                  </span>
+                  {(current.batterySaver || effectiveMotion === 'off') && (
+                    <span className="text-[11px] font-medium" style={{ color: currentTheme.textMutedHex }}>
+                      {current.batterySaver
+                        ? 'Paused while Battery Saver is enabled'
+                        : 'Paused (Motion Off or reduced-motion active)'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Live Interactive Preview (demonstrates wallpaper preset, intensity, film grain, 3D tilt, and CountUp immediately) */}
+                <TiltCard
+                  className="relative h-[88px] rounded-xl border overflow-hidden flex items-center justify-between px-3.5 select-none"
+                  style={{
+                    backgroundColor: currentTheme.bgHex,
+                    backgroundImage: currentTheme.bgGradient !== 'none' ? currentTheme.bgGradient : undefined,
+                    borderColor: currentTheme.cardBorderHex
+                  }}
+                >
+                  <WallpaperLayers
+                    compact
+                    theme={currentTheme}
+                    effect={current.wallpaperEffect}
+                    intensityPercent={typeof current.wallpaperIntensity === 'number' ? current.wallpaperIntensity : 65}
+                    enableFilmGrain={current.enableFilmGrain !== false}
+                    effectiveMotion={effectiveMotion}
+                  />
+                  <div className="relative z-10 min-w-0">
+                    <div className="text-[11px] font-semibold capitalize" style={{ color: currentTheme.textPrimary }}>
+                      {resolveWallpaperEffect(currentTheme.id, current.wallpaperEffect)} wallpaper preview
+                    </div>
+                    <div className="text-[11px] mt-0.5" style={{ color: currentTheme.textSecondary }}>
+                      {current.enable3dTilt !== false && effectiveMotion !== 'off'
+                        ? 'Move pointer over preview to test 3D tilt'
+                        : '3D tilt paused'}
+                    </div>
+                  </div>
+                  <div className="relative z-10 text-right font-mono shrink-0">
+                    <div className="text-sm font-bold tabular-nums" style={{ color: currentTheme.accentHex }}>
+                      <CountUp value={typeof current.wallpaperIntensity === 'number' ? current.wallpaperIntensity : 65} suffix="%" />
+                    </div>
+                    <div className="text-[10px] font-semibold uppercase" style={{ color: currentTheme.accent2Hex }}>
+                      {effectiveMotion}
+                    </div>
+                  </div>
+                </TiltCard>
+
+                {/* Motion Quality */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
+                    Motion quality
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="Motion quality"
+                    className="flex items-center gap-0.5 p-0.5 rounded-lg shrink-0"
+                    style={{ backgroundColor: currentTheme.cardHex, border: `1px solid ${currentTheme.cardBorderHex}` }}
+                  >
+                    {([
+                      { id: 'off', label: 'Off' },
+                      { id: 'subtle', label: 'Subtle' },
+                      { id: 'full', label: 'Full' }
+                    ] as { id: MotionPresetId; label: string }[]).map(opt => {
+                      const active = (current.motionPreset || 'subtle') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => updateSettingImmediate('motionPreset', opt.id)}
+                          className="px-2.5 py-1 rounded-md text-[11px] font-bold transition whitespace-nowrap cursor-pointer"
+                          style={
+                            active
+                              ? { backgroundColor: currentTheme.accentHex, color: currentTheme.accentTextHex }
+                              : { color: currentTheme.textSecondary }
+                          }
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Wallpaper Style */}
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-semibold" style={{ color: currentTheme.textSecondary }}>
+                    Wallpaper style
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="Wallpaper style"
+                    className="grid grid-cols-4 sm:grid-cols-7 gap-1"
+                  >
+                    {([
+                      { id: 'auto', label: 'Auto' },
+                      { id: 'aurora', label: 'Aurora' },
+                      { id: 'beams', label: 'Beams' },
+                      { id: 'grid', label: 'Grid' },
+                      { id: 'starfield', label: 'Starfield' },
+                      { id: 'caustics', label: 'Caustics' },
+                      { id: 'grain', label: 'Grain' }
+                    ] as { id: WallpaperEffectId; label: string }[]).map(preset => {
+                      const active = (current.wallpaperEffect || 'auto') === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => updateSettingImmediate('wallpaperEffect', preset.id)}
+                          className="h-8 px-1.5 rounded-lg text-[11px] font-semibold transition truncate cursor-pointer"
+                          style={
+                            active
+                              ? { backgroundColor: currentTheme.accentHex, color: currentTheme.accentTextHex }
+                              : {
+                                  backgroundColor: currentTheme.cardHex,
+                                  border: `1px solid ${currentTheme.cardBorderHex}`,
+                                  color: currentTheme.textSecondary
+                                }
+                          }
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Wallpaper Intensity Slider */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <label htmlFor="gm-wallpaper-intensity" className="font-semibold" style={{ color: currentTheme.textSecondary }}>
+                      Wallpaper intensity
+                    </label>
+                    <span className="font-mono font-bold tabular-nums" style={{ color: currentTheme.textPrimary }}>
+                      {typeof current.wallpaperIntensity === 'number' ? current.wallpaperIntensity : 65}%
+                    </span>
+                  </div>
+                  <input
+                    id="gm-wallpaper-intensity"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={typeof current.wallpaperIntensity === 'number' ? current.wallpaperIntensity : 65}
+                    onChange={e => updateSettingImmediate('wallpaperIntensity', Number(e.target.value))}
+                    className="w-full cursor-pointer"
+                    style={{ accentColor: currentTheme.accentHex }}
+                  />
+                </div>
+
+                {/* Feature Toggles */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-0.5">
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={current.enable3dTilt !== false}
+                      onChange={e => updateSettingImmediate('enable3dTilt', e.target.checked)}
+                      className="w-3.5 h-3.5 rounded cursor-pointer"
+                      style={{ accentColor: currentTheme.accentHex }}
+                    />
+                    <span className="text-[11px] font-medium" style={{ color: currentTheme.textSecondary }}>
+                      3D hero tilt
+                    </span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={current.enableParallax !== false}
+                      onChange={e => updateSettingImmediate('enableParallax', e.target.checked)}
+                      className="w-3.5 h-3.5 rounded cursor-pointer"
+                      style={{ accentColor: currentTheme.accentHex }}
+                    />
+                    <span className="text-[11px] font-medium" style={{ color: currentTheme.textSecondary }}>
+                      Cursor parallax
+                    </span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={current.enableFilmGrain !== false}
+                      onChange={e => updateSettingImmediate('enableFilmGrain', e.target.checked)}
+                      className="w-3.5 h-3.5 rounded cursor-pointer"
+                      style={{ accentColor: currentTheme.accentHex }}
+                    />
+                    <span className="text-[11px] font-medium" style={{ color: currentTheme.textSecondary }}>
+                      Film grain
+                    </span>
+                  </label>
                 </div>
               </div>
 
@@ -2558,21 +2788,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }
                 };
 
-                const handleExportPgnArchive = () => {
+                const handleExportPgnArchive = async () => {
                   try {
-                    const pgnText = exportMatchesAsPgn(Array.isArray(typedPayload.matches) ? typedPayload.matches : []);
-                    if (!pgnText) {
+                    const { pgn, manifest } = await createPgnArchiveManifest(
+                      Array.isArray(typedPayload.matches) ? typedPayload.matches : []
+                    );
+                    if (!pgn) {
                       setSyncStatus({ tone: 'error', text: 'No saved games to export yet.' });
                       return;
                     }
+                    const dateStamp = new Date().toISOString().slice(0, 10);
                     triggerDownload(
-                      pgnText,
+                      pgn,
                       'application/x-chess-pgn',
-                      `grandmaster-studio-games-${new Date().toISOString().slice(0, 10)}.pgn`
+                      `grandmaster-studio-games-${dateStamp}.pgn`
+                    );
+                    triggerDownload(
+                      JSON.stringify(manifest, null, 2),
+                      'application/json',
+                      `grandmaster-studio-games-${dateStamp}.manifest.json`
                     );
                     setSyncStatus({
                       tone: 'ok',
-                      text: `Exported ${(typedPayload.matches ?? []).filter(m => m?.pgn?.trim()).length} game(s).`
+                      text: `Exported ${manifest.gameCount} game(s) with SHA-256 manifest.`
                     });
                   } catch (err) {
                     setSyncStatus({
@@ -2608,6 +2846,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setSyncBusy('import');
                   setSyncStatus(null);
                   try {
+                    if (file.size > MAX_BACKUP_IMPORT_BYTES) {
+                      throw new Error('Import rejected: file exceeds the 10 MiB safety limit.');
+                    }
                     const raw = await file.text();
                     const rawObj = JSON.parse(raw) as Record<string, unknown>;
                     if ('payload' in rawObj && 'schemaVersion' in rawObj) {
@@ -2621,9 +2862,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       });
                       setSyncStatus({
                         tone: 'ok',
-                        text: `Restored ${check.matches.length} game(s).`
+                        text: `Restored ${check.matches.length} game(s)${check.checksumVerified ? ' (SHA-256 verified).' : '.'}`
                       });
                     } else {
+                      const check = await validateBackupPayload(rawObj);
+                      if (!check.valid) {
+                        throw new Error(check.errors.join(' '));
+                      }
                       const parsed = parseStudioBackupJson(raw);
                       applyProgressSnapshotToLocalStorage(parsed.progress);
                       onRestoreDataPayload({ profile: parsed.profile, matches: parsed.matches });
@@ -2656,10 +2901,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       text: `Vault synced (${new Date(res.updatedAt).toLocaleTimeString()}).`
                     });
                   } catch (err) {
-                    setSyncStatus({
-                      tone: 'error',
-                      text: err instanceof Error ? err.message : 'Vault push failed.'
-                    });
+                    if (err instanceof ApiProblemError && err.problem.status === 409) {
+                      setVaultConflictError(null);
+                      setVaultConflict({
+                        source: 'e2ee_vault',
+                        title: 'Encrypted Vault Conflict',
+                        localLabel: typedPayload.profile?.username || 'This Device',
+                        localGamesCount: Array.isArray(typedPayload.matches) ? typedPayload.matches.length : 0,
+                        remoteLabel: `Vault ${vaultId}`,
+                        remoteVersion: err.problem.currentVersion,
+                        remoteUpdatedAt: err.problem.remoteUpdatedAt,
+                        remoteSummary: err.problem.message,
+                        traceId: err.problem.traceId
+                      });
+                      setSyncStatus({
+                        tone: 'error',
+                        text: 'Vault changed on another device. Choose how to resolve.'
+                      });
+                    } else {
+                      setSyncStatus({
+                        tone: 'error',
+                        text: err instanceof Error ? err.message : 'Vault push failed.'
+                      });
+                    }
                   } finally {
                     setSyncBusy(null);
                   }
@@ -3030,6 +3294,78 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           if (id === 'engine') {
             resetEngineWorkers();
             refreshRuntimeStatus();
+          }
+        }}
+      />
+      <SyncConflictModal
+        conflict={vaultConflict}
+        busy={vaultConflictBusy}
+        error={vaultConflictError}
+        onClose={() => {
+          if (!vaultConflictBusy) {
+            setVaultConflict(null);
+            setVaultConflictError(null);
+          }
+        }}
+        onResolve={async (strategy) => {
+          const typedPayload = (fullDataPayload || {}) as {
+            profile?: UserProfile;
+            matches?: GameHistoryItem[];
+          };
+          setVaultConflictBusy(true);
+          setVaultConflictError(null);
+          try {
+            if (strategy === 'keep_local') {
+              const pushed = await pushEncryptedVault({
+                vaultId,
+                passphrase: vaultPassphrase,
+                studioPayload: typedPayload,
+                forceOverwrite: true
+              });
+              setSyncStatus({
+                tone: 'ok',
+                text: `Local backup saved as version ${pushed.version}.`
+              });
+            } else if (strategy === 'use_cloud') {
+              const pulled = await pullAndMergeVault({
+                vaultId,
+                passphrase: vaultPassphrase,
+                localPayload: typedPayload,
+                fallbackSettings: current,
+                strategy: 'use_cloud'
+              });
+              onRestoreDataPayload({ profile: pulled.mergedProfile, matches: pulled.mergedMatches });
+              setSyncStatus({
+                tone: 'ok',
+                text: `Loaded remote vault (${pulled.mergedMatches.length} games).`
+              });
+            } else {
+              const merged = await pullAndMergeVault({
+                vaultId,
+                passphrase: vaultPassphrase,
+                localPayload: typedPayload,
+                fallbackSettings: current,
+                strategy: 'merge'
+              });
+              onRestoreDataPayload({ profile: merged.mergedProfile, matches: merged.mergedMatches });
+              const pushed = await pushEncryptedVault({
+                vaultId,
+                passphrase: vaultPassphrase,
+                studioPayload: { profile: merged.mergedProfile, matches: merged.mergedMatches },
+                forceOverwrite: true
+              });
+              setSyncStatus({
+                tone: 'ok',
+                text: `Merged and synced as version ${pushed.version}.`
+              });
+            }
+            setVaultConflict(null);
+          } catch (err) {
+            setVaultConflictError(
+              err instanceof Error ? err.message : 'Could not resolve sync conflict.'
+            );
+          } finally {
+            setVaultConflictBusy(false);
           }
         }}
       />

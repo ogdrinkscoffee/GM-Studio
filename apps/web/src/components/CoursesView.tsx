@@ -535,7 +535,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             if (sparringSessionRef.current !== mySession) return;
             setSparringEvalCp(res.score);
           })
-          .catch(() => {});
+          .catch((err: unknown) => {
+            console.warn('[CoursesView] Sparring eval request failed:', err);
+          });
       }
       return true;
     } catch {
@@ -950,7 +952,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     return (
       <div
         className="h-[100dvh] w-full flex flex-col justify-between overflow-hidden"
-        style={{ backgroundColor: 'var(--gm-bg)', color: 'var(--gm-text)' }}
+        style={{ color: 'var(--gm-text)' }}
       >
         <MobileBoardTopBar
           title={activeBook.title}

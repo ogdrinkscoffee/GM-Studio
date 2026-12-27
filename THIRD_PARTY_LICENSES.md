@@ -1,6 +1,6 @@
 # Third-Party Licenses & Source Offers — Grandmaster Studio
 
-This application bundles (or provides staging slots for) open-source engines, neural network weights, and public-domain chess datasets under the licenses listed below. **Copyleft obligations are preserved explicitly** per `DECISIONS.md` (Q03).
+This application bundles (or provides staging slots for) open-source engines, neural network weights, and public-domain chess datasets under the licenses listed below. **Copyleft obligations are preserved explicitly** — see `README.md` §10 and `docs/SECURITY_AND_COMPLIANCE.md` §D.
 
 ---
 

@@ -39,16 +39,20 @@ import { sounds } from '../utils/sound';
 import { HorizontalScrollRow } from './HorizontalScrollRow';
 import { PROGRESS_EVENT } from '../engine/progressEvents';
 
-type DrillFilter = 'due' | 'all' | 'blunder' | 'missed_win' | 'mistake' | 'mastered';
+type DrillFilter = 'this_game' | 'due' | 'all' | 'blunder' | 'missed_win' | 'mistake' | 'mastered';
 
 interface BlunderBusterViewProps {
   matches: GameHistoryItem[];
+  focusGameId?: string | null;
+  onClearFocusGame?: () => void;
   onUpdateMatch?: (updatedGame: GameHistoryItem) => void;
   onOpenDailyReviewQueue?: () => void;
 }
 
 export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
   matches,
+  focusGameId = null,
+  onClearFocusGame,
   onUpdateMatch,
   onOpenDailyReviewQueue
 }) => {
@@ -60,6 +64,14 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
   const allDrills = useMemo(
     () => extractBlunderDrills(matches, { includeMistakes: true, minWinDropPct: 12 }),
     [matches]
+  );
+  const focusedGame = useMemo(
+    () => (focusGameId ? matches.find(m => m.id === focusGameId) ?? null : null),
+    [focusGameId, matches]
+  );
+  const focusedGameDrills = useMemo(
+    () => (focusGameId ? allDrills.filter(d => d.gameId === focusGameId) : []),
+    [allDrills, focusGameId]
   );
   const unreviewedGames = useMemo(
     () => matches.filter(m => m.variant === 'standard' && !m.startCustomConfig && isGameUnreviewed(m)),
@@ -112,8 +124,17 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
 
   const srsSummary = useMemo(() => computeSrsDailySummary(srsCards), [srsCards]);
 
-  const [filter, setFilter] = useState<DrillFilter>(() => (srsSummary.dueNowCount > 0 ? 'due' : 'all'));
-  const [selectedId, setSelectedId] = useState<string>(allDrills[0]?.id ?? '');
+  const [filter, setFilter] = useState<DrillFilter>(() => {
+    if (focusGameId && allDrills.some(d => d.gameId === focusGameId)) return 'this_game';
+    return srsSummary.dueNowCount > 0 ? 'due' : 'all';
+  });
+  const [selectedId, setSelectedId] = useState<string>(() => {
+    if (focusGameId) {
+      const firstFromGame = allDrills.find(d => d.gameId === focusGameId);
+      if (firstFromGame) return firstFromGame.id;
+    }
+    return allDrills[0]?.id ?? '';
+  });
   const [showHint, setShowHint] = useState<boolean>(false);
   const [revealed, setRevealed] = useState<boolean>(false);
   const [attemptState, setAttemptState] = useState<'idle' | 'busted' | 'wrong'>('idle');
@@ -121,9 +142,22 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
   const [lastWrongSan, setLastWrongSan] = useState<string | null>(null);
   const [boardChess, setBoardChess] = useState<Chess>(() => new Chess(allDrills[0]?.fen));
 
+  useEffect(() => {
+    if (focusGameId && focusedGameDrills.length > 0) {
+      setFilter('this_game');
+      const firstUndrilled =
+        focusedGameDrills.find(d => !bustedIds.has(d.id)) ?? focusedGameDrills[0];
+      if (firstUndrilled) setSelectedId(firstUndrilled.id);
+    } else if (!focusGameId && filter === 'this_game') {
+      setFilter(srsSummary.dueNowCount > 0 ? 'due' : 'all');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusGameId, focusedGameDrills.length]);
+
   const nowMs = Date.now();
   const filteredDrills = useMemo(() => {
     return allDrills.filter(d => {
+      if (filter === 'this_game') return Boolean(focusGameId && d.gameId === focusGameId);
       const card = cardByDrillId.get(d.id);
       if (filter === 'due') return !card || card.dueAtMs <= nowMs;
       if (filter === 'mastered') return Boolean(card && card.intervalDays >= 6 && card.repetitions >= 2);
@@ -132,7 +166,7 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
       if (filter === 'mistake') return d.severity === 'mistake';
       return true;
     });
-  }, [allDrills, filter, cardByDrillId, nowMs]);
+  }, [allDrills, filter, focusGameId, cardByDrillId, nowMs]);
 
   const activeDrill: BlunderDrill | undefined = useMemo(() => {
     if (allDrills.length === 0) return undefined;
@@ -382,6 +416,42 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
           </div>
         </div>
       </section>
+
+      {focusGameId && focusedGameDrills.length > 0 && (
+        <div
+          data-testid="blunder-focus-game-banner"
+          className="rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            backgroundColor: `${theme.accentHex}14`,
+            borderColor: `${theme.accentHex}50`,
+            color: theme.textPrimary
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: theme.accentHex }} />
+            <span className="truncate font-semibold">
+              Reviewing vs. {focusedGame?.opponentName || 'Opponent'} ({focusedGameDrills.length}{' '}
+              {focusedGameDrills.length === 1 ? 'drill' : 'drills'} synced to SRS)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onClearFocusGame?.();
+              setFilter(srsSummary.dueNowCount > 0 ? 'due' : 'all');
+            }}
+            data-testid="blunder-clear-focus-game"
+            className="min-h-[34px] px-3 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: theme.cardHex,
+              borderColor: theme.cardBorderHex,
+              color: theme.textPrimary
+            }}
+          >
+            Show All Games
+          </button>
+        </div>
+      )}
 
       {auditStatus && (
         <div role="status" aria-busy={isAuditing} className="flex flex-col gap-2">
@@ -669,6 +739,9 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
               >
                 {(
                   [
+                    ...(focusGameId && focusedGameDrills.length > 0
+                      ? [{ id: 'this_game' as DrillFilter, label: `This Game (${focusedGameDrills.length})` }]
+                      : []),
                     { id: 'due', label: `Due (${srsSummary.dueNowCount})` },
                     { id: 'all', label: `All (${allDrills.length})` },
                     { id: 'blunder', label: 'Blunders' },

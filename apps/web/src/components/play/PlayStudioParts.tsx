@@ -6,6 +6,7 @@ import { CHESS_VARIANTS } from '../../engine/variants';
 import { isCoachBotId } from '../../engine/coaches';
 import { BotCharacterAvatar } from '../BotCharacterAvatar';
 import { BotRosterModal } from '../BotRosterModal';
+import { DlcPackBanner } from '../DlcPackBanner';
 import { ChessPieceIcon } from '../ChessPieces';
 import { MoveClassificationBadge } from '../MoveClassificationBadge';
 import {
@@ -146,7 +147,7 @@ export const PlayMatchHeaderBar: React.FC<MatchHeaderBarProps> = ({
   return (
     <div
       data-gm-enter
-      className="gm-panel rounded-xl px-3 py-1.5 border flex items-center justify-between gap-2.5 flex-nowrap shrink-0 min-h-[54px]"
+      className="rounded-xl px-3.5 py-2 border flex items-center justify-between gap-2.5 flex-nowrap shrink-0 min-h-[54px]"
       style={{
         backgroundColor: theme.cardHex,
         borderColor: theme.cardBorderHex
@@ -159,12 +160,9 @@ export const PlayMatchHeaderBar: React.FC<MatchHeaderBarProps> = ({
           onClick={() => isVsAI && setShowCharacterModal(true)}
           disabled={!isVsAI}
           title={isVsAI ? 'Browse AI Characters' : 'Pass & Play (Local Shared Board)'}
-          className={`relative rounded-xl shrink-0 transition ${
-            isVsAI ? 'hover:scale-105 cursor-pointer ring-1 ring-white/10 hover:ring-2' : 'cursor-default'
+          className={`relative rounded-xl shrink-0 gm-club-interactive ${
+            isVsAI ? 'hover:opacity-90 cursor-pointer' : 'cursor-default'
           }`}
-          style={{
-            boxShadow: isVsAI ? `0 2px 10px ${effectiveBot.accentHex || theme.accentHex}30` : undefined
-          }}
         >
           <BotCharacterAvatar
             botId={effectiveBot.id}
@@ -2921,7 +2919,7 @@ export const PlayGroupedSetupPanel: React.FC<{
           onClick={() => selectFairyElo(Math.max(600, customEloInput || 1450))}
           className="min-h-[44px] px-3 rounded-xl font-bold flex items-center justify-center gap-2 transition cursor-pointer"
           style={{
-            backgroundColor: setupSegment === 'fairy' ? theme.accent2Hex : 'transparent',
+            backgroundColor: setupSegment === 'fairy' ? theme.accentTintHex || theme.cardSecondaryHex : 'transparent',
             color: setupSegment === 'fairy' ? theme.textPrimary : theme.textSecondary
           }}
         >
@@ -2948,7 +2946,7 @@ export const PlayGroupedSetupPanel: React.FC<{
               </div>
               <span
                 className="font-mono font-extrabold text-base tabular-nums px-3 py-1.5 rounded-xl"
-                style={{ backgroundColor: theme.accent2Hex, color: theme.accentHex }}
+                style={{ backgroundColor: theme.accentTintHex || theme.cardSecondaryHex, color: theme.accentHex }}
               >
                 {customEloInput >= 2600 ? `${customEloInput}+` : customEloInput}
               </span>
@@ -3039,7 +3037,7 @@ export const PlayGroupedSetupPanel: React.FC<{
                     }}
                     className="min-h-[44px] px-2.5 rounded-xl text-left transition cursor-pointer"
                     style={{
-                      backgroundColor: active ? theme.accent2Hex : theme.cardSecondaryHex,
+                      backgroundColor: active ? theme.accentTintHex || theme.cardSecondaryHex : theme.cardSecondaryHex,
                       color: active ? theme.textPrimary : theme.textSecondary
                     }}
                   >
@@ -3057,7 +3055,7 @@ export const PlayGroupedSetupPanel: React.FC<{
                 }}
                 className="min-h-[44px] px-2.5 rounded-xl text-left transition cursor-pointer"
                 style={{
-                  backgroundColor: opponentMode === 'local_2p' ? theme.accent2Hex : theme.cardSecondaryHex,
+                  backgroundColor: opponentMode === 'local_2p' ? theme.accentTintHex || theme.cardSecondaryHex : theme.cardSecondaryHex,
                   color: opponentMode === 'local_2p' ? theme.textPrimary : theme.textSecondary
                 }}
               >
@@ -3067,6 +3065,8 @@ export const PlayGroupedSetupPanel: React.FC<{
             </div>
           </div>
         )}
+
+        <DlcPackBanner packId="maia3_79m" onOpenPacks={onDone} />
       </div>
 
       {/* Grouped Match Rules Card (Variant, Time, Color, Assists) */}
@@ -3116,7 +3116,7 @@ export const PlayGroupedSetupPanel: React.FC<{
                   onClick={() => applyTimePreset(p.id)}
                   className="min-h-[42px] px-2 rounded-xl font-mono font-bold text-[11px] tabular-nums flex items-center justify-center cursor-pointer"
                   style={{
-                    backgroundColor: active ? theme.accent2Hex : theme.cardSecondaryHex,
+                    backgroundColor: active ? theme.accentTintHex || theme.cardSecondaryHex : theme.cardSecondaryHex,
                     color: active ? theme.textPrimary : theme.textSecondary
                   }}
                 >
@@ -3139,7 +3139,7 @@ export const PlayGroupedSetupPanel: React.FC<{
               onClick={() => setShowCustomTime(o => !o)}
               className="min-h-[42px] px-2 rounded-xl font-bold text-[11px] col-span-4 cursor-pointer"
               style={{
-                backgroundColor: selectedPresetId === 'custom' || showCustomTime ? theme.accent2Hex : theme.cardSecondaryHex,
+                backgroundColor: selectedPresetId === 'custom' || showCustomTime ? theme.accentTintHex || theme.cardSecondaryHex : theme.cardSecondaryHex,
                 color: selectedPresetId === 'custom' || showCustomTime ? theme.textPrimary : theme.textSecondary
               }}
             >
@@ -3205,7 +3205,7 @@ export const PlayGroupedSetupPanel: React.FC<{
                     }}
                     className="min-h-[44px] rounded-xl font-bold text-xs cursor-pointer"
                     style={{
-                      backgroundColor: active ? theme.accent2Hex : theme.cardSecondaryHex,
+                      backgroundColor: active ? theme.accentTintHex || theme.cardSecondaryHex : theme.cardSecondaryHex,
                       color: active ? theme.textPrimary : theme.textSecondary
                     }}
                   >
@@ -3260,7 +3260,7 @@ export const PlayGroupedSetupPanel: React.FC<{
                 onClick={() => applyAssistPreset(p)}
                 className="min-h-[42px] rounded-xl font-bold capitalize cursor-pointer"
                 style={{
-                  backgroundColor: assistPreset === p ? theme.accent2Hex : theme.cardSecondaryHex,
+                  backgroundColor: assistPreset === p ? theme.accentTintHex || theme.cardSecondaryHex : theme.cardSecondaryHex,
                   color: assistPreset === p ? theme.textPrimary : theme.textSecondary
                 }}
               >
@@ -3630,7 +3630,7 @@ export const VariantPickerRadioModal: React.FC<{
                 onClick={() => onSelectVariant(v.id)}
                 className="w-full min-h-[50px] px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition cursor-pointer"
                 style={{
-                  backgroundColor: active ? theme.accent2Hex : theme.cardHex,
+                  backgroundColor: active ? theme.accentTintHex || theme.cardSecondaryHex : theme.cardHex,
                   color: theme.textPrimary
                 }}
               >

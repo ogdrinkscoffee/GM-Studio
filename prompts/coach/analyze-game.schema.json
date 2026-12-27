@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "coachSummary",
+    "keyStrengths",
+    "areasForImprovement",
+    "tacticalTakeaway",
+    "suggestedPuzzlesCategory",
+    "openingTip"
+  ],
+  "properties": {
+    "coachSummary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+    "keyStrengths": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "areasForImprovement": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "tacticalTakeaway": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "suggestedPuzzlesCategory": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "openingTip": { "type": "string", "minLength": 1, "maxLength": 500 }
+  }
+}

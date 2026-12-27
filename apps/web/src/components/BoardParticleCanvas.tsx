@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { MoveImpactFxMode, PieceColor } from '../types/chess';
 

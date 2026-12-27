@@ -16,17 +16,19 @@
   --gm-bg: #161512;
   --bg-gradient: none;
   --gm-bg-gradient: none;
-  --gm-header: rgba(22, 21, 18, 0.94);
+  --gm-header: rgba(22, 21, 18, 0.96);
   --gm-card: #201F1C;
   --gm-card-2: #262522;
-  --gm-border: rgba(255, 255, 255, 0.06);
+  --gm-border: rgba(255, 255, 255, 0.09);
+  --gm-hairline: rgba(255, 255, 255, 0.09);
+  --gm-hairline-strong: rgba(255, 255, 255, 0.16);
   --gm-accent: #4E78C9;
   --gm-accent-2: #2E3543;
   --gm-accent-text: #FFFFFF;
   --gm-text: #E6E4DF;
-  --gm-text-2: #9E9B93;
-  --gm-muted: #6E6B64;
-  --gm-hover: rgba(255, 255, 255, 0.05);
+  --gm-text-2: #A6A29A;
+  --gm-muted: #7C7870;
+  --gm-hover: rgba(255, 255, 255, 0.045);
 
   /* Spatial depth tokens (derived from the active theme accent at use time) */
   --gm-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -125,16 +127,163 @@
 @keyframes modalReveal {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: perspective(960px) translate3d(0, 10px, -18px) rotateX(-2.2deg) scale(0.975);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: perspective(960px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
   }
 }
 
 .animate-modal-reveal {
-  animation: modalReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modalReveal 210ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gmViewEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.gm-view-enter {
+  animation: gmViewEnter 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- Composited Ambient Wallpaper Keyframes (transform/opacity only) ---------- */
+@keyframes gmWallAuroraA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2.8%, 1.8%, 0) scale(1.04);
+  }
+}
+
+@keyframes gmWallAuroraB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2.5%, -2.2%, 0) scale(1.05);
+  }
+}
+
+@keyframes gmWallBeams {
+  0%, 100% {
+    transform: translate3d(-1.5%, -1%, 0) scale(1.02);
+  }
+  50% {
+    transform: translate3d(1.8%, 1.2%, 0) scale(1.05);
+  }
+}
+
+@keyframes gmWallGrid {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: translate3d(12px, 8px, 0);
+  }
+}
+
+@keyframes gmWallStarfield {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: translate3d(-10px, -6px, 0);
+  }
+}
+
+@keyframes gmWallCaustics {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(1.8%, -1.4%, 0) rotate(1.5deg) scale(1.035);
+  }
+}
+
+.gm-wall-aurora-a {
+  animation: gmWallAuroraA 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gm-wall-aurora-b {
+  animation: gmWallAuroraB 32s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gm-wall-beams {
+  animation: gmWallBeams 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gm-wall-grid {
+  animation: gmWallGrid 28s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gm-wall-starfield {
+  animation: gmWallStarfield 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gm-wall-caustics {
+  animation: gmWallCaustics 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+:root[data-motion-mode='full'] .gm-wall-aurora-a {
+  animation-duration: 14s;
+}
+
+:root[data-motion-mode='full'] .gm-wall-aurora-b {
+  animation-duration: 17s;
+}
+
+:root[data-motion-mode='full'] .gm-wall-beams {
+  animation-duration: 13s;
+}
+
+:root[data-motion-mode='full'] .gm-wall-grid {
+  animation-duration: 15s;
+}
+
+:root[data-motion-mode='full'] .gm-wall-starfield {
+  animation-duration: 18s;
+}
+
+:root[data-motion-mode='full'] .gm-wall-caustics {
+  animation-duration: 12s;
+}
+
+/* Subtle perspective elevation frame for active chessboards */
+.gm-board-perspective {
+  transform: perspective(1280px) rotateX(0.6deg);
+  transform-origin: center center;
+  box-shadow:
+    0 22px 44px -22px rgba(0, 0, 0, 0.56),
+    0 6px 16px -8px rgba(0, 0, 0, 0.34);
+}
+
+:root[data-motion-mode='full'] .gm-board-perspective {
+  transform: perspective(1200px) rotateX(1.3deg);
+}
+
+.gm-drag-lift {
+  transform: translate3d(0, -4px, 0) scale(1.09);
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.42));
+}
+
+:root[data-motion-mode='full'] .gm-drag-lift {
+  transform: translate3d(0, -6px, 0) scale(1.13);
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.48));
 }
 
 @keyframes pieceSettle {
@@ -660,6 +809,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-modal-reveal,
+  .gm-view-enter,
+  .gm-wall-aurora-a,
+  .gm-wall-aurora-b,
+  .gm-wall-beams,
+  .gm-wall-grid,
+  .gm-wall-starfield,
+  .gm-wall-caustics,
   .animate-piece-settle,
   .animate-piece-glide,
   .board-orn-pulse,
@@ -667,6 +823,12 @@
   .board-orn-flicker,
   .board-frame-sheen {
     animation: none !important;
+  }
+
+  .gm-board-perspective,
+  .gm-drag-lift {
+    transform: none !important;
+    filter: none !important;
   }
 
   .gm-3d-btn,
@@ -703,6 +865,70 @@
     transition: none !important;
     transform: none !important;
   }
+}
+
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .animate-modal-reveal,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-view-enter,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-wall-aurora-a,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-wall-aurora-b,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-wall-beams,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-wall-grid,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-wall-starfield,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-wall-caustics,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .animate-piece-settle,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .animate-piece-glide,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .animate-impact-subtle,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .animate-impact-arcade,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .board-orn-pulse,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .board-orn-twinkle,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .board-orn-flicker,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .board-frame-sheen,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .conduit-top::after,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .conduit-bottom::after,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .conduit-left::after,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .conduit-right::after,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .pylon.pylon-surge,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .electric-board .square.in-check,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .legal-capture-ring,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .sig-rail::after,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .sig-corner-surge,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .sig-sq.sig-in-check,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .sig-legal-capture-ring {
+  animation: none !important;
+}
+
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-board-perspective,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-drag-lift {
+  transform: none !important;
+  filter: none !important;
+}
+
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-3d-btn,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-3d-btn-surface,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-3d-nav,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-icon3d,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-icon3d > svg,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-tilt,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-club-interactive,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-3d-tile {
+  transition: none !important;
+}
+
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) :is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-tile):hover,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) :is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-tile):active,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-3d-nav:hover,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-3d-nav:active,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-icon3d,
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-icon3d > svg {
+  transform: none !important;
+  rotate: none !important;
+  translate: none !important;
+  scale: none !important;
+  animation: none !important;
+}
+
+:is(:root[data-motion-mode='off'], :root[data-battery-saver='true']) .gm-tilt-sheen {
+  display: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -777,6 +1003,38 @@
 
 :is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal']) .gm-tilt-sheen {
   display: none;
+}
+
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal'])
+  :is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt, .gm-lift):hover .gm-icon3d,
+:is(:root[data-theme='lichess_obsidian'], :root[data-theme='studio_charcoal'])
+  :is(.gm-3d-btn, .gm-3d-btn-surface, .gm-3d-nav, .gm-tilt, .gm-lift):hover .gm-icon3d > svg {
+  transform: none;
+  filter: none;
+  animation: none;
+}
+
+/* Editorial Dark Clubroom crisp hairline surfaces (zero heavy shadows) */
+.gm-club-surface {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.gm-club-rule {
+  border-color: var(--border-subtle);
+}
+
+.gm-club-interactive {
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 150ms cubic-bezier(0.2, 0, 0, 1),
+    color 150ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-club-interactive {
+    transition-duration: 0ms;
+  }
 }
 
 /* =====================================================================
@@ -2772,6 +3030,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+:root[data-motion-mode='off'] *,
+:root[data-motion-mode='off'] *::before,
+:root[data-motion-mode='off'] *::after,
+[data-battery-saver='true'] .animate-modal-reveal,
+[data-battery-saver='true'] .gm-view-enter,
+[data-battery-saver='true'] .gm-wall-aurora-a,
+[data-battery-saver='true'] .gm-wall-aurora-b,
+[data-battery-saver='true'] .gm-wall-beams,
+[data-battery-saver='true'] .gm-wall-grid,
+[data-battery-saver='true'] .gm-wall-starfield,
+[data-battery-saver='true'] .gm-wall-caustics,
+[data-battery-saver='true'] .animate-piece-settle,
+[data-battery-saver='true'] .animate-piece-glide,
 [data-battery-saver='true'] .gm-skeleton::after,
 [data-battery-saver='true'] .gm-skeleton-pulse,
 [data-battery-saver='true'] .gm-skeleton-hairline::after,
@@ -2784,12 +3055,26 @@
   transition-duration: 0ms !important;
 }
 
+:root[data-motion-mode='off'] .gm-board-perspective,
+:root[data-motion-mode='off'] .gm-drag-lift,
+[data-battery-saver='true'] .gm-board-perspective,
+[data-battery-saver='true'] .gm-drag-lift {
+  transform: none !important;
+  filter: none !important;
+}
+
+[data-motion-mode='off'] .gm-skeleton::after,
+[data-motion-mode='off'] .gm-skeleton-pulse,
+[data-motion-mode='off'] .gm-skeleton-hairline::after,
+[data-motion-mode='off'] .gm-skeleton-hairline-vertical::after,
 [data-battery-saver='true'] .gm-skeleton::after,
 [data-battery-saver='true'] .gm-skeleton-hairline::after,
 [data-battery-saver='true'] .gm-skeleton-hairline-vertical::after,
 .gm-battery-saver .gm-skeleton::after,
 .gm-battery-saver .gm-skeleton-hairline::after,
 .gm-battery-saver .gm-skeleton-hairline-vertical::after {
+  animation: none !important;
+  transition-duration: 0ms !important;
   display: none;
 }
 
@@ -2809,5 +3094,133 @@
   }
 }
 
+/* ============================================================================
+ * Three-Tier Semantic Design Tokens & Accessibility Layer (docs/SPEC.md §3)
+ * Aliases existing --gm-* studio tokens so dark and light themes stay unified.
+ * ============================================================================ */
+:root {
+  --bg-canvas: var(--gm-bg);
+  --bg-surface: var(--gm-card);
+  --bg-surface-raised: var(--gm-card-2);
+  --fg-primary: var(--gm-text);
+  --fg-secondary: var(--gm-text-2);
+  --fg-disabled: var(--gm-muted);
+  --border-subtle: var(--gm-border);
+  --border-control: color-mix(in srgb, var(--gm-text) 26%, transparent);
+  --focus-ring: var(--gm-accent);
+  --accent-primary: var(--gm-accent);
+  --fg-on-accent: var(--gm-accent-text);
 
+  --status-info-fg: #93c5fd;
+  --status-info-bg: rgba(78, 120, 201, 0.16);
+  --status-success-fg: #6ee7b7;
+  --status-success-bg: rgba(16, 185, 129, 0.14);
+  --status-warn-fg: #fcd34d;
+  --status-warn-bg: rgba(245, 158, 11, 0.14);
+  --status-danger-fg: #fda4af;
+  --status-danger-bg: rgba(244, 63, 94, 0.14);
 
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 9999px;
+
+  --dur-instant: 0ms;
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-nav: 200;
+  --z-popover: 300;
+  --z-overlay: 400;
+  --z-modal: 500;
+  --z-toast: 600;
+  --z-fatal-safe-error: 700;
+}
+
+:root[data-theme-mode='light'],
+.theme-light {
+  --border-control: color-mix(in srgb, var(--gm-text) 32%, transparent);
+  --status-info-fg: #1d4ed8;
+  --status-info-bg: rgba(29, 78, 216, 0.1);
+  --status-success-fg: #047857;
+  --status-success-bg: rgba(4, 120, 87, 0.1);
+  --status-warn-fg: #b45309;
+  --status-warn-bg: rgba(180, 83, 9, 0.1);
+  --status-danger-fg: #be123c;
+  --status-danger-bg: rgba(190, 18, 60, 0.1);
+}
+
+/* Accessible keyboard focus indicator across all interactive controls */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Skip-to-content link (visually hidden until focused via keyboard; zero CLS) */
+.skip-to-content {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: var(--z-fatal-safe-error);
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-raised);
+  color: var(--fg-primary);
+  border: 2px solid var(--focus-ring);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform var(--dur-fast) cubic-bezier(0.2, 0, 0, 1);
+}
+
+.skip-to-content:focus,
+.skip-to-content:focus-visible {
+  transform: translateY(0);
+}
+
+/* Reduced motion safety for skip link and routine transitions */
+@media (prefers-reduced-motion: reduce) {
+  .skip-to-content {
+    transition-duration: 0ms;
+  }
+}
+
+/* OS High-Contrast / Forced-Colors fallback (docs/SPEC.md §3.2) */
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .skip-to-content {
+    background: Canvas;
+    color: CanvasText;
+    border-color: Highlight;
+  }
+
+  button,
+  input,
+  select,
+  textarea,
+  [role='dialog'],
+  [role='alert'] {
+    border-color: ButtonText;
+    forced-color-adjust: auto;
+  }
+}

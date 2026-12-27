@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "headline",
+    "whyMoveWorkedOrFailed",
+    "bestMoveIdea",
+    "coachTip"
+  ],
+  "properties": {
+    "headline": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "whyMoveWorkedOrFailed": { "type": "string", "minLength": 1, "maxLength": 800 },
+    "bestMoveIdea": { "type": "string", "minLength": 1, "maxLength": 800 },
+    "coachTip": { "type": "string", "minLength": 1, "maxLength": 500 }
+  }
+}

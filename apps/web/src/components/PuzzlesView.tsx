@@ -5,6 +5,7 @@ import {
   InlineRefreshHairline,
   SyncRegion
 } from './ui/Skeleton';
+import { CountUp } from './ui/CountUp';
 import { Chess, Square } from 'chess.js';
 import confetti from 'canvas-confetti';
 import { GameHistoryItem, Puzzle, PuzzleCategory, MoveClassification } from '../types/chess';
@@ -2301,7 +2302,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             <div className="grid grid-cols-3 gap-2 font-mono text-center tabular-nums">
               <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--gm-card-2)', borderColor: 'var(--gm-border)' }}>
                 <div className="text-[10px] uppercase" style={{ color: 'var(--gm-muted)' }}>Rating</div>
-                <div className="text-base font-extrabold mt-0.5">{userPuzzleElo}</div>
+                <div className="text-base font-extrabold mt-0.5"><CountUp value={userPuzzleElo} /></div>
               </div>
               <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--gm-card-2)', borderColor: 'var(--gm-border)' }}>
                 <div className="text-[10px] uppercase" style={{ color: 'var(--gm-muted)' }}>Rush Best</div>
@@ -2363,7 +2364,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
           <div className="flex items-center gap-1.5" title={`Glicko-2 Rating ${userPuzzleElo} · RD ±${Math.round(glickoState.rd)} · σ ${glickoState.volatility.toFixed(3)}`}>
             <Trophy className="w-4 h-4 text-amber-500" />
             <span style={{ color: currentTheme.textMutedHex }}>Glicko-2</span>
-            <span className="text-sm" style={{ color: currentTheme.textPrimary }}>{userPuzzleElo}</span>
+            <span className="text-sm" style={{ color: currentTheme.textPrimary }}><CountUp value={userPuzzleElo} /></span>
           </div>
           <span style={{ color: currentTheme.cardBorderHex }}>|</span>
           <div

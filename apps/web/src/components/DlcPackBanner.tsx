@@ -7,9 +7,14 @@ import { requestOpenDlcSettings, studioDlcManager } from '../core/dlc/dlcManager
 interface DlcPackBannerProps {
   packId: Extract<DlcPackId, 'book_full' | 'maia3_79m' | 'puzzles_full'>;
   compact?: boolean;
+  onOpenPacks?: () => void;
 }
 
-export const DlcPackBanner: React.FC<DlcPackBannerProps> = ({ packId, compact = false }) => {
+export const DlcPackBanner: React.FC<DlcPackBannerProps> = ({
+  packId,
+  compact = false,
+  onOpenPacks
+}) => {
   const { theme } = useAppTheme();
   const [record, setRecord] = useState<DlcPackRecord>(() => studioDlcManager.getRecord(packId));
   const pack = studioDlcManager.getPack(packId);
@@ -69,7 +74,10 @@ export const DlcPackBanner: React.FC<DlcPackBannerProps> = ({ packId, compact = 
 
       <button
         type="button"
-        onClick={() => requestOpenDlcSettings(packId)}
+        onClick={() => {
+          onOpenPacks?.();
+          requestOpenDlcSettings(packId);
+        }}
         className="min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           backgroundColor: theme.cardHex,

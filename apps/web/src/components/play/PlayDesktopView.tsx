@@ -165,13 +165,13 @@ export const PlayDesktopView: React.FC<PlaySharedViewProps> = props => {
           {/* Top Action Toolbar */}
           <PlayActionToolbar shared={props} />
 
-          {/* Segmented Moves / Coach & Rules Switcher */}
+          {/* Editorial Underline Moves / Coach & Rules Switcher */}
           <div
             role="tablist"
             aria-label="Studio utility panels"
-            className="grid grid-cols-2 gap-1 p-1.5 border-b shrink-0"
+            className="grid grid-cols-2 border-b shrink-0"
             style={{
-              backgroundColor: theme.cardSecondaryHex,
+              backgroundColor: theme.cardHex,
               borderColor: theme.cardBorderHex
             }}
           >
@@ -180,16 +180,16 @@ export const PlayDesktopView: React.FC<PlaySharedViewProps> = props => {
               role="tab"
               aria-selected={rightTab === 'moves'}
               onClick={() => setRightTab('moves')}
-              className="py-1.5 px-2.5 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5"
+              className="gm-club-interactive py-2.5 px-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 border-b-2 -mb-px"
               style={
                 rightTab === 'moves'
-                  ? { backgroundColor: theme.accentHex, color: theme.accentTextHex }
-                  : { color: theme.textSecondary }
+                  ? { color: theme.textPrimary, borderBottomColor: theme.accentHex }
+                  : { color: theme.textSecondary, borderBottomColor: 'transparent' }
               }
             >
               <span>Moves ({analyzedMoves.length})</span>
               {liveEvalAllowed && liveAccWhite !== null && (
-                <span className="font-mono text-[10px] opacity-85">
+                <span className="font-mono text-[10px] tabular-nums" style={{ color: theme.textMutedHex }}>
                   · {liveAccWhite}%
                 </span>
               )}
@@ -200,11 +200,11 @@ export const PlayDesktopView: React.FC<PlaySharedViewProps> = props => {
               role="tab"
               aria-selected={rightTab === 'coach'}
               onClick={() => setRightTab('coach')}
-              className="relative py-1.5 px-2.5 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5"
+              className="gm-club-interactive relative py-2.5 px-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 border-b-2 -mb-px"
               style={
                 rightTab === 'coach'
-                  ? { backgroundColor: theme.accentHex, color: theme.accentTextHex }
-                  : { color: theme.textSecondary }
+                  ? { color: theme.textPrimary, borderBottomColor: theme.accentHex }
+                  : { color: theme.textSecondary, borderBottomColor: 'transparent' }
               }
             >
               <span className="truncate">
@@ -216,9 +216,11 @@ export const PlayDesktopView: React.FC<PlaySharedViewProps> = props => {
               </span>
               {hasCoachAlert && rightTab !== 'coach' && (
                 <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: pendingSparringRetry ? '#E6912C' : theme.accentHex }}
-                />
+                  className="font-mono text-[10px] font-semibold shrink-0"
+                  style={{ color: pendingSparringRetry ? 'var(--status-warn-fg)' : theme.accentHex }}
+                >
+                  · New
+                </span>
               )}
             </button>
           </div>
