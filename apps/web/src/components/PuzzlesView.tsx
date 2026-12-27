@@ -11,12 +11,15 @@ import { GameHistoryItem, Puzzle, PuzzleCategory, MoveClassification } from '../
 import {
   PUZZLE_DATABASE,
   PUZZLE_CATEGORIES,
+  PUZZLE_TACTICAL_THEME_OPTIONS,
   PuzzleDifficultyBand,
+  PuzzleTacticalTheme,
   Glicko2State,
   PuzzleEngineVerification,
   getFilteredPuzzle,
   getPuzzleRushSequence,
   normalizePuzzleCategory,
+  normalizePuzzleTacticalTheme,
   loadPuzzleGlicko2State,
   savePuzzleGlicko2State,
   updateGlicko2PuzzleRating,
@@ -223,8 +226,13 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   }, [reviewQueueIds]);
 
   const [mode, setMode] = useState<PuzzleArenaMode>('adaptive');
+  const [selectedTacticalTheme, setSelectedTacticalTheme] = useState<PuzzleTacticalTheme>(() =>
+    normalizePuzzleTacticalTheme(initialTheme)
+  );
   const [selectedCategory, setSelectedCategory] = useState<PuzzleCategory>(() =>
-    normalizePuzzleCategory(initialTheme)
+    normalizePuzzleTacticalTheme(initialTheme) === 'all'
+      ? normalizePuzzleCategory(initialTheme)
+      : 'All Themes'
   );
   const [difficultyBand, setDifficultyBand] = useState<PuzzleDifficultyBand>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -268,7 +276,11 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
 
   useEffect(() => {
     if (initialTheme) {
-      setSelectedCategory(normalizePuzzleCategory(initialTheme));
+      const normalizedTheme = normalizePuzzleTacticalTheme(initialTheme);
+      setSelectedTacticalTheme(normalizedTheme);
+      setSelectedCategory(
+        normalizedTheme === 'all' ? normalizePuzzleCategory(initialTheme) : 'All Themes'
+      );
       setMode('adaptive');
       setIsDailyActive(false);
     }
@@ -278,7 +290,17 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   const [currentPuzzle, setCurrentPuzzle] = useState<Puzzle>(() =>
     initialDailyRequestKey && initialDailyRequestKey > 0
       ? getCachedDailyPuzzle()
-      : getFilteredPuzzle(userPuzzleElo, normalizePuzzleCategory(initialTheme), 'all', [])
+      : getFilteredPuzzle(
+          userPuzzleElo,
+          normalizePuzzleTacticalTheme(initialTheme) === 'all'
+            ? normalizePuzzleCategory(initialTheme)
+            : 'All Themes',
+          'all',
+          [],
+          undefined,
+          '',
+          normalizePuzzleTacticalTheme(initialTheme)
+        )
   );
   const [chess, setChess] = useState<Chess>(() => new Chess(currentPuzzle.fen));
   const [moveIndex, setMoveIndex] = useState<number>(0);
@@ -612,7 +634,17 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
       return;
     }
 
-    setCurrentPuzzle(getFilteredPuzzle(userPuzzleElo, selectedCategory, difficultyBand, solvedIds, undefined, searchQuery));
+    setCurrentPuzzle(
+      getFilteredPuzzle(
+        userPuzzleElo,
+        selectedCategory,
+        difficultyBand,
+        solvedIds,
+        undefined,
+        searchQuery,
+        selectedTacticalTheme
+      )
+    );
   };
 
   useEffect(() => {
@@ -627,8 +659,46 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     puzzleGenRef.current += 1;
     setIsDailyActive(false);
     setSelectedCategory(cat);
+    const nextTheme = cat === 'All Themes' ? selectedTacticalTheme : 'all';
+    if (cat !== 'All Themes' && selectedTacticalTheme !== 'all') {
+      setSelectedTacticalTheme('all');
+    }
     if (mode === 'adaptive') {
-      setCurrentPuzzle(getFilteredPuzzle(userPuzzleElo, cat, difficultyBand, solvedIds, currentPuzzle.id, searchQuery));
+      setCurrentPuzzle(
+        getFilteredPuzzle(
+          userPuzzleElo,
+          cat,
+          difficultyBand,
+          solvedIds,
+          currentPuzzle.id,
+          searchQuery,
+          nextTheme
+        )
+      );
+    }
+  };
+
+  const handleTacticalThemeChange = (themeFilter: PuzzleTacticalTheme) => {
+    clearPendingTimeouts();
+    puzzleGenRef.current += 1;
+    setIsDailyActive(false);
+    setSelectedTacticalTheme(themeFilter);
+    const nextCategory = themeFilter === 'all' ? selectedCategory : 'All Themes';
+    if (themeFilter !== 'all' && selectedCategory !== 'All Themes') {
+      setSelectedCategory('All Themes');
+    }
+    if (mode === 'adaptive') {
+      setCurrentPuzzle(
+        getFilteredPuzzle(
+          userPuzzleElo,
+          nextCategory,
+          difficultyBand,
+          solvedIds,
+          currentPuzzle.id,
+          searchQuery,
+          themeFilter
+        )
+      );
     }
   };
 
@@ -638,7 +708,17 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     setIsDailyActive(false);
     setDifficultyBand(band);
     if (mode === 'adaptive') {
-      setCurrentPuzzle(getFilteredPuzzle(userPuzzleElo, selectedCategory, band, solvedIds, currentPuzzle.id, searchQuery));
+      setCurrentPuzzle(
+        getFilteredPuzzle(
+          userPuzzleElo,
+          selectedCategory,
+          band,
+          solvedIds,
+          currentPuzzle.id,
+          searchQuery,
+          selectedTacticalTheme
+        )
+      );
     }
   };
 
@@ -648,7 +728,17 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     setIsDailyActive(false);
     setSearchQuery(q);
     if (mode === 'adaptive') {
-      setCurrentPuzzle(getFilteredPuzzle(userPuzzleElo, selectedCategory, difficultyBand, solvedIds, currentPuzzle.id, q));
+      setCurrentPuzzle(
+        getFilteredPuzzle(
+          userPuzzleElo,
+          selectedCategory,
+          difficultyBand,
+          solvedIds,
+          currentPuzzle.id,
+          q,
+          selectedTacticalTheme
+        )
+      );
     }
   };
 
@@ -1066,7 +1156,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
       difficultyBand,
       solvedIds,
       currentPuzzle.id,
-      searchQuery
+      searchQuery,
+      selectedTacticalTheme
     );
     setCurrentPuzzle(nextPuz);
   };
@@ -2121,13 +2212,15 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                     value={searchQuery}
                     onChange={e => handleSearchChange(e.target.value)}
                     placeholder="Search motif or opening..."
-                    className="flex-1 min-h-[42px] px-3 rounded-xl border text-xs"
+                    aria-label="Search puzzles by motif"
+                    className="flex-1 min-h-[44px] px-3 rounded-xl border text-xs"
                     style={{ backgroundColor: 'var(--gm-card-2)', borderColor: 'var(--gm-border)' }}
                   />
                   <select
                     value={difficultyBand}
                     onChange={e => handleDifficultyChange(e.target.value as PuzzleDifficultyBand)}
-                    className="min-h-[42px] px-2.5 rounded-xl border text-xs font-semibold"
+                    aria-label="Filter puzzle difficulty"
+                    className="min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold"
                     style={{ backgroundColor: 'var(--gm-card-2)', borderColor: 'var(--gm-border)' }}
                   >
                     <option value="all">All</option>
@@ -2137,6 +2230,31 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                     <option value="master">2200+</option>
                   </select>
                 </div>
+
+                <label className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold shrink-0" style={{ color: 'var(--gm-muted)' }}>
+                    Tactical Theme
+                  </span>
+                  <select
+                    value={selectedTacticalTheme}
+                    onChange={e => {
+                      handleTacticalThemeChange(e.target.value as PuzzleTacticalTheme);
+                      setPuzzleSheet('none');
+                    }}
+                    aria-label="Filter puzzle tactical theme"
+                    className="flex-1 min-h-[44px] px-3 rounded-xl border text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--gm-card-2)',
+                      borderColor: selectedTacticalTheme !== 'all' ? currentTheme.accentHex : 'var(--gm-border)'
+                    }}
+                  >
+                    {PUZZLE_TACTICAL_THEME_OPTIONS.map(opt => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label} ({opt.count})
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
                 <div>
                   <div className="text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--gm-muted)' }}>
@@ -2504,7 +2622,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             </div>
           )}
 
-          {/* Search + Difficulty Band Filter */}
+          {/* Search, Theme & Difficulty Band Filters */}
           {mode === 'adaptive' && (
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
@@ -2523,6 +2641,30 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                   }}
                 />
               </div>
+
+              <label className="flex items-center gap-2 text-xs">
+                <span className="font-semibold" style={{ color: currentTheme.textSecondary }}>Theme</span>
+                <select
+                  value={selectedTacticalTheme}
+                  onChange={e => handleTacticalThemeChange(e.target.value as PuzzleTacticalTheme)}
+                  aria-label="Filter puzzle tactical theme"
+                  className="px-2.5 py-1.5 rounded-lg border font-semibold text-xs focus:outline-none cursor-pointer"
+                  style={{
+                    backgroundColor: currentTheme.cardSecondaryHex,
+                    borderColor:
+                      selectedTacticalTheme !== 'all'
+                        ? currentTheme.accentHex
+                        : currentTheme.cardBorderHex,
+                    color: currentTheme.textPrimary
+                  }}
+                >
+                  {PUZZLE_TACTICAL_THEME_OPTIONS.map(opt => (
+                    <option key={opt.id} value={opt.id} style={{ backgroundColor: currentTheme.cardHex }}>
+                      {opt.label} ({opt.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               <label className="flex items-center gap-2 text-xs">
                 <span className="font-semibold" style={{ color: currentTheme.textSecondary }}>Level</span>

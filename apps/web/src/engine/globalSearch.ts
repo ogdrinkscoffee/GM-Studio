@@ -19,7 +19,7 @@ export type SearchActionTarget =
       courseBookId?: string;
     }
   | { type: 'daily_puzzle' }
-  | { type: 'settings'; tab: 'customization' | 'gameplay' | 'sync' }
+  | { type: 'settings'; tab: 'customization' | 'gameplay' | 'dlc' }
   | { type: 'shortcuts' };
 
 export interface HelpTopic {
@@ -210,12 +210,12 @@ export const HELP_TOPICS: HelpTopic[] = [
     section: 'Sync & Privacy',
     summary: 'Encrypt your profile, ratings, and match history locally with AES-GCM 256 before syncing to the vault or exporting a .gmchess file.',
     steps: [
-      'Open Settings → Profile, App & Sync and enter a private passphrase (6+ characters) plus your Vault ID.',
-      'Click Push Encrypted Backup to upload AES-GCM ciphertext protected by a SHA-256 vault token.',
-      'Use Export Vault / Import Vault anytime to save or restore a portable .gmchess backup file.'
+      'Open Settings → Game and expand Backup & Export → Encrypted Vault to enter a passphrase and Vault ID.',
+      'Click Push Encrypted to upload AES-GCM ciphertext protected by a SHA-256 vault token.',
+      'Use Export JSON / Import JSON anytime to save or restore a portable studio backup file.'
     ],
     keywords: ['sync', 'e2ee', 'encryption', 'vault', 'passphrase', 'backup', 'export', 'import', 'gmchess', 'privacy', 'reset'],
-    action: { label: 'Open Sync Settings', target: { type: 'settings', tab: 'sync' } }
+    action: { label: 'Open Backup Settings', target: { type: 'settings', tab: 'gameplay' } }
   },
   {
     id: 'help-pwa-offline',
@@ -223,12 +223,12 @@ export const HELP_TOPICS: HelpTopic[] = [
     section: 'Offline & PWA',
     summary: 'Install Grandmaster Studio as a standalone Progressive Web App with cached Stockfish WASM, variants, and 1,000+ puzzles.',
     steps: [
-      'On Chrome/Edge/Android, click the Install App button in the header or inside Settings → Profile, App & Sync.',
+      'On Chrome/Edge/Android, click the Install App button in the sidebar or inside Settings → Game.',
       'On iPhone/iPad Safari, tap Share → Add to Home Screen.',
       'Once installed, you can play AI bots, solve puzzles, and review saved matches offline.'
     ],
     keywords: ['pwa', 'install', 'offline', 'standalone', 'app', 'mobile', 'ios', 'safari', 'service worker'],
-    action: { label: 'Open App & Sync Settings', target: { type: 'settings', tab: 'sync' } }
+    action: { label: 'Open App Settings', target: { type: 'settings', tab: 'gameplay' } }
   },
   {
     id: 'help-courses-library',

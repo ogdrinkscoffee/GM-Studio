@@ -11,10 +11,11 @@
     "clean": "rm -rf apps/web/dist dist",
     "lint": "tsc -p apps/web/tsconfig.json --noEmit",
     "lint:server": "tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --esModuleInterop --skipLibCheck server.ts",
-    "test": "tsx --test apps/web/src/engine/chessEngine.test.ts apps/web/src/engine/reviewTools.test.ts apps/web/src/engine/variantEngine.test.ts apps/web/src/engine/puzzleSession.test.ts apps/web/src/engine/soloChess.test.ts apps/web/src/engine/engineWorkerHardening.test.ts apps/web/src/engine/moveClassifier.test.ts apps/web/src/engine/engineCalibrationAndHardening.test.ts apps/web/src/engine/postGameLoop.test.ts apps/web/src/engine/slice2Fixtures.test.ts apps/web/src/engine/slice3Fixtures.test.ts apps/web/src/engine/hardeningGates.test.ts apps/web/src/theme/arenaColorPresets.test.ts apps/web/src/theme/boardVariantPresets.test.ts apps/web/src/utils/androidUpdate.test.ts apps/web/src/components/ui/skeletonAndSync.test.ts apps/web/src/core/rules/chessRulesAdapter.test.ts apps/web/src/core/engine/engineAndMaia.test.ts apps/web/src/core/book/bookAndPuzzles.test.ts apps/web/src/core/storage/storageAndReview.test.ts apps/web/src/core/dlc/dlcManager.test.ts",
+    "test": "tsx --test apps/web/src/engine/chessEngine.test.ts apps/web/src/engine/reviewTools.test.ts apps/web/src/engine/variantEngine.test.ts apps/web/src/engine/puzzleSession.test.ts apps/web/src/engine/soloChess.test.ts apps/web/src/engine/engineWorkerHardening.test.ts apps/web/src/engine/moveClassifier.test.ts apps/web/src/engine/engineCalibrationAndHardening.test.ts apps/web/src/engine/postGameLoop.test.ts apps/web/src/engine/spacedRepetition.test.ts apps/web/src/engine/slice2Fixtures.test.ts apps/web/src/engine/slice3Fixtures.test.ts apps/web/src/engine/hardeningGates.test.ts apps/web/src/theme/arenaColorPresets.test.ts apps/web/src/theme/boardVariantPresets.test.ts apps/web/src/utils/androidUpdate.test.ts apps/web/src/components/ui/skeletonAndSync.test.ts apps/web/src/core/rules/chessRulesAdapter.test.ts apps/web/src/core/engine/engineAndMaia.test.ts apps/web/src/core/book/bookAndPuzzles.test.ts apps/web/src/core/storage/storageAndReview.test.ts apps/web/src/core/dlc/dlcManager.test.ts",
     "audit:puzzles": "tsx scripts/auditPuzzles.ts"
   },
   "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
@@ -26,6 +27,7 @@
     "chess.js": "^1.4.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
+    "firebase": "^13.5.1",
     "gsap": "^3.15.1",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",

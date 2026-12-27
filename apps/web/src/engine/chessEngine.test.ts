@@ -956,7 +956,7 @@ test('searchGlobalCatalog finds games, variants, custom variants, help topics, o
       r =>
         r.kind === 'help' &&
         r.helpTopic.action?.target.type === 'settings' &&
-        r.helpTopic.action.target.tab === 'sync'
+        r.helpTopic.action.target.tab === 'gameplay'
     )
   );
 
@@ -3671,3 +3671,36 @@ test('Auto-Queen one-time migration, variant-legal promotions, Hexapawn (3x3), a
     ['b', 'k', 'n', 'q', 'r']
   );
 });
+
+test('Puzzle tactical theme filter options, normalization, and motif matching work across fork, pin, discovered attack, and endgame', async () => {
+  const {
+    PUZZLE_TACTICAL_THEME_OPTIONS,
+    getFilteredPuzzle,
+    matchesPuzzleTacticalTheme,
+    normalizePuzzleTacticalTheme
+  } = await import('./puzzles');
+
+  const ids = PUZZLE_TACTICAL_THEME_OPTIONS.map(o => o.id);
+  assert.ok(ids.includes('fork'));
+  assert.ok(ids.includes('pin'));
+  assert.ok(ids.includes('discoveredAttack'));
+  assert.ok(ids.includes('endgame'));
+
+  for (const opt of PUZZLE_TACTICAL_THEME_OPTIONS) {
+    assert.ok(opt.count > 0, `Expected non-zero count for tactical theme ${opt.id}`);
+  }
+
+  assert.equal(normalizePuzzleTacticalTheme('Knight Fork'), 'fork');
+  assert.equal(normalizePuzzleTacticalTheme('Absolute Pin'), 'pin');
+  assert.equal(normalizePuzzleTacticalTheme('Discovered Attack'), 'discoveredAttack');
+  assert.equal(normalizePuzzleTacticalTheme('Rook Endgame'), 'endgame');
+
+  for (const motif of ['fork', 'pin', 'discoveredAttack', 'endgame'] as const) {
+    const picked = getFilteredPuzzle(1500, 'All Themes', 'all', [], undefined, '', motif);
+    assert.ok(
+      matchesPuzzleTacticalTheme(picked, motif),
+      `Expected picked puzzle "${picked.theme}" to match motif "${motif}"`
+    );
+  }
+});
+

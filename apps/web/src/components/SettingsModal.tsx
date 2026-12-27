@@ -65,7 +65,6 @@ import {
   Volume2,
   X,
   Check,
-  Shield,
   Moon,
   Sun,
   FastForward,
@@ -76,11 +75,8 @@ import {
   Timer,
   Eye,
   Wand2,
-  User,
   RotateCcw,
   AlertTriangle,
-  Cookie,
-  Receipt,
   Compass,
   Cpu,
   CheckCircle2,
@@ -90,8 +86,6 @@ import {
   ChevronRight,
   MoreVertical,
   RefreshCw,
-  LogIn,
-  User as UserIcon,
   Download,
   Upload,
   CloudUpload,
@@ -99,12 +93,9 @@ import {
   KeyRound,
   HardDrive
 } from 'lucide-react';
-import { OnlinePlayerPublic } from '../engine/onlineClassic';
 import { runVariantEngineDiagnostics, VariantDiagnosticReport } from '../engine/engineDiagnostics';
 import { getEngineRuntimeStatus, resetEngineWorkers } from '../engine/engineClient';
 import { PLAYSTYLE_PROFILES, normalizePlayStyle } from '../engine/playstyleSelector';
-import { LocalAuthUser } from '../services/localAuthService';
-import { AccountAvatar } from './GoogleAvatar';
 import { LegalTab } from './LegalModal';
 import { DiagnosticsDrawer } from './DiagnosticsDrawer';
 import { DlcManagerPanel } from './DlcManagerPanel';
@@ -135,6 +126,8 @@ import {
   triggerAndroidUpdateCheck
 } from '../utils/androidBridge';
 
+export type SettingsTabId = 'customization' | 'gameplay' | 'dlc';
+
 interface SettingsModalProps {
   settings: UserSettings;
   isOpen: boolean;
@@ -142,15 +135,9 @@ interface SettingsModalProps {
   onSaveSettings: (settings: UserSettings) => void;
   fullDataPayload: unknown;
   onRestoreDataPayload: (payload: unknown) => void;
-  profile?: { username: string; title: string };
-  onUpdateProfile?: (patch: { username?: string; title?: string }) => void;
   onResetLocalData?: () => void;
-  initialTab?: 'customization' | 'gameplay' | 'sync' | 'dlc';
-  authUser?: LocalAuthUser | null;
-  publicProfile?: OnlinePlayerPublic | null;
-  onOpenAuthModal?: () => void;
+  initialTab?: SettingsTabId;
   onOpenLegalModal?: (tab: LegalTab) => void;
-  onReopenCookieBanner?: () => void;
 }
 
 const ZOOMED_SLICE_4X4: Array<Array<[PieceType, PieceColor] | null>> = [
@@ -392,20 +379,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveSettings,
   fullDataPayload,
   onRestoreDataPayload,
-  profile,
-  onUpdateProfile,
   onResetLocalData,
   initialTab,
-  authUser,
-  publicProfile,
-  onOpenAuthModal,
-  onOpenLegalModal,
-  onReopenCookieBanner
+  onOpenLegalModal
 }) => {
   const { theme: currentTheme } = useAppTheme();
   const { canUseBoardPlating, hideBoardPlating, toggleHideBoardPlating } = useBoardRuntime();
   const [current, setCurrent] = useState<UserSettings>(settings);
-  const [activeTab, setActiveTab] = useState<'customization' | 'gameplay' | 'sync' | 'dlc'>(initialTab || 'customization');
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab || 'customization');
   const [focusedDlcPackId, setFocusedDlcPackId] = useState<DlcPackId | null>(null);
   const [openPicker, setOpenPicker] = useState<'board' | 'pieces' | null>(null);
   const [activeMenu, setActiveMenu] = useState<'basic-board' | BoardCustomizationMenu | null>(null);
@@ -417,6 +398,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [vaultId, setVaultId] = useState<string>(() => loadRememberedVaultId());
   const [vaultPassphrase, setVaultPassphrase] = useState<string>('');
+  const [showEncryptedVault, setShowEncryptedVault] = useState<boolean>(false);
   const [syncBusy, setSyncBusy] = useState<'push' | 'pull' | 'import' | null>(null);
   const [syncStatus, setSyncStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -642,12 +624,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               Studio Settings
             </h2>
-            <span
-              className="hidden sm:inline text-[11px] tabular-nums truncate ml-1"
-              style={{ color: currentTheme.textMutedHex }}
-            >
-              · {APP_THEME_FAMILIES.length} Themes · {ALL_15_PIECE_SETS.length} Pieces
-            </span>
           </div>
 
           <button
@@ -669,7 +645,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div
             role="tablist"
             aria-label="Settings sections"
-            className="grid grid-cols-4 gap-1 h-9 p-0.5 rounded-xl text-[11px] sm:text-xs font-semibold"
+            className="grid grid-cols-3 gap-1 h-9 p-0.5 rounded-xl text-[11px] sm:text-xs font-semibold"
             style={{
               backgroundColor: currentTheme.cardSecondaryHex,
               border: `1px solid ${currentTheme.cardBorderHex}`
@@ -713,26 +689,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               <FastForward className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Game</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'sync'}
-              onClick={() => setActiveTab('sync')}
-              className="h-full px-2 rounded-[10px] flex items-center justify-center gap-1.5 transition whitespace-nowrap cursor-pointer min-w-0"
-              style={
-                activeTab === 'sync'
-                  ? {
-                      backgroundColor: currentTheme.accentHex,
-                      color: currentTheme.accentTextHex,
-                      fontWeight: 700
-                    }
-                  : { color: currentTheme.textSecondary }
-              }
-            >
-              <Shield className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Profile</span>
             </button>
 
             <button
@@ -2490,176 +2446,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
               </div>
-            </div>
-          )}
-
-          {/* TAB 3: PROFILE, APP & SYNC (Compact High-Density Cards) */}
-          {activeTab === 'sync' && (
-            <div className="space-y-2.5 text-xs">
-              {profile && onUpdateProfile && (
-                <div
-                  className="p-3 rounded-xl space-y-2"
-                  style={{
-                    backgroundColor: currentTheme.cardSecondaryHex,
-                    border: `1px solid ${currentTheme.cardBorderHex}`
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    <User className="w-3.5 h-3.5" style={{ color: currentTheme.accentHex }} />
-                    <span className="font-bold text-xs">Player Profile Identity</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2">
-                      <label htmlFor="profile-username-input" className="text-[10px] uppercase font-bold block mb-1" style={{ color: currentTheme.textMutedHex }}>
-                        Username
-                      </label>
-                      <input
-                        id="profile-username-input"
-                        type="text"
-                        value={profile.username}
-                        maxLength={32}
-                        onChange={e => onUpdateProfile({ username: e.target.value })}
-                        className="w-full rounded-lg px-2.5 py-1.5 text-xs font-semibold"
-                        style={{
-                          backgroundColor: currentTheme.cardHex,
-                          border: `1px solid ${currentTheme.cardBorderHex}`,
-                          color: currentTheme.textPrimary
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="profile-title-select" className="text-[10px] uppercase font-bold block mb-1" style={{ color: currentTheme.textMutedHex }}>
-                        Title
-                      </label>
-                      <select
-                        id="profile-title-select"
-                        value={profile.title}
-                        onChange={e => onUpdateProfile({ title: e.target.value })}
-                        className="w-full rounded-lg px-2 py-1.5 text-xs font-semibold"
-                        style={{
-                          backgroundColor: currentTheme.cardHex,
-                          border: `1px solid ${currentTheme.cardBorderHex}`,
-                          color: currentTheme.textPrimary
-                        }}
-                      >
-                        <option value="">None</option>
-                        <option value="Club">Club</option>
-                        <option value="CM">CM</option>
-                        <option value="NM">NM</option>
-                        <option value="FM">FM</option>
-                        <option value="IM">IM</option>
-                        <option value="GM">GM</option>
-                        <option value="WGM">WGM</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-
-
-
-
-              {/* Offline-First Local Account */}
-              {onOpenAuthModal && (
-                <div
-                  className="p-3 rounded-xl space-y-2.5 border"
-                  style={{
-                    backgroundColor: currentTheme.cardSecondaryHex,
-                    borderColor: currentTheme.cardBorderHex
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      {authUser ? (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <AccountAvatar
-                            name={profile?.username || publicProfile?.username || authUser.displayName}
-                            email={authUser.email}
-                            size={28}
-                          />
-                        </div>
-                      ) : (
-                        <div
-                          className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
-                          style={{
-                            backgroundColor: currentTheme.cardHex,
-                            borderColor: currentTheme.cardBorderHex,
-                            color: currentTheme.accentHex
-                          }}
-                        >
-                          <UserIcon className="w-4 h-4" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="font-bold text-xs truncate">Local Account</div>
-                        {authUser ? (
-                          <div className="font-mono text-[10px] truncate" style={{ color: currentTheme.textMutedHex }}>
-                            {authUser.email || authUser.displayName}
-                          </div>
-                        ) : (
-                          <div className="text-[10px] truncate" style={{ color: currentTheme.textMutedHex }}>
-                            Offline-first encrypted Email &amp; Password storage
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {authUser && (
-                      <span className="font-mono text-[10px] font-bold shrink-0 text-emerald-400">
-                        Offline Ready
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={onOpenAuthModal}
-                      className="px-3 py-1.5 rounded-lg font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      style={{
-                        backgroundColor: currentTheme.accentHex,
-                        color: currentTheme.accentTextHex
-                      }}
-                    >
-                      {!authUser && <LogIn className="w-3.5 h-3.5 shrink-0" />}
-                      <span>{authUser ? 'Manage Account' : 'Sign In'}</span>
-                    </button>
-
-                    {onReopenCookieBanner && (
-                      <button
-                        type="button"
-                        onClick={onReopenCookieBanner}
-                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                        style={{
-                          backgroundColor: currentTheme.cardHex,
-                          borderColor: currentTheme.cardBorderHex,
-                          color: currentTheme.textPrimary
-                        }}
-                      >
-                        <Cookie className="w-3 h-3" style={{ color: currentTheme.accentHex }} />
-                        <span>Cookies</span>
-                      </button>
-                    )}
-
-                    {onOpenLegalModal && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenLegalModal('refund')}
-                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                        style={{
-                          backgroundColor: currentTheme.cardHex,
-                          borderColor: currentTheme.cardBorderHex,
-                          color: currentTheme.textPrimary
-                        }}
-                      >
-                        <Receipt className="w-3 h-3" style={{ color: currentTheme.accentHex }} />
-                        <span>Legal</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
 
               {/* Install Offline PWA */}
               <PWAInstallButton variant="card" />
@@ -2682,35 +2468,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <span>Android APK</span>
                         {updateSnap && (
                           <span className="font-mono text-[10px]" style={{ color: currentTheme.textMutedHex }}>
-                            v{updateSnap.currentVersion} ({updateSnap.currentVersionCode})
+                            v{updateSnap.currentVersion}
                           </span>
                         )}
                       </div>
                       <p className="text-[11px]" style={{ color: currentTheme.textSecondary }}>
-                        {isNativeApk
-                          ? 'Verify the latest signed release and install updates in-app with SHA-256 verification.'
-                          : 'Download the signed offline Android APK for phones and tablets.'}
+                        {isNativeApk ? 'Check for signed updates.' : 'Offline Android app package.'}
                       </p>
                     </div>
                     {isNativeApk ? (
                       <button
                         type="button"
                         onClick={() => triggerAndroidUpdateCheck()}
-                        className="px-3 py-1.5 rounded-lg font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                         style={{
                           backgroundColor: currentTheme.accentHex,
                           color: currentTheme.accentTextHex
                         }}
                       >
                         <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                        <span>Check for APK Updates</span>
+                        <span>Check Updates</span>
                       </button>
                     ) : (
                       <a
                         href={getAndroidApkDownloadUrl()}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-lg border font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap hover:opacity-90"
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg border font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap hover:opacity-90"
                         style={{
                           backgroundColor: currentTheme.cardHex,
                           borderColor: currentTheme.cardBorderHex,
@@ -2725,7 +2509,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })()}
 
-              {/* JSON Backup Export / Import & E2EE Cloud Sync Vault */}
+              {/* Backup & Encrypted Vault */}
               {(() => {
                 const typedPayload = (fullDataPayload || {}) as {
                   profile?: UserProfile;
@@ -2761,7 +2545,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       'application/json',
                       `grandmaster-studio-backup-${new Date().toISOString().slice(0, 10)}.json`
                     );
-                    setSyncStatus({ tone: 'ok', text: 'SHA-256 verified JSON backup downloaded.' });
+                    setSyncStatus({ tone: 'ok', text: 'Backup downloaded.' });
                   } catch (err) {
                     setSyncStatus({
                       tone: 'error',
@@ -2776,7 +2560,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   try {
                     const pgnText = exportMatchesAsPgn(Array.isArray(typedPayload.matches) ? typedPayload.matches : []);
                     if (!pgnText) {
-                      setSyncStatus({ tone: 'error', text: 'No saved PGN games available to export yet.' });
+                      setSyncStatus({ tone: 'error', text: 'No saved games to export yet.' });
                       return;
                     }
                     triggerDownload(
@@ -2786,12 +2570,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     );
                     setSyncStatus({
                       tone: 'ok',
-                      text: `Exported ${(typedPayload.matches ?? []).filter(m => m?.pgn?.trim()).length} game(s) as PGN.`
+                      text: `Exported ${(typedPayload.matches ?? []).filter(m => m?.pgn?.trim()).length} game(s).`
                     });
                   } catch (err) {
                     setSyncStatus({
                       tone: 'error',
-                      text: err instanceof Error ? err.message : 'Could not export PGN archive.'
+                      text: err instanceof Error ? err.message : 'Could not export PGN.'
                     });
                   }
                 };
@@ -2808,7 +2592,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       'application/json',
                       `grandmaster-studio-diagnostics-${new Date().toISOString().slice(0, 10)}.json`
                     );
-                    setSyncStatus({ tone: 'ok', text: 'Local diagnostic snapshot downloaded (zero telemetry).' });
+                    setSyncStatus({ tone: 'ok', text: 'Diagnostics saved locally.' });
                   } catch (err) {
                     setSyncStatus({
                       tone: 'error',
@@ -2835,7 +2619,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       });
                       setSyncStatus({
                         tone: 'ok',
-                        text: `Restored ${check.matches.length} game(s)${check.checksumVerified ? ' (SHA-256 verified)' : ''}.`
+                        text: `Restored ${check.matches.length} game(s).`
                       });
                     } else {
                       const parsed = parseStudioBackupJson(raw);
@@ -2843,7 +2627,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onRestoreDataPayload({ profile: parsed.profile, matches: parsed.matches });
                       setSyncStatus({
                         tone: 'ok',
-                        text: `Restored "${parsed.profile.username}" with ${parsed.matches.length} game(s).`
+                        text: `Restored ${parsed.matches.length} game(s).`
                       });
                     }
                   } catch (err) {
@@ -2867,12 +2651,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     });
                     setSyncStatus({
                       tone: 'ok',
-                      text: `Encrypted vault synced (${new Date(res.updatedAt).toLocaleTimeString()}).`
+                      text: `Vault synced (${new Date(res.updatedAt).toLocaleTimeString()}).`
                     });
                   } catch (err) {
                     setSyncStatus({
                       tone: 'error',
-                      text: err instanceof Error ? err.message : 'Encrypted vault push failed.'
+                      text: err instanceof Error ? err.message : 'Vault push failed.'
                     });
                   } finally {
                     setSyncBusy(null);
@@ -2892,12 +2676,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onRestoreDataPayload({ profile: res.mergedProfile, matches: res.mergedMatches });
                     setSyncStatus({
                       tone: 'ok',
-                      text: `Vault pulled & merged (${res.mergedMatches.length} total games).`
+                      text: `Vault merged (${res.mergedMatches.length} games).`
                     });
                   } catch (err) {
                     setSyncStatus({
                       tone: 'error',
-                      text: err instanceof Error ? err.message : 'Encrypted vault pull failed.'
+                      text: err instanceof Error ? err.message : 'Vault pull failed.'
                     });
                   } finally {
                     setSyncBusy(null);
@@ -2906,7 +2690,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 return (
                   <div
-                    className="p-3 rounded-xl space-y-3 border"
+                    className="p-3 rounded-xl space-y-2.5 border"
                     style={{
                       backgroundColor: currentTheme.cardSecondaryHex,
                       borderColor: currentTheme.cardBorderHex
@@ -2915,93 +2699,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <KeyRound className="w-3.5 h-3.5 shrink-0" style={{ color: currentTheme.accentHex }} />
-                        <div className="min-w-0">
-                          <div className="font-bold text-xs truncate">Backup &amp; E2EE Cloud Sync</div>
-                          <div className="text-[10px] truncate" style={{ color: currentTheme.textMutedHex }}>
-                            Encrypted client-side with AES-GCM · Server stores up to 500 vaults (LRU)
-                          </div>
-                        </div>
+                        <span className="font-bold text-xs truncate">Backup &amp; Export</span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowEncryptedVault(v => !v)}
+                        className="px-2 py-1 rounded-md border text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
+                        style={{
+                          backgroundColor: currentTheme.cardHex,
+                          borderColor: currentTheme.cardBorderHex,
+                          color: currentTheme.accentHex
+                        }}
+                      >
+                        <span>Encrypted Vault</span>
+                        {showEncryptedVault ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                      </button>
                     </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <label htmlFor="e2ee-vault-id" className="text-[10px] uppercase font-bold block mb-1" style={{ color: currentTheme.textMutedHex }}>
-                          Vault ID
-                        </label>
-                        <input
-                          id="e2ee-vault-id"
-                          type="text"
-                          value={vaultId}
-                          onChange={e => setVaultId(e.target.value)}
-                          placeholder="e.g. gm-studio-vault"
-                          className="w-full rounded-lg px-2.5 py-1.5 text-xs font-mono"
-                          style={{
-                            backgroundColor: currentTheme.cardHex,
-                            border: `1px solid ${currentTheme.cardBorderHex}`,
-                            color: currentTheme.textPrimary
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="e2ee-vault-passphrase" className="text-[10px] uppercase font-bold block mb-1" style={{ color: currentTheme.textMutedHex }}>
-                          Passphrase
-                        </label>
-                        <input
-                          id="e2ee-vault-passphrase"
-                          type="password"
-                          value={vaultPassphrase}
-                          onChange={e => setVaultPassphrase(e.target.value)}
-                          placeholder="Min 6 characters"
-                          className="w-full rounded-lg px-2.5 py-1.5 text-xs"
-                          style={{
-                            backgroundColor: currentTheme.cardHex,
-                            border: `1px solid ${currentTheme.cardBorderHex}`,
-                            color: currentTheme.textPrimary
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <InlineRefreshHairline active={Boolean(syncBusy)} reserveSpace label="Syncing studio vault" />
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={handlePushVault}
-                        disabled={syncBusy !== null}
-                        aria-busy={syncBusy === 'push'}
-                        className="px-3 py-1.5 rounded-lg font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                        style={{
-                          backgroundColor: currentTheme.accentHex,
-                          color: currentTheme.accentTextHex
-                        }}
-                      >
-                        <CloudUpload className="w-3.5 h-3.5 shrink-0" />
-                        <span>Push Encrypted</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handlePullVault}
-                        disabled={syncBusy !== null}
-                        aria-busy={syncBusy === 'pull'}
-                        className="px-3 py-1.5 rounded-lg border font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                        style={{
-                          backgroundColor: currentTheme.cardHex,
-                          borderColor: currentTheme.cardBorderHex,
-                          color: currentTheme.textPrimary
-                        }}
-                      >
-                        <CloudDownload className="w-3.5 h-3.5 shrink-0" style={{ color: currentTheme.accentHex }} />
-                        <span>Pull &amp; Merge</span>
-                      </button>
-
-                      <button
-                        type="button"
                         onClick={() => void handleExportJsonBackup()}
                         disabled={syncBusy !== null}
-                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        className="min-h-[38px] px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         style={{
                           backgroundColor: currentTheme.cardHex,
                           borderColor: currentTheme.cardBorderHex,
@@ -3016,7 +2736,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={handleExportPgnArchive}
                         disabled={syncBusy !== null}
-                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        className="min-h-[38px] px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         style={{
                           backgroundColor: currentTheme.cardHex,
                           borderColor: currentTheme.cardBorderHex,
@@ -3032,7 +2752,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClick={() => backupFileInputRef.current?.click()}
                         disabled={syncBusy !== null}
                         aria-busy={syncBusy === 'import'}
-                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        className="min-h-[38px] px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         style={{
                           backgroundColor: currentTheme.cardHex,
                           borderColor: currentTheme.cardBorderHex,
@@ -3047,7 +2767,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={handleExportDiagnostics}
                         disabled={syncBusy !== null}
-                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        className="min-h-[38px] px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         style={{
                           backgroundColor: currentTheme.cardHex,
                           borderColor: currentTheme.cardBorderHex,
@@ -3070,6 +2790,84 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       />
                     </div>
 
+                    {showEncryptedVault && (
+                      <div className="pt-2 border-t space-y-2.5" style={{ borderColor: currentTheme.cardBorderHex }}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label htmlFor="e2ee-vault-id" className="text-[10px] uppercase font-bold block mb-1" style={{ color: currentTheme.textMutedHex }}>
+                              Vault ID
+                            </label>
+                            <input
+                              id="e2ee-vault-id"
+                              type="text"
+                              value={vaultId}
+                              onChange={e => setVaultId(e.target.value)}
+                              placeholder="e.g. gm-studio-vault"
+                              className="w-full min-h-[40px] rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                              style={{
+                                backgroundColor: currentTheme.cardHex,
+                                border: `1px solid ${currentTheme.cardBorderHex}`,
+                                color: currentTheme.textPrimary
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="e2ee-vault-passphrase" className="text-[10px] uppercase font-bold block mb-1" style={{ color: currentTheme.textMutedHex }}>
+                              Passphrase
+                            </label>
+                            <input
+                              id="e2ee-vault-passphrase"
+                              type="password"
+                              value={vaultPassphrase}
+                              onChange={e => setVaultPassphrase(e.target.value)}
+                              placeholder="Min 6 characters"
+                              className="w-full min-h-[40px] rounded-lg px-2.5 py-1.5 text-xs"
+                              style={{
+                                backgroundColor: currentTheme.cardHex,
+                                border: `1px solid ${currentTheme.cardBorderHex}`,
+                                color: currentTheme.textPrimary
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handlePushVault}
+                            disabled={syncBusy !== null}
+                            aria-busy={syncBusy === 'push'}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            style={{
+                              backgroundColor: currentTheme.accentHex,
+                              color: currentTheme.accentTextHex
+                            }}
+                          >
+                            <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+                            <span>Push Encrypted</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handlePullVault}
+                            disabled={syncBusy !== null}
+                            aria-busy={syncBusy === 'pull'}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg border font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            style={{
+                              backgroundColor: currentTheme.cardHex,
+                              borderColor: currentTheme.cardBorderHex,
+                              color: currentTheme.textPrimary
+                            }}
+                          >
+                            <CloudDownload className="w-3.5 h-3.5 shrink-0" style={{ color: currentTheme.accentHex }} />
+                            <span>Pull &amp; Merge</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <InlineRefreshHairline active={Boolean(syncBusy)} reserveSpace label="Processing studio backup" />
+
                     {syncStatus && (
                       <div
                         role={syncStatus.tone === 'error' ? 'alert' : 'status'}
@@ -3087,70 +2885,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })()}
 
-              {/* Copyright & Privacy Notice Card */}
-              <div
-                className="p-3 rounded-xl flex items-center justify-between gap-3 border"
-                style={{
-                  backgroundColor: currentTheme.cardSecondaryHex,
-                  borderColor: currentTheme.cardBorderHex
-                }}
-              >
-                <div className="text-[11px] font-medium" style={{ color: currentTheme.textMutedHex }}>
-                  © 2026 Grandmaster Studio. All rights reserved.
-                </div>
+              {/* Consolidated Legal, Cookies & Privacy Button + Local Reset */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 {onOpenLegalModal && (
                   <button
                     type="button"
                     onClick={() => onOpenLegalModal('privacy')}
-                    className="px-3 py-1.5 rounded-lg border font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition hover:opacity-85"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition hover:opacity-85"
                     style={{
-                      backgroundColor: currentTheme.cardHex,
+                      backgroundColor: currentTheme.cardSecondaryHex,
                       borderColor: currentTheme.cardBorderHex,
                       color: currentTheme.accentHex
                     }}
                   >
-                    <span>Privacy Policy</span>
+                    <span>Privacy, Cookies &amp; Legal</span>
                   </button>
                 )}
-              </div>
 
-              {onResetLocalData && (
-                <div className="p-3 rounded-xl flex items-center justify-between gap-2.5 border border-rose-500/30 bg-rose-500/5">
-                  <div className="min-w-0">
-                    <div className="font-bold text-xs flex items-center gap-1.5 text-rose-400">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>Reset Local Studio Data</span>
-                    </div>
-                    <p className="text-[10px] truncate mt-0.5" style={{ color: currentTheme.textMutedHex }}>
-                      Clears local matches, custom variants &amp; queue.
-                    </p>
-                  </div>
-                  {!confirmReset ? (
+                {onResetLocalData && (
+                  !confirmReset ? (
                     <button
                       type="button"
                       onClick={() => setConfirmReset(true)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/40 text-rose-400 font-bold text-[11px] hover:bg-rose-500/10 transition shrink-0 cursor-pointer"
+                      className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-500/40 text-rose-400 font-bold text-xs hover:bg-rose-500/10 transition shrink-0 cursor-pointer ml-auto"
                     >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Reset</span>
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset Local Data</span>
                     </button>
                   ) : (
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                       <button
                         type="button"
                         onClick={() => {
                           onResetLocalData();
                           setConfirmReset(false);
-                          setResetNotice('Local studio data reset to starter defaults.');
+                          setResetNotice('Local studio data reset.');
                         }}
-                        className="px-2.5 py-1.5 rounded-lg bg-rose-500 text-white font-bold text-[11px] cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-500 text-white font-bold text-xs cursor-pointer inline-flex items-center gap-1.5"
                       >
-                        Confirm
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        <span>Confirm Reset</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmReset(false)}
-                        className="px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] cursor-pointer"
+                        className="min-h-[44px] px-3 py-2 rounded-xl border font-semibold text-xs cursor-pointer"
                         style={{
                           backgroundColor: currentTheme.cardHex,
                           borderColor: currentTheme.cardBorderHex,
@@ -3160,9 +2939,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         Cancel
                       </button>
                     </div>
-                  )}
-                </div>
-              )}
+                  )
+                )}
+              </div>
 
               {resetNotice && (
                 <div className="px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-[11px] font-medium">
@@ -3172,7 +2951,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: OFFLINE PACKS (BASE + DLC MANAGER) */}
+          {/* TAB 3: OFFLINE PACKS (BASE + DLC MANAGER) */}
           {activeTab === 'dlc' && <DlcManagerPanel focusedPackId={focusedDlcPackId} />}
         </div>
 

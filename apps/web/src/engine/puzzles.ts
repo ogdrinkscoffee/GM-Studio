@@ -38,6 +38,26 @@ export const PUZZLE_CATEGORIES: PuzzleCategory[] = [
 
 export type PuzzleDifficultyBand = 'all' | 'beginner' | 'intermediate' | 'advanced' | 'master';
 
+export type PuzzleTacticalTheme =
+  | 'all'
+  | 'fork'
+  | 'pin'
+  | 'discoveredAttack'
+  | 'endgame'
+  | 'skewer'
+  | 'backRankMate'
+  | 'mate'
+  | 'deflection'
+  | 'sacrifice'
+  | 'promotion'
+  | 'hangingPiece';
+
+export interface PuzzleTacticalThemeOption {
+  id: PuzzleTacticalTheme;
+  label: string;
+  count: number;
+}
+
 const CURATED_PUZZLES: Puzzle[] = [
   // ==========================================
   // BEGINNER (400 - 950)
@@ -384,6 +404,97 @@ export function matchesDifficultyBand(rating: number, band: PuzzleDifficultyBand
   }
 }
 
+const TACTICAL_THEME_LABELS: { id: PuzzleTacticalTheme; label: string }[] = [
+  { id: 'all', label: 'All Themes' },
+  { id: 'fork', label: 'Fork' },
+  { id: 'pin', label: 'Pin' },
+  { id: 'discoveredAttack', label: 'Discovered Attack' },
+  { id: 'endgame', label: 'Endgame' },
+  { id: 'skewer', label: 'Skewer' },
+  { id: 'backRankMate', label: 'Back Rank Mate' },
+  { id: 'mate', label: 'Checkmate' },
+  { id: 'deflection', label: 'Deflection & Attraction' },
+  { id: 'sacrifice', label: 'Sacrifice' },
+  { id: 'promotion', label: 'Pawn Promotion' },
+  { id: 'hangingPiece', label: 'Hanging & Trapped Piece' }
+];
+
+export function matchesPuzzleTacticalTheme(
+  puzzle: Puzzle,
+  tacticalTheme: PuzzleTacticalTheme
+): boolean {
+  if (tacticalTheme === 'all') return true;
+  const haystack = `${puzzle.theme} ${puzzle.description}`.toLowerCase();
+  const categoryLower = (puzzle.category || '').toLowerCase();
+  switch (tacticalTheme) {
+    case 'fork':
+      return haystack.includes('fork');
+    case 'pin':
+      return /\bpin/i.test(haystack);
+    case 'discoveredAttack':
+      return haystack.includes('discovered');
+    case 'endgame':
+      return (
+        haystack.includes('endgame') ||
+        haystack.includes('promotion') ||
+        categoryLower.includes('endgame')
+      );
+    case 'skewer':
+      return haystack.includes('skewer');
+    case 'backRankMate':
+      return haystack.includes('back rank');
+    case 'mate':
+      return haystack.includes('mate') || categoryLower.includes('mate');
+    case 'deflection':
+      return (
+        haystack.includes('deflect') ||
+        haystack.includes('attract') ||
+        haystack.includes('decoy')
+      );
+    case 'sacrifice':
+      return (
+        haystack.includes('sacrific') ||
+        haystack.includes('gift') ||
+        categoryLower.includes('sacrifice')
+      );
+    case 'promotion':
+      return haystack.includes('promot');
+    case 'hangingPiece':
+      return haystack.includes('hanging') || haystack.includes('trapped');
+    default:
+      return true;
+  }
+}
+
+export function normalizePuzzleTacticalTheme(themeHint?: string): PuzzleTacticalTheme {
+  if (!themeHint) return 'all';
+  const lower = themeHint.toLowerCase();
+  if (lower.includes('discovered')) return 'discoveredAttack';
+  if (lower.includes('back rank')) return 'backRankMate';
+  if (lower.includes('fork')) return 'fork';
+  if (/\bpin\b|pins/.test(lower)) return 'pin';
+  if (lower.includes('skewer')) return 'skewer';
+  if (lower.includes('deflect') || lower.includes('attract') || lower.includes('decoy')) {
+    return 'deflection';
+  }
+  if (lower.includes('promot')) return 'promotion';
+  if (lower.includes('hanging') || lower.includes('trapped')) return 'hangingPiece';
+  if (lower.includes('endgame')) return 'endgame';
+  if (lower.includes('sacrific') || lower.includes('greek')) return 'sacrifice';
+  if (lower.includes('mate')) return 'mate';
+  return 'all';
+}
+
+export const PUZZLE_TACTICAL_THEME_OPTIONS: PuzzleTacticalThemeOption[] =
+  TACTICAL_THEME_LABELS.map(item => ({
+    id: item.id,
+    label: item.label,
+    count:
+      item.id === 'all'
+        ? PUZZLE_DATABASE.length
+        : PUZZLE_DATABASE.filter(p => matchesPuzzleTacticalTheme(p, item.id)).length
+  }));
+
 export function getPuzzleCategoryCount(category: PuzzleCategory): number {
   if (category === 'All Themes') return PUZZLE_DATABASE.length;
   return PUZZLE_DATABASE.filter(p => p.category === category).length;
@@ -398,20 +509,33 @@ export function getFilteredPuzzle(
   difficultyBand: PuzzleDifficultyBand = 'all',
   solvedIds: string[] = [],
   excludeId?: string,
-  searchQuery: string = ''
+  searchQuery: string = '',
+  tacticalTheme: PuzzleTacticalTheme = 'all'
 ): Puzzle {
   const q = searchQuery.trim().toLowerCase();
 
+  const matchesQuery = (p: Puzzle) =>
+    !q ||
+    p.theme.toLowerCase().includes(q) ||
+    p.description.toLowerCase().includes(q) ||
+    (p.category || '').toLowerCase().includes(q);
+
   let pool = PUZZLE_DATABASE.filter(p => {
     const catMatch = category === 'All Themes' || p.category === category;
+    const themeMatch = matchesPuzzleTacticalTheme(p, tacticalTheme);
     const diffMatch = matchesDifficultyBand(p.rating, difficultyBand);
-    const queryMatch =
-      !q ||
-      p.theme.toLowerCase().includes(q) ||
-      p.description.toLowerCase().includes(q) ||
-      (p.category || '').toLowerCase().includes(q);
-    return catMatch && diffMatch && queryMatch;
+    return catMatch && themeMatch && diffMatch && matchesQuery(p);
   });
+
+  if (pool.length === 0 && tacticalTheme !== 'all') {
+    pool = PUZZLE_DATABASE.filter(
+      p => matchesPuzzleTacticalTheme(p, tacticalTheme) && matchesQuery(p)
+    );
+  }
+
+  if (pool.length === 0 && tacticalTheme !== 'all') {
+    pool = PUZZLE_DATABASE.filter(p => matchesPuzzleTacticalTheme(p, tacticalTheme));
+  }
 
   if (pool.length === 0) {
     pool = PUZZLE_DATABASE;

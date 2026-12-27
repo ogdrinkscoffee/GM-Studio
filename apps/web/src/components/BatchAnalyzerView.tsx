@@ -9,6 +9,7 @@ import {
   FileUp,
   Layers,
   Play,
+  ShieldAlert,
   Square as StopIcon
 } from 'lucide-react';
 import { Skeleton } from './ui/Skeleton';
@@ -16,6 +17,8 @@ import { GameHistoryItem, MoveAnalysis } from '../types/chess';
 import { useAppTheme } from '../context/ThemeContext';
 import { useSpatialView } from '../hooks/useSpatialMotion';
 import { auditSavedGamesSequentially } from '../engine/batchAudit';
+import { extractBlunderDrills } from '../engine/blunderBuster';
+import { ensureSrsCardsSyncedFromMatches } from '../engine/spacedRepetition';
 import { classifyBlunderMotif } from '../engine/scouting360';
 import { detectOpening } from '../engine/openings';
 import { getVariantDisplayName } from '../engine/variants';
@@ -25,6 +28,7 @@ interface BatchAnalyzerViewProps {
   onUpdateMatch?: (updatedGame: GameHistoryItem) => void;
   onImportAnalyzedGames?: (newGames: GameHistoryItem[]) => void;
   onReviewGame: (game: GameHistoryItem) => void;
+  onOpenBlunderBuster?: () => void;
 }
 
 function splitMultiPgn(raw: string): string[] {
@@ -81,7 +85,8 @@ export const BatchAnalyzerView: React.FC<BatchAnalyzerViewProps> = ({
   matches,
   onUpdateMatch,
   onImportAnalyzedGames,
-  onReviewGame
+  onReviewGame,
+  onOpenBlunderBuster
 }) => {
   const { theme } = useAppTheme();
   const viewRef = useSpatialView<HTMLDivElement>();
@@ -135,10 +140,17 @@ export const BatchAnalyzerView: React.FC<BatchAnalyzerViewProps> = ({
       }
     });
 
+    let addedCards = 0;
+    if (!cancelRef.current && audited.length > 0) {
+      addedCards = ensureSrsCardsSyncedFromMatches(audited).newlyAdded;
+    }
+
     setIsRunning(false);
     setProgressText(
       cancelRef.current
         ? 'Batch analysis paused.'
+        : addedCards > 0
+        ? `Completed batch audit (${audited.length} games) · Added ${addedCards} SM-2 mistake drills.`
         : `Completed batch analysis for ${audited.length} games.`
     );
   };
@@ -147,6 +159,11 @@ export const BatchAnalyzerView: React.FC<BatchAnalyzerViewProps> = ({
   const selectedGames = useMemo(
     () => standardMatches.filter(m => selectedIds.includes(m.id)),
     [standardMatches, selectedIds]
+  );
+
+  const batchMistakeDrillsCount = useMemo(
+    () => extractBlunderDrills(selectedGames, { includeMistakes: true, minWinDropPct: 12 }).length,
+    [selectedGames]
   );
 
   const summary = useMemo(() => {
@@ -265,7 +282,7 @@ export const BatchAnalyzerView: React.FC<BatchAnalyzerViewProps> = ({
                 onClick={() => {
                   cancelRef.current = true;
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
                 style={{ backgroundColor: '#f43f5e', color: '#ffffff' }}
               >
                 <StopIcon className="w-3.5 h-3.5" />
@@ -276,7 +293,7 @@ export const BatchAnalyzerView: React.FC<BatchAnalyzerViewProps> = ({
                 type="button"
                 disabled={selectedIds.length === 0}
                 onClick={runBatchAnalysis}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 style={{ backgroundColor: theme.accentHex, color: theme.accentTextHex }}
               >
                 <Play className="w-3.5 h-3.5" />
@@ -289,11 +306,23 @@ export const BatchAnalyzerView: React.FC<BatchAnalyzerViewProps> = ({
             <div
               role="status"
               aria-busy={isRunning}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold"
+              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-semibold"
               style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex, color: theme.accentHex }}
             >
-              {isRunning && <Skeleton className="w-3.5 h-3.5 rounded-sm shrink-0" />}
-              <span className="truncate">{progressText}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                {isRunning && <Skeleton className="w-3.5 h-3.5 rounded-sm shrink-0" />}
+                <span className="truncate">{progressText}</span>
+              </div>
+              {!isRunning && batchMistakeDrillsCount > 0 && onOpenBlunderBuster && (
+                <button
+                  type="button"
+                  onClick={onOpenBlunderBuster}
+                  className="text-[11px] font-bold hover:underline shrink-0 cursor-pointer whitespace-nowrap"
+                  style={{ color: '#fb7185' }}
+                >
+                  Drill {batchMistakeDrillsCount} Mistakes →
+                </button>
+              )}
             </div>
           )}
 
@@ -492,17 +521,36 @@ export const BatchAnalyzerView: React.FC<BatchAnalyzerViewProps> = ({
               </div>
             )}
 
-            {selectedGames[0] && (
-              <div className="pt-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => onReviewGame(selectedGames[0])}
-                  className="inline-flex items-center gap-1 text-xs font-bold hover:underline cursor-pointer"
-                  style={{ color: theme.accentHex }}
-                >
-                  <span>Inspect Top Selected Game</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
+            {(batchMistakeDrillsCount > 0 || selectedGames[0]) && (
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+                {batchMistakeDrillsCount > 0 && onOpenBlunderBuster ? (
+                  <button
+                    type="button"
+                    onClick={onOpenBlunderBuster}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition hover:opacity-90 cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: 'rgba(244,63,94,0.12)',
+                      borderColor: 'rgba(244,63,94,0.35)',
+                      color: '#fb7185'
+                    }}
+                  >
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    <span>Drill Extracted Mistakes ({batchMistakeDrillsCount}) →</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {selectedGames[0] && (
+                  <button
+                    type="button"
+                    onClick={() => onReviewGame(selectedGames[0])}
+                    className="min-h-[44px] inline-flex items-center gap-1 text-xs font-bold hover:underline cursor-pointer"
+                    style={{ color: theme.accentHex }}
+                  >
+                    <span>Inspect Top Selected Game</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
           </section>

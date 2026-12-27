@@ -39,11 +39,20 @@ export function computeMoverWinDropPct(
   return Math.max(0, Number((moverBefore - moverAfter).toFixed(1)));
 }
 
+export interface ExtractBlunderDrillsOptions {
+  includeMistakes?: boolean;
+  minWinDropPct?: number;
+}
+
 /**
- * Extracts real blunders (Win% drop > 25%, or engine-classified 'blunder') from the user's
+ * Extracts real blunders (and optionally significant mistakes / missed wins) from the user's
  * stored game history, loading the exact pre-blunder FEN and #1 engine refutation move.
  */
-export function extractBlunderDrills(matches: GameHistoryItem[]): BlunderDrill[] {
+export function extractBlunderDrills(
+  matches: GameHistoryItem[],
+  options: ExtractBlunderDrillsOptions = {}
+): BlunderDrill[] {
+  const { includeMistakes = false, minWinDropPct = includeMistakes ? 12 : 25 } = options;
   const drills: BlunderDrill[] = [];
   const seenIds = new Set<string>();
 
@@ -84,8 +93,10 @@ export function extractBlunderDrills(matches: GameHistoryItem[]): BlunderDrill[]
         m.evalAfter ?? m.evalBefore ?? 0,
         plySide
       );
-      const isRealBlunder = winLossPct > 25 || m.classification === 'blunder';
-      if (!isRealBlunder) {
+      const isSeriousDrop = winLossPct > minWinDropPct;
+      const isBlunderOrMissed = m.classification === 'blunder' || m.classification === 'missed_win';
+      const isMistake = includeMistakes && m.classification === 'mistake';
+      if (!isSeriousDrop && !isBlunderOrMissed && !isMistake) {
         continue;
       }
 
@@ -118,7 +129,11 @@ export function extractBlunderDrills(matches: GameHistoryItem[]): BlunderDrill[]
       const afterForPlayer = (m.evalAfter ?? m.evalBefore ?? 0) * sign;
       const evalLossCp = Math.max(0, Math.round(beforeForPlayer - afterForPlayer));
       const severity: BlunderDrill['severity'] =
-        m.classification === 'missed_win' ? 'missed_win' : 'blunder';
+        m.classification === 'missed_win'
+          ? 'missed_win'
+          : m.classification === 'mistake' && winLossPct <= 25
+          ? 'mistake'
+          : 'blunder';
 
       drills.push({
         id,

@@ -14,11 +14,16 @@ import {
   EyeOff,
   UserPlus,
   KeyRound,
-  LogIn
+  LogIn,
+  Cloud,
+  RefreshCw,
+  GitMerge,
+  HardDrive,
+  DownloadCloud
 } from 'lucide-react';
 import { useAppTheme } from '../context/ThemeContext';
 import { InlineRefreshHairline } from './ui/Skeleton';
-import { OnlinePlayerPublic } from '../engine/onlineClassic';
+import { OnlinePlayerPublic, sanitizeOnlineUsername } from '../engine/onlineClassic';
 import { GameHistoryItem, UserProfile } from '../types/chess';
 import {
   LocalAuthUser,
@@ -34,16 +39,35 @@ import {
   updateLocalAccountDisplayName,
   validateLocalPassword
 } from '../services/localAuthService';
+import {
+  formatFirebaseSyncError,
+  signInWithFirebaseGoogle,
+  signOutFirebase
+} from '../services/firebaseClient';
+import {
+  inspectCloudMergeConflict,
+  syncAllStudioDataWithCloud,
+  wipeUserCloudData
+} from '../services/firebaseSyncService';
+import { CLOUD_MERGED_UID_KEY, MergeResolutionStrategy } from '../engine/cloudSyncMerge';
 import { hasNativeAuthBridge } from '../utils/androidBridge';
 import { AccountAvatar } from './GoogleAvatar';
 import { LegalTab } from './LegalModal';
 import { scrubStackTrace } from '../utils/problemDetails';
+import type { AppViewProps } from './AppViewProps';
 
 type EmailAuthMode = 'signin' | 'signup';
 
 export interface AuthFlowResult {
   user: LocalAuthUser;
   publicProfile: OnlinePlayerPublic;
+}
+
+interface PendingCloudMerge {
+  user: LocalAuthUser;
+  localReasons: string[];
+  cloudGamesCount: number;
+  cloudUsername: string | null;
 }
 
 interface AuthModalProps {
@@ -59,7 +83,22 @@ interface AuthModalProps {
   onPublicProfileUpdated: (profile: OnlinePlayerPublic) => void;
   onAuthFlowCompleted: (result: AuthFlowResult) => Promise<void>;
   onUpdateProfile: (patch: { username?: string; title?: string }) => void;
+  onRestoreDataPayload?: (payload: unknown) => void;
+  cloudSyncStatus?: AppViewProps['cloudSyncStatus'];
+  onTriggerCloudSyncNow?: () => Promise<void>;
   initialFocusDelete?: boolean;
+}
+
+function formatSyncTimestamp(ms: number): string {
+  if (!ms) return 'Not synced yet';
+  try {
+    const diffSec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (diffSec < 60) return 'Just now';
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return 'Synced';
+  }
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -75,6 +114,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onPublicProfileUpdated,
   onAuthFlowCompleted,
   onUpdateProfile,
+  onRestoreDataPayload,
+  cloudSyncStatus,
+  onTriggerCloudSyncNow,
   initialFocusDelete = false
 }) => {
   const { theme } = useAppTheme();
@@ -87,9 +129,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [handleInput, setHandleInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [pendingMerge, setPendingMerge] = useState<PendingCloudMerge | null>(null);
 
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(profile.username || publicProfile?.username || '');
+  const [titleInput, setTitleInput] = useState(profile.title || '');
 
   const [changingPassword, setChangingPassword] = useState(false);
   const [currentPasswordInput, setCurrentPasswordInput] = useState('');
@@ -101,10 +145,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const deleteSectionRef = React.useRef<HTMLDivElement | null>(null);
 
   const isNativeEncrypted = hasNativeAuthBridge();
+  const isGoogleCloudAccount = authUser?.provider === 'firebase_google';
 
   useEffect(() => {
     setNameInput(profile.username || publicProfile?.username || authUser?.displayName || '');
-  }, [profile.username, publicProfile?.username, authUser?.displayName]);
+    setTitleInput(profile.title || '');
+  }, [profile.username, profile.title, publicProfile?.username, authUser?.displayName]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -119,6 +165,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setNewPasswordInput('');
       setPasswordInput('');
       setShowPassword(false);
+      setPendingMerge(null);
       return;
     }
     if (initialFocusDelete && authUser) {
@@ -139,6 +186,134 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const applyCloudMergeStrategy = async (
+    fbLocalUser: LocalAuthUser,
+    strategy: MergeResolutionStrategy
+  ) => {
+    const baselineDefaultSettings = {
+      ...profile.settings,
+      appTheme: 'studio_charcoal' as const,
+      colorMode: 'dark' as const,
+      boardTheme: 'basic' as const,
+      pieceSet: 'basic_cburnett' as const
+    };
+    const res = await syncAllStudioDataWithCloud({
+      uid: fbLocalUser.uid,
+      googleDisplayName: fbLocalUser.displayName,
+      googleEmail: fbLocalUser.email,
+      localProfile: profile,
+      localMatches: matches,
+      defaultSettings: baselineDefaultSettings,
+      strategy
+    });
+
+    onRestoreDataPayload?.({
+      profile: res.mergedProfile,
+      matches: res.mergedMatches
+    });
+    const syncedUser: LocalAuthUser = {
+      ...fbLocalUser,
+      displayName: res.mergedProfile.username || fbLocalUser.displayName
+    };
+    const nextPublic = buildLocalPublicProfile(syncedUser, res.mergedProfile);
+    try {
+      localStorage.setItem(CLOUD_MERGED_UID_KEY, fbLocalUser.uid);
+    } catch {
+      // ignore storage quota errors
+    }
+    await onAuthFlowCompleted({ user: syncedUser, publicProfile: nextPublic });
+    setPendingMerge(null);
+    setStatusMsg(
+      strategy === 'use_cloud'
+        ? 'Restored cloud save to this device.'
+        : strategy === 'keep_local'
+        ? 'Saved this device’s data to your Google Cloud profile.'
+        : `Cloud sync complete (${res.mergedMatches.length} games, ${res.mergedSrsCards.length} drills).`
+    );
+  };
+
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const fbUser = await signInWithFirebaseGoogle();
+      const localRepresentation: LocalAuthUser = {
+        uid: fbUser.uid,
+        email: fbUser.email || '',
+        displayName: fbUser.displayName || profile.username || 'GMPlayer',
+        createdAt: fbUser.metadata.creationTime
+          ? Date.parse(fbUser.metadata.creationTime) || Date.now()
+          : Date.now(),
+        provider: 'firebase_google'
+      };
+
+      const baselineDefaultSettings = {
+        ...profile.settings,
+        appTheme: 'studio_charcoal' as const,
+        colorMode: 'dark' as const,
+        boardTheme: 'basic' as const,
+        pieceSet: 'basic_cburnett' as const
+      };
+      const seedBaseline: UserProfile = {
+        ...profile,
+        username: 'GrandmasterPilot',
+        ratings: {
+          ...profile.ratings,
+          bullet: 1220,
+          blitz: 1340,
+          rapid: 1450,
+          puzzles: 1520,
+          variants: 1380
+        },
+        stats: {
+          ...profile.stats,
+          gamesPlayed: 24,
+          puzzlesSolved: 48
+        },
+        settings: baselineDefaultSettings
+      };
+
+      const conflict = await inspectCloudMergeConflict({
+        uid: fbUser.uid,
+        localProfile: profile,
+        localMatches: matches,
+        defaultSettings: baselineDefaultSettings,
+        seedProfile: seedBaseline
+      });
+
+      if (conflict.needsConflictChoice) {
+        setPendingMerge({
+          user: localRepresentation,
+          localReasons: conflict.localReasons,
+          cloudGamesCount: conflict.cloudGamesCount,
+          cloudUsername: conflict.cloudUsername
+        });
+        return;
+      }
+
+      await applyCloudMergeStrategy(localRepresentation, 'merge');
+    } catch (err: unknown) {
+      setErrorMsg(formatFirebaseSyncError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResolveConflict = async (strategy: MergeResolutionStrategy) => {
+    if (!pendingMerge) return;
+    setLoading(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await applyCloudMergeStrategy(pendingMerge.user, strategy);
+    } catch (err: unknown) {
+      setErrorMsg(formatFirebaseSyncError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,18 +382,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const updatedUser = await updateLocalAccountDisplayName(authUser.uid, nameInput);
-      const nextPublic = buildLocalPublicProfile(updatedUser, {
-        ...profile,
-        username: updatedUser.displayName
-      });
-      onPublicProfileUpdated(nextPublic);
-      onUpdateProfile({ username: updatedUser.displayName });
-      setEditingName(false);
-      setStatusMsg(`Updated studio handle to ${updatedUser.displayName}.`);
+      if (isGoogleCloudAccount) {
+        const cleaned = sanitizeOnlineUsername(nameInput || authUser.displayName || 'GMPlayer');
+        const updatedUser: LocalAuthUser = { ...authUser, displayName: cleaned };
+        const nextPublic = buildLocalPublicProfile(updatedUser, {
+          ...profile,
+          username: cleaned,
+          title: titleInput
+        });
+        onPublicProfileUpdated(nextPublic);
+        onUpdateProfile({ username: cleaned, title: titleInput });
+        setEditingName(false);
+        setStatusMsg('Profile updated.');
+        await onTriggerCloudSyncNow?.();
+      } else {
+        const updatedUser = await updateLocalAccountDisplayName(authUser.uid, nameInput);
+        const nextPublic = buildLocalPublicProfile(updatedUser, {
+          ...profile,
+          username: updatedUser.displayName,
+          title: titleInput
+        });
+        onPublicProfileUpdated(nextPublic);
+        onUpdateProfile({ username: updatedUser.displayName, title: titleInput });
+        setEditingName(false);
+        setStatusMsg('Profile updated.');
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? scrubStackTrace(err.message) : '';
-      setErrorMsg(msg || 'Could not update handle.');
+      setErrorMsg(msg || 'Could not update profile.');
     } finally {
       setLoading(false);
     }
@@ -226,7 +417,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authUser) return;
+    if (!authUser || isGoogleCloudAccount) return;
     if (!currentPasswordInput) {
       setErrorMsg('Enter your current password.');
       return;
@@ -259,25 +450,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleDeleteAccount = async () => {
     if (!authUser) return;
     if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
-      setErrorMsg('Type DELETE in the confirmation box to permanently delete your account.');
+      setErrorMsg('Type DELETE in the confirmation box to confirm removal.');
       return;
     }
-    if (!deletePassword) {
+    if (!isGoogleCloudAccount && !deletePassword) {
       setErrorMsg('Enter your current password to confirm account deletion.');
       return;
     }
     setLoading(true);
     setErrorMsg(null);
     try {
-      await deleteLocalAccount(authUser.uid, deletePassword);
+      if (isGoogleCloudAccount) {
+        await wipeUserCloudData(authUser.uid);
+        await signOutFirebase();
+        try {
+          localStorage.removeItem(CLOUD_MERGED_UID_KEY);
+        } catch {
+          // ignore
+        }
+      } else {
+        await deleteLocalAccount(authUser.uid, deletePassword);
+      }
       setConfirmDelete(false);
       setDeleteConfirmText('');
       setDeletePassword('');
       onAccountDeleted();
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? scrubStackTrace(err.message) : '';
-      setErrorMsg(msg || 'Could not delete account right now.');
+      const msg = isGoogleCloudAccount
+        ? formatFirebaseSyncError(err)
+        : err instanceof Error
+        ? scrubStackTrace(err.message)
+        : '';
+      setErrorMsg(msg || 'Could not remove account data right now.');
     } finally {
       setLoading(false);
     }
@@ -287,7 +492,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onMouseDown={e => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -296,7 +501,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-modal-title"
-        className="gm-panel rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border flex flex-col gap-5 animate-modal-reveal"
+        className="gm-panel rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-6 shadow-2xl border flex flex-col gap-4 animate-modal-reveal"
         style={{
           backgroundColor: theme.cardHex,
           borderColor: theme.cardBorderHex,
@@ -329,13 +534,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
             <div className="min-w-0">
               <h2 id="auth-modal-title" className="font-display text-lg font-extrabold tracking-tight truncate">
-                {authUser ? 'Local Account' : emailMode === 'signup' ? 'Create Account' : 'Sign In'}
+                {pendingMerge
+                  ? 'Resolve Cloud Merge'
+                  : authUser
+                  ? 'Account & Profile'
+                  : emailMode === 'signup'
+                  ? 'Create Account'
+                  : 'Sign In'}
               </h2>
-              <p className="text-xs leading-snug" style={{ color: theme.textSecondary }}>
-                {isNativeEncrypted
-                  ? 'Offline encrypted Room & Keystore account on this device.'
-                  : 'Offline-first account stored securely on this device.'}
-              </p>
+              {pendingMerge && (
+                <p className="text-xs leading-snug" style={{ color: theme.textSecondary }}>
+                  Both this device and your cloud save have progress.
+                </p>
+              )}
             </div>
           </div>
 
@@ -354,23 +565,147 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        <InlineRefreshHairline active={loading} reserveSpace label="Updating local session" />
+        <InlineRefreshHairline active={loading} reserveSpace label="Syncing studio session" />
 
-        {!authUser ? (
+        {pendingMerge ? (
+          <div className="flex flex-col gap-3.5 text-xs">
+            <div
+              className="p-3.5 rounded-xl border space-y-2"
+              style={{
+                backgroundColor: theme.cardSecondaryHex,
+                borderColor: `${theme.accentHex}55`
+              }}
+            >
+              <div className="font-bold flex items-center gap-2" style={{ color: theme.textPrimary }}>
+                <GitMerge className="w-4 h-4 shrink-0" style={{ color: theme.accentHex }} />
+                <span>Choose how to combine your data</span>
+              </div>
+              <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+                On this device: {pendingMerge.localReasons.join(', ')}. In Google Cloud
+                {pendingMerge.cloudUsername ? ` (${pendingMerge.cloudUsername})` : ''}:{' '}
+                {pendingMerge.cloudGamesCount} synced games.
+              </p>
+            </div>
+
+            {effectiveError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs text-rose-300 leading-relaxed"
+              >
+                {effectiveError}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleResolveConflict('merge')}
+                className="gm-3d-btn w-full min-h-[48px] px-4 py-2.5 rounded-xl font-bold text-left flex items-center gap-3 transition hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                style={{ backgroundColor: theme.accentHex, color: theme.accentTextHex }}
+              >
+                <GitMerge className="w-4 h-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold">Merge Both (Recommended)</div>
+                  <div className="text-[11px] opacity-85">Combines games, mistake cards, and best progress from both.</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleResolveConflict('keep_local')}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border font-bold text-left flex items-center gap-3 transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                style={{
+                  backgroundColor: theme.cardSecondaryHex,
+                  borderColor: theme.cardBorderHex,
+                  color: theme.textPrimary
+                }}
+              >
+                <HardDrive className="w-4 h-4 shrink-0" style={{ color: theme.accentHex }} />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold">Keep Device Data</div>
+                  <div className="text-[11px]" style={{ color: theme.textMutedHex }}>
+                    Uploads this device’s data to overwrite your cloud save.
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleResolveConflict('use_cloud')}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border font-bold text-left flex items-center gap-3 transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                style={{
+                  backgroundColor: theme.cardSecondaryHex,
+                  borderColor: theme.cardBorderHex,
+                  color: theme.textPrimary
+                }}
+              >
+                <DownloadCloud className="w-4 h-4 shrink-0" style={{ color: theme.accentHex }} />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold">Use Cloud Data</div>
+                  <div className="text-[11px]" style={{ color: theme.textMutedHex }}>
+                    Replaces local stats &amp; games on this device with cloud state.
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+        ) : !authUser ? (
           <div className="flex flex-col gap-4">
             {initialFocusDelete && (
               <div className="p-3 rounded-xl border border-rose-500/45 bg-rose-500/10 text-xs text-rose-200 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Account Deletion Requested:</strong> Sign in to the local account you want to erase.
+                  <strong>Account Deletion Requested:</strong> Sign in to the account you want to erase.
                 </span>
               </div>
             )}
 
+            {/* Primary Google Cloud Sync CTA */}
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleGoogleSignIn}
+              className="gm-3d-btn w-full min-h-[46px] px-4 py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2.5 border transition hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              style={{
+                backgroundColor: theme.cardSecondaryHex,
+                borderColor: `${theme.accentHex}75`,
+                color: theme.textPrimary
+              }}
+            >
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                />
+              </svg>
+              <span>Continue with Google · Cloud Sync</span>
+            </button>
+
+            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider" style={{ color: theme.textMutedHex }}>
+              <span className="flex-1 h-px" style={{ backgroundColor: theme.cardBorderHex }} />
+              <span>Or device-only offline account</span>
+              <span className="flex-1 h-px" style={{ backgroundColor: theme.cardBorderHex }} />
+            </div>
+
             {/* Segmented Mode Toggle */}
             <div
               role="tablist"
-              aria-label="Authentication mode"
+              aria-label="Offline account mode"
               className="grid grid-cols-2 gap-1 p-1 rounded-xl border text-xs font-bold"
               style={{
                 backgroundColor: theme.cardSecondaryHex,
@@ -378,8 +713,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }}
             >
               {([
-                { id: 'signin', label: 'Sign In' },
-                { id: 'signup', label: 'Create Account' }
+                { id: 'signin', label: 'Offline Sign In' },
+                { id: 'signup', label: 'Create Offline' }
               ] as const).map(tab => {
                 const active = emailMode === tab.id;
                 return (
@@ -393,7 +728,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setErrorMsg(null);
                       setStatusMsg(null);
                     }}
-                    className="min-h-[40px] py-2 px-3 rounded-lg transition whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] py-2 px-3 rounded-lg transition whitespace-nowrap cursor-pointer"
                     style={
                       active
                         ? { backgroundColor: theme.accentHex, color: theme.accentTextHex }
@@ -428,7 +763,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleEmailSubmit} noValidate className="flex flex-col gap-3.5 text-xs">
+            <form onSubmit={handleEmailSubmit} noValidate className="flex flex-col gap-3 text-xs">
               {emailMode === 'signup' && (
                 <div>
                   <label
@@ -540,38 +875,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {emailMode === 'signup' ? (
                   <>
                     <UserPlus className="w-4 h-4 shrink-0" />
-                    <span>Create Account</span>
+                    <span>Create Offline Account</span>
                   </>
                 ) : (
                   <>
                     <LogIn className="w-4 h-4 shrink-0" />
-                    <span>Sign In</span>
+                    <span>Sign In Locally</span>
                   </>
                 )}
               </button>
             </form>
 
-            <p className="text-[11px] leading-relaxed text-center px-1" style={{ color: theme.textMutedHex }}>
-              Credentials are salted and hashed locally on this device. By continuing, you agree to our{' '}
-              <button
-                type="button"
-                onClick={() => onOpenLegal('terms')}
-                className="font-semibold underline cursor-pointer"
-                style={{ color: theme.accentHex }}
-              >
-                Terms
-              </button>{' '}
-              and{' '}
+            <div className="flex justify-center pt-1">
               <button
                 type="button"
                 onClick={() => onOpenLegal('privacy')}
-                className="font-semibold underline cursor-pointer"
-                style={{ color: theme.accentHex }}
+                className="min-h-[40px] px-3 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer hover:opacity-85"
+                style={{
+                  backgroundColor: theme.cardSecondaryHex,
+                  borderColor: theme.cardBorderHex,
+                  color: theme.accentHex
+                }}
               >
-                Privacy Policy
+                Privacy, Cookies &amp; Legal
               </button>
-              .
-            </p>
+            </div>
           </div>
         ) : (
           <div className="space-y-4 text-xs">
@@ -582,89 +910,181 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="min-w-0">
                   <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: theme.accentHex }}>
-                    {isNativeEncrypted ? 'Encrypted Local Session' : 'Offline Email Account'}
+                    {isGoogleCloudAccount
+                      ? 'Google Cloud Sync'
+                      : isNativeEncrypted
+                      ? 'Encrypted Local Account'
+                      : 'Offline Account'}
                   </div>
                   <div className="font-mono text-xs mt-0.5 truncate" style={{ color: theme.textPrimary }}>
-                    {authUser.email}
+                    {authUser.email || authUser.displayName}
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-emerald-400 shrink-0">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Active Offline</span>
+                  {isGoogleCloudAccount ? <Cloud className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>{isGoogleCloudAccount ? 'Synced' : 'Active'}</span>
                 </span>
               </div>
 
-              <div className="pt-2 border-t" style={{ borderColor: theme.cardBorderHex }}>
-                <div className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: theme.textMutedHex }}>
-                  Studio &amp; Player Handle
+              {isGoogleCloudAccount && (
+                <div
+                  className="pt-2 border-t flex items-center justify-between gap-2 flex-wrap"
+                  style={{ borderColor: theme.cardBorderHex }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: theme.textMutedHex }}>
+                      Last Sync
+                    </div>
+                    <div className="font-mono text-[11px] mt-0.5" style={{ color: theme.textSecondary }}>
+                      {cloudSyncStatus?.syncing
+                        ? 'Syncing...'
+                        : formatSyncTimestamp(cloudSyncStatus?.lastSyncedAtMs ?? 0)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading || cloudSyncStatus?.syncing}
+                    onClick={async () => {
+                      setErrorMsg(null);
+                      setStatusMsg(null);
+                      try {
+                        await onTriggerCloudSyncNow?.();
+                        setStatusMsg('Synced to cloud.');
+                      } catch (err) {
+                        setErrorMsg(formatFirebaseSyncError(err));
+                      }
+                    }}
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1.5 hover:opacity-85 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+                    style={{
+                      backgroundColor: theme.cardHex,
+                      borderColor: `${theme.accentHex}55`,
+                      color: theme.accentHex
+                    }}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncStatus?.syncing ? 'animate-spin' : ''}`} />
+                    <span>{cloudSyncStatus?.syncing ? 'Syncing' : 'Sync Now'}</span>
+                  </button>
                 </div>
-                {editingName ? (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={nameInput}
-                      maxLength={32}
-                      onChange={e => setNameInput(e.target.value)}
-                      className="flex-1 min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+              )}
+
+              {isGoogleCloudAccount && cloudSyncStatus?.error && (
+                <div className="p-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-200 leading-snug">
+                  {cloudSyncStatus.error}
+                </div>
+              )}
+
+              {/* Profile Settings (moved from Studio Settings) */}
+              <div className="pt-2.5 border-t space-y-2.5" style={{ borderColor: theme.cardBorderHex }}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: theme.textMutedHex }}>
+                    Profile Settings
+                  </div>
+                  {!editingName && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingName(true)}
+                      className="min-h-[36px] px-2 inline-flex items-center gap-1 text-xs font-semibold hover:underline cursor-pointer shrink-0"
+                      style={{ color: theme.accentHex }}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <label htmlFor="account-profile-username" className="text-[10px] uppercase font-bold block mb-1" style={{ color: theme.textMutedHex }}>
+                      Username
+                    </label>
+                    {editingName ? (
+                      <input
+                        id="account-profile-username"
+                        type="text"
+                        value={nameInput}
+                        maxLength={32}
+                        onChange={e => setNameInput(e.target.value)}
+                        className="w-full min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                        style={{
+                          backgroundColor: theme.cardHex,
+                          border: `1px solid ${theme.cardBorderHex}`,
+                          color: theme.textPrimary
+                        }}
+                      />
+                    ) : (
+                      <div
+                        className="min-h-[44px] rounded-lg px-2.5 py-2 text-xs font-bold flex items-center truncate border"
+                        style={{
+                          backgroundColor: theme.cardHex,
+                          borderColor: theme.cardBorderHex,
+                          color: theme.textPrimary
+                        }}
+                      >
+                        <span className="truncate">{profile.username || publicProfile?.username || authUser.displayName || 'GMPlayer'}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <label htmlFor="account-profile-title" className="text-[10px] uppercase font-bold block mb-1" style={{ color: theme.textMutedHex }}>
+                      Title
+                    </label>
+                    <select
+                      id="account-profile-title"
+                      value={editingName ? titleInput : profile.title}
+                      onChange={e => {
+                        const nextTitle = e.target.value;
+                        setTitleInput(nextTitle);
+                        onUpdateProfile({ title: nextTitle });
+                      }}
+                      className="w-full min-h-[44px] rounded-lg px-2 py-1.5 text-xs font-semibold"
                       style={{
                         backgroundColor: theme.cardHex,
                         border: `1px solid ${theme.cardBorderHex}`,
                         color: theme.textPrimary
                       }}
-                    />
+                    >
+                      <option value="">None</option>
+                      <option value="Club">Club</option>
+                      <option value="CM">CM</option>
+                      <option value="NM">NM</option>
+                      <option value="FM">FM</option>
+                      <option value="IM">IM</option>
+                      <option value="GM">GM</option>
+                      <option value="WGM">WGM</option>
+                    </select>
+                  </div>
+                </div>
+
+                {editingName && (
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingName(false);
+                        setNameInput(profile.username || publicProfile?.username || authUser.displayName || '');
+                        setTitleInput(profile.title || '');
+                      }}
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: theme.cardHex,
+                        borderColor: theme.cardBorderHex,
+                        color: theme.textSecondary
+                      }}
+                    >
+                      Cancel
+                    </button>
                     <button
                       type="button"
                       onClick={handleSaveUsername}
                       disabled={loading}
-                      className="gm-3d-btn-surface gm-3d-compact min-h-[38px] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="gm-3d-btn-surface gm-3d-compact min-h-[40px] px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       style={{ backgroundColor: theme.accentHex, color: theme.accentTextHex }}
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>Save</span>
                     </button>
                   </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display font-bold text-sm truncate" style={{ color: theme.textPrimary }}>
-                      {profile.username || publicProfile?.username || authUser.displayName || 'GMPlayer'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setEditingName(true)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold hover:underline cursor-pointer shrink-0"
-                      style={{ color: theme.accentHex }}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit Handle</span>
-                    </button>
-                  </div>
                 )}
-              </div>
-
-              <div
-                className="grid grid-cols-5 gap-2 pt-2 border-t text-center font-mono tabular-nums"
-                style={{ borderColor: theme.cardBorderHex }}
-              >
-                <div>
-                  <div className="text-[10px] uppercase" style={{ color: theme.textMutedHex }}>Bullet</div>
-                  <div className="font-bold">{profile.ratings.bullet}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase" style={{ color: theme.textMutedHex }}>Blitz</div>
-                  <div className="font-bold">{profile.ratings.blitz}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase" style={{ color: theme.textMutedHex }}>Rapid</div>
-                  <div className="font-bold" style={{ color: theme.accentHex }}>{profile.ratings.rapid}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase" style={{ color: theme.textMutedHex }}>Puzzles</div>
-                  <div className="font-bold">{profile.ratings.puzzles}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase" style={{ color: theme.textMutedHex }}>Games</div>
-                  <div className="font-bold">{matches.length}</div>
-                </div>
               </div>
             </div>
 
@@ -687,101 +1107,106 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {/* Update Password */}
-            <div
-              className="p-3 rounded-xl border space-y-2.5"
-              style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
+            {/* Update Password (Offline local accounts only) */}
+            {!isGoogleCloudAccount && (
+              <div
+                className="p-3 rounded-xl border space-y-2.5"
+                style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex }}
+              >
+                <div className="flex items-center justify-between gap-2">
                   <div className="font-bold" style={{ color: theme.textPrimary }}>Password Security</div>
-                  <div className="text-[11px]" style={{ color: theme.textMutedHex }}>
-                    Salted PBKDF2-SHA256 local verification
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChangingPassword(v => !v);
-                    setErrorMsg(null);
-                  }}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1.5 hover:opacity-85 cursor-pointer shrink-0 whitespace-nowrap"
-                  style={{
-                    backgroundColor: theme.cardHex,
-                    borderColor: theme.cardBorderHex,
-                    color: theme.accentHex
-                  }}
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>{changingPassword ? 'Cancel' : 'Change Password'}</span>
-                </button>
-              </div>
-
-              {changingPassword && (
-                <form onSubmit={handleChangePassword} className="pt-2 border-t space-y-2" style={{ borderColor: theme.cardBorderHex }}>
-                  <input
-                    type="password"
-                    required
-                    value={currentPasswordInput}
-                    onChange={e => setCurrentPasswordInput(e.target.value)}
-                    placeholder="Current password"
-                    autoComplete="current-password"
-                    className="w-full min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs"
-                    style={{
-                      backgroundColor: theme.cardHex,
-                      border: `1px solid ${theme.cardBorderHex}`,
-                      color: theme.textPrimary
-                    }}
-                  />
-                  <input
-                    type="password"
-                    required
-                    minLength={MIN_LOCAL_PASSWORD_LENGTH}
-                    value={newPasswordInput}
-                    onChange={e => setNewPasswordInput(e.target.value)}
-                    placeholder={`New password (${MIN_LOCAL_PASSWORD_LENGTH}+ characters)`}
-                    autoComplete="new-password"
-                    className="w-full min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs"
-                    style={{
-                      backgroundColor: theme.cardHex,
-                      border: `1px solid ${theme.cardBorderHex}`,
-                      color: theme.textPrimary
-                    }}
-                  />
                   <button
-                    type="submit"
-                    disabled={loading}
-                    aria-busy={loading}
-                    className="w-full min-h-[38px] rounded-lg font-bold text-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    style={{ backgroundColor: theme.accentHex, color: theme.accentTextHex }}
+                    type="button"
+                    onClick={() => {
+                      setChangingPassword(v => !v);
+                      setErrorMsg(null);
+                    }}
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1.5 hover:opacity-85 cursor-pointer shrink-0 whitespace-nowrap"
+                    style={{
+                      backgroundColor: theme.cardHex,
+                      borderColor: theme.cardBorderHex,
+                      color: theme.accentHex
+                    }}
                   >
-                    Save New Password
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{changingPassword ? 'Cancel' : 'Change Password'}</span>
                   </button>
-                </form>
-              )}
-            </div>
-
-            {/* Session Sign Out */}
-            <div
-              className="p-3 rounded-xl border flex items-center justify-between gap-2"
-              style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex }}
-            >
-              <div>
-                <div className="font-bold" style={{ color: theme.textPrimary }}>Offline Session</div>
-                <div className="text-[11px]" style={{ color: theme.textMutedHex }}>
-                  Stays signed in across restarts until you sign out.
                 </div>
+
+                {changingPassword && (
+                  <form onSubmit={handleChangePassword} className="pt-2 border-t space-y-2" style={{ borderColor: theme.cardBorderHex }}>
+                    <input
+                      type="password"
+                      required
+                      value={currentPasswordInput}
+                      onChange={e => setCurrentPasswordInput(e.target.value)}
+                      placeholder="Current password"
+                      autoComplete="current-password"
+                      className="w-full min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs"
+                      style={{
+                        backgroundColor: theme.cardHex,
+                        border: `1px solid ${theme.cardBorderHex}`,
+                        color: theme.textPrimary
+                      }}
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={MIN_LOCAL_PASSWORD_LENGTH}
+                      value={newPasswordInput}
+                      onChange={e => setNewPasswordInput(e.target.value)}
+                      placeholder={`New password (${MIN_LOCAL_PASSWORD_LENGTH}+ characters)`}
+                      autoComplete="new-password"
+                      className="w-full min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs"
+                      style={{
+                        backgroundColor: theme.cardHex,
+                        border: `1px solid ${theme.cardBorderHex}`,
+                        color: theme.textPrimary
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      aria-busy={loading}
+                      className="w-full min-h-[44px] rounded-lg font-bold text-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      style={{ backgroundColor: theme.accentHex, color: theme.accentTextHex }}
+                    >
+                      Save New Password
+                    </button>
+                  </form>
+                )}
               </div>
+            )}
+
+            {/* Session Sign Out & Legal */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => onOpenLegal('privacy')}
+                className="min-h-[44px] px-3 py-1.5 rounded-lg border font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.cardSecondaryHex,
+                  borderColor: theme.cardBorderHex,
+                  color: theme.accentHex
+                }}
+              >
+                Privacy, Cookies &amp; Legal
+              </button>
+
               <button
                 type="button"
                 onClick={async () => {
-                  await signOutLocalAccount();
+                  if (isGoogleCloudAccount) {
+                    await signOutFirebase();
+                  } else {
+                    await signOutLocalAccount();
+                  }
                   onSignedOut();
                   onClose();
                 }}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1.5 hover:opacity-85 cursor-pointer shrink-0 whitespace-nowrap"
+                className="min-h-[44px] px-3.5 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1.5 hover:opacity-85 cursor-pointer shrink-0 whitespace-nowrap"
                 style={{
-                  backgroundColor: theme.cardHex,
+                  backgroundColor: theme.cardSecondaryHex,
                   borderColor: theme.cardBorderHex,
                   color: theme.textPrimary
                 }}
@@ -797,19 +1222,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div className="min-w-0">
                   <div className="font-bold text-rose-400 flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>Delete Local Account</span>
+                    <span>{isGoogleCloudAccount ? 'Delete Cloud Data' : 'Delete Local Account'}</span>
                   </div>
                   <p className="text-[11px] mt-0.5" style={{ color: theme.textMutedHex }}>
-                    Permanently removes your credentials from this device and clears your active session.
+                    {isGoogleCloudAccount
+                      ? 'Erases your synced games, profile, and mistake drills from Firestore cloud storage and signs out.'
+                      : 'Permanently removes your credentials from this device and clears your active session.'}
                   </p>
                 </div>
                 {!confirmDelete && (
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg border border-rose-500/50 text-rose-400 font-bold hover:bg-rose-500/15 transition shrink-0 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg border border-rose-500/50 text-rose-400 font-bold hover:bg-rose-500/15 transition shrink-0 cursor-pointer whitespace-nowrap self-start sm:self-auto"
                   >
-                    Delete Account
+                    {isGoogleCloudAccount ? 'Erase Cloud Data' : 'Delete Account'}
                   </button>
                 )}
               </div>
@@ -817,30 +1244,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {confirmDelete && (
                 <div className="pt-2 border-t border-rose-500/25 space-y-2">
                   <label className="block text-[11px]" style={{ color: theme.textSecondary }}>
-                    Enter your password and type <strong className="font-mono text-rose-400">DELETE</strong> to confirm:
+                    {isGoogleCloudAccount
+                      ? 'Type DELETE to permanently remove your cloud data and sign out:'
+                      : 'Enter your password and type DELETE to confirm:'}
                   </label>
-                  <input
-                    type="password"
-                    value={deletePassword}
-                    onChange={e => setDeletePassword(e.target.value)}
-                    placeholder="Current password"
-                    autoComplete="current-password"
-                    className="w-full min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs border border-rose-500/40 bg-black/25 text-rose-200"
-                  />
+                  {!isGoogleCloudAccount && (
+                    <input
+                      type="password"
+                      value={deletePassword}
+                      onChange={e => setDeletePassword(e.target.value)}
+                      placeholder="Current password"
+                      autoComplete="current-password"
+                      className="w-full min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs border border-rose-500/40 bg-black/25 text-rose-200"
+                    />
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="text"
                       value={deleteConfirmText}
                       onChange={e => setDeleteConfirmText(e.target.value)}
                       placeholder="DELETE"
-                      className="flex-1 min-w-[120px] min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-mono border border-rose-500/40 bg-black/25 text-rose-200"
+                      className="flex-1 min-w-[120px] min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs font-mono border border-rose-500/40 bg-black/25 text-rose-200"
                     />
                     <button
                       type="button"
                       disabled={loading}
                       aria-busy={loading}
                       onClick={handleDeleteAccount}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold inline-flex items-center gap-1.5 hover:bg-rose-500 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold inline-flex items-center gap-1.5 hover:bg-rose-500 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Confirm Delete</span>
@@ -852,7 +1283,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         setDeleteConfirmText('');
                         setDeletePassword('');
                       }}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg border font-semibold cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3 py-1.5 rounded-lg border font-semibold cursor-pointer whitespace-nowrap"
                       style={{
                         backgroundColor: theme.cardHex,
                         borderColor: theme.cardBorderHex,

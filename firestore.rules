@@ -1,0 +1,316 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isEmailVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isValidUserStudioState(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'title',
+          'avatarSeed',
+          'ratings',
+          'ratingHistory',
+          'stats',
+          'settings',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'title',
+          'avatarSeed',
+          'ratings',
+          'ratingHistory',
+          'stats',
+          'settings',
+          'progress',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.username is string
+        && data.username.size() >= 1
+        && data.username.size() <= 32
+        && data.title is string
+        && data.title.size() <= 16
+        && data.avatarSeed is string
+        && data.avatarSeed.size() <= 32
+        && data.ratings is map
+        && data.ratings.size() <= 16
+        && data.ratingHistory is map
+        && data.ratingHistory.size() <= 16
+        && data.stats is map
+        && data.stats.size() <= 32
+        && data.settings is map
+        && data.settings.size() <= 64
+        && (!('progress' in data) || (data.progress is map && data.progress.size() <= 32))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserSavedGame(data, userId, gameId) {
+      return data.keys().hasAll([
+          'uid',
+          'id',
+          'date',
+          'variant',
+          'playerColor',
+          'opponentName',
+          'opponentElo',
+          'timeControl',
+          'result',
+          'reason',
+          'movesCount',
+          'pgn',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'id',
+          'date',
+          'variant',
+          'playerColor',
+          'opponentName',
+          'opponentElo',
+          'timeControl',
+          'result',
+          'reason',
+          'movesCount',
+          'pgn',
+          'startFen',
+          'accuracyWhite',
+          'accuracyBlack',
+          'playerAccuracy',
+          'blundersCount',
+          'analyzedMoves',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.id is string
+        && isValidShortId(data.id)
+        && data.id == gameId
+        && data.date is string
+        && data.date.size() <= 32
+        && data.variant is string
+        && data.variant.size() <= 40
+        && data.playerColor in ['w', 'b']
+        && data.opponentName is string
+        && data.opponentName.size() <= 64
+        && data.opponentElo is number
+        && data.opponentElo >= 100
+        && data.opponentElo <= 4000
+        && data.timeControl is string
+        && data.timeControl.size() <= 48
+        && data.result in ['1-0', '0-1', '1/2-1/2', '*']
+        && data.reason is string
+        && data.reason.size() <= 32
+        && data.movesCount is number
+        && data.movesCount >= 0
+        && data.movesCount <= 1000
+        && data.pgn is string
+        && data.pgn.size() <= 32000
+        && (!('startFen' in data) || (data.startFen is string && data.startFen.size() <= 200))
+        && (!('accuracyWhite' in data) || (data.accuracyWhite is number && data.accuracyWhite >= 0 && data.accuracyWhite <= 100))
+        && (!('accuracyBlack' in data) || (data.accuracyBlack is number && data.accuracyBlack >= 0 && data.accuracyBlack <= 100))
+        && (!('playerAccuracy' in data) || (data.playerAccuracy is number && data.playerAccuracy >= 0 && data.playerAccuracy <= 100))
+        && (!('blundersCount' in data) || (data.blundersCount is number && data.blundersCount >= 0 && data.blundersCount <= 1000))
+        && (!('analyzedMoves' in data) || (data.analyzedMoves is list && data.analyzedMoves.size() <= 400 && (data.analyzedMoves.size() == 0 || data.analyzedMoves[0] is map)))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserSrsCard(data, userId, cardId) {
+      return data.keys().hasAll([
+          'uid',
+          'id',
+          'kind',
+          'sourceGameId',
+          'fen',
+          'playedSan',
+          'bestSan',
+          'winLossPct',
+          'easeFactor',
+          'intervalDays',
+          'repetitions',
+          'lapses',
+          'dueAtMs',
+          'lastReviewedAtMs',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'id',
+          'kind',
+          'sourceGameId',
+          'fen',
+          'playedSan',
+          'bestSan',
+          'winLossPct',
+          'easeFactor',
+          'intervalDays',
+          'repetitions',
+          'lapses',
+          'dueAtMs',
+          'lastReviewedAtMs',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == cardId
+        && data.kind in ['blunder', 'puzzle']
+        && data.sourceGameId is string
+        && data.sourceGameId.size() <= 64
+        && data.fen is string
+        && data.fen.size() <= 200
+        && data.playedSan is string
+        && data.playedSan.size() <= 24
+        && data.bestSan is string
+        && data.bestSan.size() <= 24
+        && data.winLossPct is number
+        && data.winLossPct >= 0
+        && data.winLossPct <= 100
+        && data.easeFactor is number
+        && data.easeFactor >= 1.0
+        && data.easeFactor <= 5.0
+        && data.intervalDays is number
+        && data.intervalDays >= 0
+        && data.intervalDays <= 3650
+        && data.repetitions is number
+        && data.repetitions >= 0
+        && data.repetitions <= 10000
+        && data.lapses is number
+        && data.lapses >= 0
+        && data.lapses <= 10000
+        && data.dueAtMs is number
+        && data.dueAtMs >= 0
+        && data.lastReviewedAtMs is number
+        && data.lastReviewedAtMs >= 0
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId}/cloud/studioState {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidUserStudioState(incoming(), userId);
+      allow update: if isOwner(userId)
+        && isValidUserStudioState(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username',
+          'title',
+          'avatarSeed',
+          'ratings',
+          'ratingHistory',
+          'stats',
+          'settings',
+          'progress',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/games/{gameId} {
+      allow get: if isOwner(userId) && isValidShortId(gameId);
+      allow list: if isEmailVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidShortId(gameId)
+        && isValidUserSavedGame(incoming(), userId, gameId);
+      allow update: if isOwner(userId)
+        && isValidShortId(gameId)
+        && isValidUserSavedGame(incoming(), userId, gameId)
+        && incoming().uid == existing().uid
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'date',
+          'variant',
+          'playerColor',
+          'opponentName',
+          'opponentElo',
+          'timeControl',
+          'result',
+          'reason',
+          'movesCount',
+          'pgn',
+          'startFen',
+          'accuracyWhite',
+          'accuracyBlack',
+          'playerAccuracy',
+          'blundersCount',
+          'analyzedMoves',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidShortId(gameId);
+    }
+
+    match /users/{userId}/srsCards/{cardId} {
+      allow get: if isOwner(userId) && isValidId(cardId);
+      allow list: if isEmailVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(cardId)
+        && isValidUserSrsCard(incoming(), userId, cardId);
+      allow update: if isOwner(userId)
+        && isValidId(cardId)
+        && isValidUserSrsCard(incoming(), userId, cardId)
+        && incoming().uid == existing().uid
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kind',
+          'sourceGameId',
+          'fen',
+          'playedSan',
+          'bestSan',
+          'winLossPct',
+          'easeFactor',
+          'intervalDays',
+          'repetitions',
+          'lapses',
+          'dueAtMs',
+          'lastReviewedAtMs',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(cardId);
+    }
+  }
+}

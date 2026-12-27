@@ -154,7 +154,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
   profile,
   matches,
   currentAppTheme,
-  displayHeaderRapidElo,
   isOnline,
   achievementStatuses,
   activeToast,
@@ -180,10 +179,11 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
   onAuthFlowCompleted,
   onSignedOut,
   onAccountDeleted,
+  cloudSyncStatus,
+  onTriggerCloudSyncNow,
   cookieConsent,
   isCookieBannerOpen,
   onSelectCookieConsent,
-  onReopenCookieBanner,
   onCloseCookieBanner,
   onSaveGame,
   onUpdateMatch,
@@ -243,8 +243,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
     setDrawerOpen(false);
     setMoreSheetOpen(false);
   };
-
-  const activeNavMeta = PRIMARY_NAV_ITEMS.find(item => item.id === activeTab) ?? PRIMARY_NAV_ITEMS[0];
 
   const renderSubNav = <T extends string>(
     label: string,
@@ -386,30 +384,10 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Rail: Elo Badge, Account, Android APK Button, Theme & Utility Controls */}
+      {/* Bottom Rail: Account, Android APK Button, Theme & Utility Controls */}
       <div className="flex flex-col gap-2.5 pt-3 border-t" style={{ borderColor: currentAppTheme.cardBorderHex }}>
-        {(authUser || profile.settings.batterySaver || !isOnline) && (
+        {(profile.settings.batterySaver || !isOnline) && (
           <div data-gm-shell-enter className="flex items-center gap-1.5">
-            {authUser && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  onSelectAnalyzeSection('overview');
-                  onSelectTab('analyze');
-                }}
-                className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-xs font-mono font-bold transition hover:opacity-90 cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: currentAppTheme.cardSecondaryHex,
-                  borderColor: currentAppTheme.cardBorderHex,
-                  color: currentAppTheme.textPrimary
-                }}
-                title="View Rating & Stats Overview"
-              >
-                <span className="truncate">{profile.username}</span>
-                <span className="shrink-0" style={{ color: currentAppTheme.accentHex }}>{displayHeaderRapidElo} Elo</span>
-              </button>
-            )}
             {profile.settings.batterySaver && (
               <span
                 className="flex items-center gap-1 text-[10px] font-semibold px-2 py-2 rounded-xl border shrink-0"
@@ -447,7 +425,9 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
             }}
             title={
               authUser
-                ? `${profile.username || publicProfile?.username || authUser.displayName || 'Account'} · Offline Ready`
+                ? `${profile.username || publicProfile?.username || authUser.displayName || 'Account'} · ${
+                    authUser.provider === 'firebase_google' ? 'Cloud Synced' : 'Offline Ready'
+                  }`
                 : 'Sign In'
             }
           >
@@ -629,23 +609,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
           <div className="flex flex-col items-center gap-1.5 w-full pt-2.5 border-t" style={{ borderColor: currentAppTheme.cardBorderHex }}>
             <button
               type="button"
-              onClick={() => {
-                onSelectAnalyzeSection('overview');
-                onSelectTab('analyze');
-              }}
-              title={`${profile.username} · ${displayHeaderRapidElo} Rapid Elo`}
-              className="w-full min-h-[34px] px-1 py-1 rounded-lg border text-[10px] font-mono font-bold tabular-nums text-center transition hover:opacity-85 cursor-pointer"
-              style={{
-                backgroundColor: currentAppTheme.cardSecondaryHex,
-                borderColor: currentAppTheme.cardBorderHex,
-                color: currentAppTheme.accentHex
-              }}
-            >
-              {displayHeaderRapidElo}
-            </button>
-
-            <button
-              type="button"
               onClick={() => onOpenAuthModal()}
               aria-label={authUser ? 'Account profile' : 'Sign in'}
               title={authUser ? (profile.username || publicProfile?.username || 'Account') : 'Sign In'}
@@ -750,23 +713,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
         <div className="flex flex-col items-center gap-1.5 w-full pt-2.5 border-t" style={{ borderColor: currentAppTheme.cardBorderHex }}>
           <button
             type="button"
-            onClick={() => {
-              onSelectAnalyzeSection('overview');
-              onSelectTab('analyze');
-            }}
-            title={`${profile.username} · ${displayHeaderRapidElo} Rapid Elo`}
-            className="w-full min-h-[36px] px-1 py-1 rounded-lg border text-[10px] font-mono font-bold tabular-nums text-center transition hover:opacity-85 cursor-pointer"
-            style={{
-              backgroundColor: currentAppTheme.cardSecondaryHex,
-              borderColor: currentAppTheme.cardBorderHex,
-              color: currentAppTheme.accentHex
-            }}
-          >
-            {displayHeaderRapidElo}
-          </button>
-
-          <button
-            type="button"
             onClick={() => onOpenAuthModal()}
             aria-label={authUser ? 'Account profile' : 'Sign in'}
             title={authUser ? (profile.username || publicProfile?.username || 'Account') : 'Sign In'}
@@ -861,13 +807,13 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
               onClick={() => handleNavClick('home')}
               className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
             >
-              <BrandLogo size={30} roundedClassName="rounded-lg" />
-              <div className="min-w-0">
-                <div className="font-display font-extrabold text-sm tracking-tight leading-tight truncate" style={{ color: currentAppTheme.textPrimary }}>
-                  {activeNavMeta.label}
+              <BrandLogo size={32} roundedClassName="rounded-lg" />
+              <div className="min-w-0 leading-none">
+                <div className="font-display font-extrabold text-sm tracking-tight truncate" style={{ color: currentAppTheme.textPrimary }}>
+                  Grandmaster
                 </div>
-                <div className="font-mono text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: currentAppTheme.accentHex }}>
-                  Grandmaster Studio
+                <div className="font-mono text-[10px] font-bold uppercase tracking-widest truncate mt-0.5" style={{ color: currentAppTheme.accentHex }}>
+                  Studio
                 </div>
               </div>
             </button>
@@ -885,26 +831,47 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  onSelectAnalyzeSection('overview');
-                  onSelectTab('analyze');
-                }}
-                className="min-h-[40px] px-2.5 py-1.5 rounded-xl border font-mono text-xs font-bold tabular-nums cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: currentAppTheme.cardSecondaryHex,
-                  borderColor: currentAppTheme.cardBorderHex,
-                  color: currentAppTheme.accentHex
-                }}
-                title="View Rating & Stats"
+                onClick={() => onOpenAuthModal()}
+                aria-label={authUser ? 'Account and profile settings' : 'Sign in'}
+                className="min-h-[44px] px-2.5 rounded-xl border font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition hover:opacity-90 whitespace-nowrap shrink-0"
+                style={
+                  authUser
+                    ? {
+                        backgroundColor: `${currentAppTheme.accentHex}16`,
+                        borderColor: `${currentAppTheme.accentHex}55`,
+                        color: currentAppTheme.textPrimary
+                      }
+                    : {
+                        backgroundColor: currentAppTheme.accentHex,
+                        borderColor: currentAppTheme.accentHex,
+                        color: currentAppTheme.accentTextHex
+                      }
+                }
               >
-                {displayHeaderRapidElo} Elo
+                {authUser ? (
+                  <>
+                    <AccountAvatar
+                      name={profile.username || publicProfile?.username || authUser.displayName}
+                      email={authUser.email}
+                      size={22}
+                    />
+                    <span className="max-w-[84px] truncate">
+                      {profile.username || publicProfile?.username || authUser.displayName || 'Profile'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sign In</span>
+                  </>
+                )}
               </button>
 
               <button
                 type="button"
                 onClick={() => onOpenSettings(undefined)}
                 aria-label="Open Studio Settings"
-                className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition hover:opacity-85"
+                className="min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center cursor-pointer transition hover:opacity-85 shrink-0"
                 style={{
                   backgroundColor: currentAppTheme.cardSecondaryHex,
                   borderColor: currentAppTheme.cardBorderHex,
@@ -955,6 +922,8 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                 }}
                 onOpenDailyPuzzle={onOpenDailyPuzzle}
                 onReviewGame={onRunGameReview}
+                onPracticeOpeningLine={onPracticeOpeningLine}
+                onChallengeAdaptiveBot={onChallengeAdaptiveBot}
               />
             </div>
           )}
@@ -1287,6 +1256,8 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                     playerElo={profile.ratings.rapid}
                     onBack={() => onSelectAnalyzeSection('overview')}
                     onPracticeOpeningLine={onPracticeOpeningLine}
+                    onUpdateMatch={onUpdateMatch}
+                    onOpenBlunderBuster={() => onSelectAnalyzeSection('blunders')}
                   />
                 </div>
               )}
@@ -1299,6 +1270,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                       onUpdateMatch={onUpdateMatch}
                       onImportAnalyzedGames={onBatchImportGames}
                       onReviewGame={onRunGameReview}
+                      onOpenBlunderBuster={() => onSelectAnalyzeSection('blunders')}
                     />
                   </div>
                 </div>
@@ -1478,9 +1450,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
                     <span className="font-mono font-semibold tabular-nums">
                       Rapid {profile.ratings?.rapid ?? 1450}
                     </span>
-                    {!authUser && (
-                      <span>Local Studio Profile</span>
-                    )}
                   </div>
                 </div>
               </div>
@@ -1775,22 +1744,10 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
         onSaveSettings={onUpdateSettings}
         fullDataPayload={{ profile, matches }}
         onRestoreDataPayload={onRestoreDataPayload}
-        profile={{ username: profile.username, title: profile.title }}
-        onUpdateProfile={onUpdateProfile}
         onResetLocalData={onResetLocalData}
-        authUser={authUser}
-        publicProfile={publicProfile}
-        onOpenAuthModal={() => {
-          onCloseSettings();
-          onOpenAuthModal();
-        }}
         onOpenLegalModal={tab => {
           onCloseSettings();
           onOpenLegalModal(tab);
-        }}
-        onReopenCookieBanner={() => {
-          onCloseSettings();
-          onReopenCookieBanner();
         }}
       />
 
@@ -1807,6 +1764,8 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
         initialTab={legalInitialTab}
         onClose={onCloseLegalModal}
         onOpenAccountModal={focusDelete => onOpenAuthModal(focusDelete)}
+        cookieConsent={cookieConsent}
+        onSelectCookieConsent={onSelectCookieConsent}
       />
 
       <AuthModal
@@ -1822,6 +1781,9 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
         onPublicProfileUpdated={onPublicProfileUpdated}
         onAuthFlowCompleted={onAuthFlowCompleted}
         onUpdateProfile={onUpdateProfile}
+        onRestoreDataPayload={onRestoreDataPayload}
+        cloudSyncStatus={cloudSyncStatus}
+        onTriggerCloudSyncNow={onTriggerCloudSyncNow}
         initialFocusDelete={authModalFocusDelete}
       />
 

@@ -65,6 +65,7 @@ import {
   List,
   Pause,
   Play,
+  ShieldAlert,
   X
 } from 'lucide-react';
 import { useAppTheme } from '../context/ThemeContext';
@@ -94,6 +95,8 @@ import {
   buildRefutationSteps,
   findRepertoireDeviation
 } from '../engine/postGameLoop';
+import { extractBlunderDrills } from '../engine/blunderBuster';
+import { ensureSrsCardsSyncedFromMatches } from '../engine/spacedRepetition';
 
 interface GameReviewViewProps {
   game: GameHistoryItem;
@@ -101,6 +104,8 @@ interface GameReviewViewProps {
   onBack: () => void;
   onSaveToVault?: () => void;
   onPracticeOpeningLine?: (lineId: string, contextLabel?: string) => void;
+  onUpdateMatch?: (updatedGame: GameHistoryItem) => void;
+  onOpenBlunderBuster?: () => void;
 }
 
 interface CoachMoveDetail {
@@ -119,7 +124,9 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
   game,
   playerElo,
   onBack,
-  onPracticeOpeningLine
+  onPracticeOpeningLine,
+  onUpdateMatch,
+  onOpenBlunderBuster
 }) => {
   const { theme: currentTheme, pieceSet, settings: appSettings } = useAppTheme();
   const activeCoach = getCoachDefinition(appSettings.activeCoachId);
@@ -486,6 +493,53 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
 
   const whiteStats = countStats('w');
   const blackStats = countStats('b');
+
+  const gameMistakeDrillsCount = useMemo(() => {
+    if (isCustomGridGame || game.variant !== 'standard' || enrichedMoves.length === 0) return 0;
+    return extractBlunderDrills(
+      [{ ...game, analyzedMoves: enrichedMoves }],
+      { includeMistakes: true, minWinDropPct: 12 }
+    ).length;
+  }, [game, enrichedMoves, isCustomGridGame]);
+
+  const syncedReviewSigRef = React.useRef<string>('');
+  useEffect(() => {
+    if (isReviewing || enrichedMoves.length === 0 || isCustomGridGame || game.variant !== 'standard') {
+      return;
+    }
+    const hasEngineAnnotations = enrichedMoves.some(
+      m => typeof m.bestMoveSan === 'string' && m.bestMoveSan.length > 0
+    );
+    if (!hasEngineAnnotations) return;
+
+    const sig = `${game.id}:${enrichedMoves.length}:${accuracyWhite.toFixed(1)}:${accuracyBlack.toFixed(1)}`;
+    if (syncedReviewSigRef.current === sig) return;
+    syncedReviewSigRef.current = sig;
+
+    const enrichedGame: GameHistoryItem = {
+      ...game,
+      analyzedMoves: enrichedMoves,
+      accuracyWhite,
+      accuracyBlack,
+      playerAccuracy: game.playerColor === 'w' ? accuracyWhite : accuracyBlack
+    };
+    ensureSrsCardsSyncedFromMatches([enrichedGame]);
+
+    const alreadyHadBestMoves = (game.analyzedMoves ?? []).some(
+      m => typeof m.bestMoveSan === 'string' && m.bestMoveSan.length > 0
+    );
+    if (!alreadyHadBestMoves && onUpdateMatch) {
+      onUpdateMatch(enrichedGame);
+    }
+  }, [
+    isReviewing,
+    enrichedMoves,
+    game,
+    isCustomGridGame,
+    accuracyWhite,
+    accuracyBlack,
+    onUpdateMatch
+  ]);
 
   const handleExportPgn = () => {
     const pgn = buildAnnotatedPgn({ ...game, analyzedMoves: enrichedMoves }, { opening: detectedOpening });
@@ -1156,7 +1210,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 type="button"
                 onClick={handleExportPgn}
                 disabled={enrichedMoves.length === 0}
-                className="min-h-[42px] px-2 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 border disabled:opacity-40 whitespace-nowrap"
+                className="min-h-[44px] px-2 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 border disabled:opacity-40 whitespace-nowrap"
                 style={{ backgroundColor: `${currentTheme.accentHex}18`, borderColor: `${currentTheme.accentHex}45`, color: currentTheme.accentHex }}
               >
                 <Download className="w-4 h-4 shrink-0" />
@@ -1167,7 +1221,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 onClick={handleExportJson}
                 disabled={enrichedMoves.length === 0}
                 data-testid="mobile-export-review-json"
-                className="min-h-[42px] px-2 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 border disabled:opacity-40 whitespace-nowrap"
+                className="min-h-[44px] px-2 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 border disabled:opacity-40 whitespace-nowrap"
                 style={{ backgroundColor: `${currentTheme.accentHex}18`, borderColor: `${currentTheme.accentHex}45`, color: currentTheme.accentHex }}
               >
                 {jsonExported ? <Check className="w-4 h-4 shrink-0" /> : <Download className="w-4 h-4 shrink-0" />}
@@ -1176,13 +1230,35 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
               <button
                 type="button"
                 onClick={handleCopyPgn}
-                className="min-h-[42px] px-2 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
+                className="min-h-[44px] px-2 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
                 style={{ backgroundColor: 'var(--gm-card-2)', borderColor: 'var(--gm-border)' }}
               >
                 {copiedPgn ? <Check className="w-4 h-4 text-emerald-400 shrink-0" /> : <Copy className="w-4 h-4 shrink-0" />}
                 <span>{copiedPgn ? 'Copied' : 'Copy PGN'}</span>
               </button>
             </div>
+
+            {gameMistakeDrillsCount > 0 && onOpenBlunderBuster && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewSheet('none');
+                  onOpenBlunderBuster();
+                }}
+                className="w-full min-h-[44px] px-3 rounded-xl font-bold text-xs flex items-center justify-between gap-2 border cursor-pointer"
+                style={{
+                  backgroundColor: 'rgba(244,63,94,0.12)',
+                  borderColor: 'rgba(244,63,94,0.35)',
+                  color: '#fb7185'
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>{gameMistakeDrillsCount} Mistake {gameMistakeDrillsCount === 1 ? 'Drill' : 'Drills'} Queued in SRS</span>
+                </span>
+                <span className="whitespace-nowrap">Drill Now →</span>
+              </button>
+            )}
           </div>
         </MobileBottomSheet>
 
@@ -2503,6 +2579,29 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 );
               })}
             </div>
+
+            {gameMistakeDrillsCount > 0 && onOpenBlunderBuster && (
+              <div className="mt-3 pt-3 border-t" style={{ borderColor: currentTheme.cardBorderHex }}>
+                <button
+                  type="button"
+                  onClick={onOpenBlunderBuster}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition hover:opacity-90 cursor-pointer"
+                  style={{
+                    backgroundColor: 'rgba(244,63,94,0.12)',
+                    borderColor: 'rgba(244,63,94,0.35)',
+                    color: '#fb7185'
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      {gameMistakeDrillsCount} Mistake {gameMistakeDrillsCount === 1 ? 'Drill' : 'Drills'} Queued
+                    </span>
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap">Drill Mistakes →</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

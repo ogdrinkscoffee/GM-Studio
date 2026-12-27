@@ -105,8 +105,8 @@ export interface AppViewProps {
   onDismissToast: () => void;
 
   isSettingsOpen: boolean;
-  settingsInitialTab?: 'customization' | 'gameplay' | 'sync' | 'dlc';
-  onOpenSettings: (tab?: 'customization' | 'gameplay' | 'sync' | 'dlc') => void;
+  settingsInitialTab?: 'customization' | 'gameplay' | 'dlc';
+  onOpenSettings: (tab?: 'customization' | 'gameplay' | 'dlc') => void;
   onCloseSettings: () => void;
 
   isShortcutsOpen: boolean;
@@ -128,11 +128,17 @@ export interface AppViewProps {
   onAuthFlowCompleted: (result: AuthFlowResult) => Promise<void>;
   onSignedOut: () => void;
   onAccountDeleted: () => void;
+  cloudSyncStatus?: {
+    enabled: boolean;
+    syncing: boolean;
+    lastSyncedAtMs: number;
+    error: string | null;
+  };
+  onTriggerCloudSyncNow?: () => Promise<void>;
 
   cookieConsent: CookieConsentRecord | null;
   isCookieBannerOpen: boolean;
   onSelectCookieConsent: (choice: 'all' | 'essential') => void;
-  onReopenCookieBanner: () => void;
   onCloseCookieBanner: () => void;
 
   onSaveGame: (newGame: GameHistoryItem) => void;

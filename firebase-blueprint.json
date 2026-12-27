@@ -1,0 +1,210 @@
+{
+  "entities": {
+    "UserStudioState": {
+      "title": "UserStudioState",
+      "description": "Cross-device cloud state for a player's ratings, stats, settings, and studio learning progress.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "avatarSeed": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "ratings": {
+          "type": "object"
+        },
+        "ratingHistory": {
+          "type": "object"
+        },
+        "stats": {
+          "type": "object"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "progress": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "title", "avatarSeed", "ratings", "ratingHistory", "stats", "settings", "updatedAt"]
+    },
+    "UserSavedGame": {
+      "title": "UserSavedGame",
+      "description": "Compact cloud record of a played or imported chess game owned by the player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "variant": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "playerColor": {
+          "type": "string",
+          "enum": ["w", "b"]
+        },
+        "opponentName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "opponentElo": {
+          "type": "number"
+        },
+        "timeControl": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "result": {
+          "type": "string",
+          "enum": ["1-0", "0-1", "1/2-1/2", "*"]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "movesCount": {
+          "type": "number"
+        },
+        "pgn": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "startFen": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "accuracyWhite": {
+          "type": "number"
+        },
+        "accuracyBlack": {
+          "type": "number"
+        },
+        "playerAccuracy": {
+          "type": "number"
+        },
+        "blundersCount": {
+          "type": "number"
+        },
+        "analyzedMoves": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "id", "date", "variant", "playerColor", "opponentName", "opponentElo", "timeControl", "result", "reason", "movesCount", "pgn", "updatedAt"]
+    },
+    "UserSrsCard": {
+      "title": "UserSrsCard",
+      "description": "SM-2 spaced repetition card for auto-generated mistake drills and missed tactical puzzles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["blunder", "puzzle"]
+        },
+        "sourceGameId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "fen": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "playedSan": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "bestSan": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "winLossPct": {
+          "type": "number"
+        },
+        "easeFactor": {
+          "type": "number"
+        },
+        "intervalDays": {
+          "type": "number"
+        },
+        "repetitions": {
+          "type": "number"
+        },
+        "lapses": {
+          "type": "number"
+        },
+        "dueAtMs": {
+          "type": "number"
+        },
+        "lastReviewedAtMs": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "id", "kind", "sourceGameId", "fen", "playedSan", "bestSan", "winLossPct", "easeFactor", "intervalDays", "repetitions", "lapses", "dueAtMs", "lastReviewedAtMs", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/cloud/studioState": {
+      "schema": { "$ref": "#/entities/UserStudioState" },
+      "description": "Private owner-only studio cloud state document containing ratings, stats, settings, and learning progress."
+    },
+    "/users/{userId}/games/{gameId}": {
+      "schema": { "$ref": "#/entities/UserSavedGame" },
+      "description": "Private owner-only subcollection of saved and reviewed chess games."
+    },
+    "/users/{userId}/srsCards/{cardId}": {
+      "schema": { "$ref": "#/entities/UserSrsCard" },
+      "description": "Private owner-only subcollection of SM-2 spaced-repetition cards auto-built from reviewed games and tactics."
+    }
+  }
+}

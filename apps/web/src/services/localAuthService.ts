@@ -12,6 +12,7 @@ export interface LocalAuthUser {
   email: string;
   displayName: string;
   createdAt: number;
+  provider?: 'firebase_google' | 'local';
 }
 
 interface StoredLocalUserRecord {

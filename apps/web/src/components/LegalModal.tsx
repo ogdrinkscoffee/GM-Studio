@@ -8,25 +8,33 @@ import {
   Cpu,
   BookOpen,
   Receipt,
-  PackageCheck
+  PackageCheck,
+  Cookie,
+  Check,
+  ShieldCheck
 } from 'lucide-react';
 import { useAppTheme } from '../context/ThemeContext';
 import { HorizontalScrollRow } from './HorizontalScrollRow';
+import type { CookieConsentRecord } from './CookieConsentBanner';
 
-export type LegalTab = 'privacy' | 'terms' | 'refund' | 'sdks' | 'copyright';
+export type LegalTab = 'privacy' | 'cookies' | 'terms' | 'refund' | 'sdks' | 'copyright';
 
 interface LegalModalProps {
   isOpen: boolean;
   initialTab?: LegalTab;
   onClose: () => void;
   onOpenAccountModal?: (focusDelete?: boolean) => void;
+  cookieConsent?: CookieConsentRecord | null;
+  onSelectCookieConsent?: (choice: 'all' | 'essential') => void;
 }
 
 export const LegalModal: React.FC<LegalModalProps> = ({
   isOpen,
   initialTab = 'privacy',
   onClose,
-  onOpenAccountModal
+  onOpenAccountModal,
+  cookieConsent = null,
+  onSelectCookieConsent
 }) => {
   const { theme } = useAppTheme();
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
@@ -48,12 +56,15 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
   if (!isOpen) return null;
 
+  const currentCookieChoice = cookieConsent?.choice ?? 'all';
+
   const tabs: { id: LegalTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'privacy', label: 'Privacy Policy', icon: <Shield className="w-3.5 h-3.5" /> },
-    { id: 'terms', label: 'Terms of Service', icon: <FileText className="w-3.5 h-3.5" /> },
-    { id: 'refund', label: 'Refund Policy', icon: <Receipt className="w-3.5 h-3.5" /> },
-    { id: 'sdks', label: 'SDKs & Keys', icon: <PackageCheck className="w-3.5 h-3.5" /> },
-    { id: 'copyright', label: 'Licenses & Copyright', icon: <Scale className="w-3.5 h-3.5" /> }
+    { id: 'privacy', label: 'Privacy', icon: <Shield className="w-3.5 h-3.5" /> },
+    { id: 'cookies', label: 'Cookies', icon: <Cookie className="w-3.5 h-3.5" /> },
+    { id: 'terms', label: 'Terms', icon: <FileText className="w-3.5 h-3.5" /> },
+    { id: 'refund', label: 'Refunds', icon: <Receipt className="w-3.5 h-3.5" /> },
+    { id: 'sdks', label: 'SDKs', icon: <PackageCheck className="w-3.5 h-3.5" /> },
+    { id: 'copyright', label: 'Licenses', icon: <Scale className="w-3.5 h-3.5" /> }
   ];
 
   return (
@@ -77,17 +88,17 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         <div className="flex items-start justify-between gap-3 pb-3 border-b" style={{ borderColor: theme.cardBorderHex }}>
           <div>
             <h2 id="legal-modal-title" className="font-display text-lg font-extrabold tracking-tight">
-              Legal, Privacy, Refunds &amp; Compliance Center
+              Privacy, Cookies &amp; Legal
             </h2>
             <p className="text-xs mt-0.5" style={{ color: theme.textSecondary }}>
-              Effective Date: December 6, 2026 · Grandmaster Studio governance for Web, Android WebAPK, GDPR/CCPA &amp; Google Play Data Safety.
+              Privacy Policy, Cookie Preferences, Terms, Refunds &amp; Open-Source Licenses.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close legal dialog"
-            className="p-2 rounded-lg border transition hover:opacity-80 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] p-2 rounded-lg border transition hover:opacity-80 cursor-pointer flex items-center justify-center"
             style={{
               backgroundColor: theme.cardSecondaryHex,
               borderColor: theme.cardBorderHex,
@@ -115,7 +126,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(t.id)}
-                className="gm-3d-btn-surface gm-3d-compact flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
+                className="gm-3d-btn-surface gm-3d-compact flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
                 style={
                   active
                     ? { backgroundColor: theme.accentHex, color: theme.accentTextHex }
@@ -130,6 +141,78 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         </HorizontalScrollRow>
 
         <div className="overflow-y-auto pr-1 text-xs leading-relaxed flex flex-col gap-3" style={{ color: theme.textSecondary }}>
+          {activeTab === 'cookies' && (
+            <>
+              <div className="p-3.5 rounded-xl border space-y-3" style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex }}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Cookie className="w-4 h-4 shrink-0" style={{ color: theme.accentHex }} />
+                    <div className="font-bold text-xs" style={{ color: theme.textPrimary }}>
+                      Cookie &amp; Storage Preferences
+                    </div>
+                  </div>
+                  <span className="font-mono text-[11px] font-bold" style={{ color: theme.accentHex }}>
+                    {currentCookieChoice === 'all' ? 'Accept All' : 'Essential Only'}
+                  </span>
+                </div>
+                <p>
+                  Grandmaster Studio uses essential local storage for offline boards, clocks, and account sessions. No advertising trackers or data brokers are used.
+                </p>
+                {onSelectCookieConsent && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onSelectCookieConsent('all')}
+                      className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+                      style={
+                        currentCookieChoice === 'all'
+                          ? { backgroundColor: theme.accentHex, color: theme.accentTextHex }
+                          : {
+                              backgroundColor: theme.cardHex,
+                              border: `1px solid ${theme.cardBorderHex}`,
+                              color: theme.textPrimary
+                            }
+                      }
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Accept All</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectCookieConsent('essential')}
+                      className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+                      style={
+                        currentCookieChoice === 'essential'
+                          ? { backgroundColor: theme.accentHex, color: theme.accentTextHex }
+                          : {
+                              backgroundColor: theme.cardHex,
+                              border: `1px solid ${theme.cardBorderHex}`,
+                              color: theme.textPrimary
+                            }
+                      }
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Essential Only</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-xl border space-y-2" style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex }}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold" style={{ color: theme.textPrimary }}>Essential Storage &amp; Local Session</div>
+                  <span className="font-mono text-[10px] font-bold" style={{ color: theme.accentHex }}>Always Active</span>
+                </div>
+                <p>Required for board state, offline engine cache, sound settings, and encrypted local account sessions.</p>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t" style={{ borderColor: theme.cardBorderHex }}>
+                  <div className="font-bold" style={{ color: theme.textPrimary }}>Optional Cloud Preferences</div>
+                  <span className="font-mono text-[10px]" style={{ color: theme.textMutedHex }}>Optional</span>
+                </div>
+                <p>Remembers cross-device theme and cloud sync preferences when signed in online.</p>
+              </div>
+            </>
+          )}
+
           {activeTab === 'privacy' && (
             <>
               <div className="p-3.5 rounded-xl border flex items-start gap-2.5" style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex }}>
@@ -174,7 +257,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     <strong>Download Studio Data (JSON Export):</strong> Export a machine-readable JSON copy of your profile, settings, and match history inside Studio Settings.
                   </li>
                   <li>
-                    <strong>Account Deletion:</strong> Permanently delete your local account record and clear your active session anytime inside the Local Account modal or via <code className="font-mono">?view=delete-account</code>.
+                    <strong>Account Deletion:</strong> Permanently delete your account record and clear your active session anytime inside Account Settings or via <code className="font-mono">?view=delete-account</code>.
                   </li>
                   <li>
                     <strong>Privacy Contact:</strong> Data Controller — Grandmaster Studio Governance (<code className="font-mono">privacy@grandmasterstudio.app</code>).
@@ -188,7 +271,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                         onClose();
                         onOpenAccountModal(false);
                       }}
-                      className="px-3 py-1.5 rounded-lg border font-bold cursor-pointer"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border font-bold cursor-pointer"
                       style={{
                         backgroundColor: theme.cardSecondaryHex,
                         borderColor: theme.cardBorderHex,
@@ -203,7 +286,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                         onClose();
                         onOpenAccountModal(true);
                       }}
-                      className="px-3 py-1.5 rounded-lg border border-rose-500/45 text-rose-400 font-bold cursor-pointer hover:bg-rose-500/10"
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg border border-rose-500/45 text-rose-400 font-bold cursor-pointer hover:bg-rose-500/10"
                     >
                       Go to Account Deletion
                     </button>
@@ -216,7 +299,16 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   5. Cookie &amp; Storage Choices
                 </h3>
                 <p>
-                  You can switch between &ldquo;Accept All&rdquo; and &ldquo;Essential Only&rdquo; at any time from Studio Settings → Cookies. Strictly essential storage preserves your board state, offline cache, and local account session.
+                  Switch between &ldquo;Accept All&rdquo; and &ldquo;Essential Only&rdquo; anytime in the{' '}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('cookies')}
+                    className="font-semibold underline cursor-pointer"
+                    style={{ color: theme.accentHex }}
+                  >
+                    Cookies tab
+                  </button>
+                  . Essential storage preserves your board state, offline cache, and account session.
                 </p>
               </div>
             </>

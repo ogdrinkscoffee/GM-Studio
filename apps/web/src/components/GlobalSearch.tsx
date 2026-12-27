@@ -299,8 +299,8 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
           }
         }}
         className={`${iconOnly ? '' : 'sm:hidden '}${
-          fullWidth ? 'w-full min-h-[36px] flex items-center justify-center ' : ''
-        }p-2 rounded-lg border transition hover:opacity-80 cursor-pointer`}
+          fullWidth ? 'w-full min-h-[36px] flex items-center justify-center ' : 'min-w-[44px] min-h-[44px] flex items-center justify-center '
+        }p-2 rounded-xl border transition hover:opacity-80 cursor-pointer`}
         style={{
           backgroundColor: theme.cardSecondaryHex,
           borderColor: isOpen ? theme.accentHex : theme.cardBorderHex,

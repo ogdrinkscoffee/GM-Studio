@@ -18,12 +18,16 @@ import {
   ArrowUpRight,
   BarChart3,
   Crosshair,
-  Cpu
+  Cpu,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { UserProfile, GameHistoryItem } from '../types/chess';
 import {
   AnalyzeSection,
   AppTab,
+  AppViewProps,
   LearnSection,
   PlaySection,
   PuzzlesSection,
@@ -41,8 +45,13 @@ import {
   readCachedDailyPuzzleFromStorage
 } from '../engine/puzzleMeta';
 import { computeDailyPuzzleStreak, loadDailyPuzzleStreakState } from '../engine/dailyPuzzleStreak';
+import { buildGuidedDailyPlan } from '../engine/guidedPlan';
+import { loadSrsCards, SrsCard } from '../engine/spacedRepetition';
+import { PROGRESS_EVENT } from '../engine/progressEvents';
 import { useSpatialEntrance, useSpatialMotion } from '../hooks/useSpatialMotion';
 import { useViewportInfo } from '../hooks/useViewportTier';
+
+const HOME_TOOLS_EXPANDED_KEY = 'gm_home_tools_expanded';
 
 interface HomeViewProps {
   profile: UserProfile;
@@ -58,6 +67,8 @@ interface HomeViewProps {
   onOpenAnalyzeSection: (section: AnalyzeSection) => void;
   onOpenDailyPuzzle: () => void;
   onReviewGame: (game: GameHistoryItem) => void;
+  onPracticeOpeningLine?: (lineId: string, contextLabel?: string) => void;
+  onChallengeAdaptiveBot?: AppViewProps['onChallengeAdaptiveBot'];
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -73,7 +84,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenLearnSection,
   onOpenAnalyzeSection,
   onOpenDailyPuzzle,
-  onReviewGame
+  onReviewGame,
+  onPracticeOpeningLine,
+  onChallengeAdaptiveBot
 }) => {
   const { theme, pieceSet, settings } = useAppTheme();
   const boardTheme = resolveBoardTheme(settings);
@@ -82,6 +95,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [dailyPuzzle, setDailyPuzzle] = useState(
     () => readCachedDailyPuzzleFromStorage() ?? DEFAULT_DAILY_PUZZLE
   );
+  const [srsCards, setSrsCards] = useState<SrsCard[]>(() => loadSrsCards());
+  const [planTick, setPlanTick] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -101,7 +116,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   }, []);
 
-  const dailySummary = useMemo(() => computeDailyPuzzleStreak(loadDailyPuzzleStreakState()), []);
+  useEffect(() => {
+    const syncLocalProgress = () => {
+      setSrsCards(loadSrsCards());
+      setPlanTick(t => t + 1);
+    };
+    window.addEventListener(PROGRESS_EVENT, syncLocalProgress);
+    window.addEventListener('storage', syncLocalProgress);
+    return () => {
+      window.removeEventListener(PROGRESS_EVENT, syncLocalProgress);
+      window.removeEventListener('storage', syncLocalProgress);
+    };
+  }, []);
+
+  const dailySummary = useMemo(
+    () => computeDailyPuzzleStreak(loadDailyPuzzleStreakState()),
+    [planTick]
+  );
 
   const dailyPreviewSquares = useMemo(() => {
     try {
@@ -134,6 +165,53 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [dailyPuzzle]);
 
   const { isPhone } = useViewportInfo();
+  const [toolsExpanded, setToolsExpanded] = useState<boolean>(() => {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(HOME_TOOLS_EXPANDED_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    }
+    if (typeof window !== 'undefined') {
+      return window.innerWidth >= 768;
+    }
+    return !isPhone;
+  });
+
+  const toggleToolsExpanded = () => {
+    setToolsExpanded(prev => {
+      const next = !prev;
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(HOME_TOOLS_EXPANDED_KEY, String(next));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
+
+  const guidedPlan = useMemo(
+    () =>
+      buildGuidedDailyPlan({
+        matches,
+        srsCards,
+        dailySolvedToday: dailySummary.dailyChallengeSolvedToday,
+        dailyPuzzleRating: dailyPuzzle.rating,
+        dailyStreak: dailySummary.currentStreak,
+        activeCoachId: settings.activeCoachId
+      }),
+    [
+      matches,
+      srsCards,
+      dailySummary.dailyChallengeSolvedToday,
+      dailySummary.currentStreak,
+      dailyPuzzle.rating,
+      settings.activeCoachId,
+      planTick
+    ]
+  );
+
   const recentMatches = matches.slice(0, isPhone ? 3 : 5);
 
   const quickPairings = [
@@ -361,148 +439,286 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ))}
         </section>
 
-        {/* 3. Slim Horizontal Daily Puzzle Row (~72px height) */}
+        {/* 3. Today's Guided Training Plan (Unified Coaching + Spaced Repetition Loop) */}
         <section
-          aria-label="Daily Puzzle"
-          className="rounded-xl p-2.5 border flex items-center justify-between gap-2.5 shadow-sm"
+          aria-label="Today's Guided Training Plan"
+          className="rounded-2xl p-3 sm:p-4 border flex flex-col gap-2.5 shadow-sm"
           style={{ backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex }}
         >
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={onOpenDailyPuzzle}
-              aria-label="Open Daily Puzzle"
-              className="w-14 h-14 shrink-0 rounded-lg overflow-hidden border grid grid-cols-8 grid-rows-8 hover:opacity-95 transition cursor-pointer shadow-inner"
-              style={{ borderColor: theme.cardBorderHex }}
-            >
-              {dailyPreviewSquares.map(cell => (
-                <div
-                  key={cell.sq}
-                  className="flex items-center justify-center"
-                  style={{ backgroundColor: cell.isLight ? boardTheme.lightHex : boardTheme.darkHex }}
-                >
-                  {cell.piece && (
-                    <div className="w-[84%] h-[84%]">
-                      <ChessPieceIcon type={cell.piece.type} color={cell.piece.color} set={pieceSet} />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </button>
-
-            <div className="min-w-0 flex-1 flex flex-col justify-center">
-              <div className="flex items-center gap-1.5 leading-tight">
-                <span
-                  className="text-[10px] font-mono font-bold uppercase tracking-wider tabular-nums"
-                  style={{ color: theme.accentHex }}
-                >
-                  DAILY · {dailyPuzzle.rating}
-                </span>
-                {dailySummary.currentStreak > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-bold text-orange-400 tabular-nums">
-                    <Flame className="w-3 h-3" />
-                    <span>{dailySummary.currentStreak}d</span>
-                  </span>
-                )}
-              </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <div
-                className="font-display text-[14px] font-semibold truncate leading-snug mt-0.5"
-                style={{ color: theme.textPrimary }}
+                className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: `${theme.accentHex}18`,
+                  borderColor: `${theme.accentHex}38`,
+                  color: theme.accentHex
+                }}
               >
-                {formatPuzzleThemeLabel(dailyPuzzle.theme)}
+                <Sparkles className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <h2
+                  className="font-display text-xs sm:text-sm font-bold tracking-tight truncate"
+                  style={{ color: theme.textPrimary }}
+                >
+                  Today&apos;s Guided Plan
+                </h2>
+                <p className="text-[11px] truncate" style={{ color: theme.textMutedHex }}>
+                  Mistake drill · Daily tactic ({formatPuzzleThemeLabel(dailyPuzzle.theme)}) · Opening focus
+                </p>
               </div>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={onOpenDailyPuzzle}
-            className="h-8 px-3 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1 shrink-0 transition hover:opacity-90 active:scale-[0.98] cursor-pointer shadow-sm whitespace-nowrap"
-            style={{ backgroundColor: theme.accentHex, color: theme.accentTextHex }}
-          >
-            <span>{dailySummary.dailyChallengeSolvedToday ? 'Replay' : 'Solve →'}</span>
-          </button>
-        </section>
-
-        {/* 4. Studio Modules Bento Grid (2 cols mobile, 3 cols tablet, 4 cols desktop) */}
-        <section aria-label="Studio Modules" className="flex flex-col gap-2">
-          <div className="flex items-center justify-between px-0.5 pt-1">
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: theme.accentHex }} />
-              <h2
-                className="font-display text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: theme.textSecondary }}
-              >
-                Studio Modules
-              </h2>
-            </div>
-            <span className="text-[11px] font-medium" style={{ color: theme.textMutedHex }}>
-              {bentoModules.length} offline tools
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5">
-            {bentoModules.map(mod => (
-              <button
-                key={mod.title}
-                type="button"
-                onClick={mod.onClick}
-                className="group relative flex flex-col justify-between p-3 sm:p-3.5 rounded-2xl border text-left transition-[transform,opacity,background-color,border-color] duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer overflow-hidden shadow-sm"
+            <div className="flex items-center gap-2 shrink-0">
+              {dailySummary.currentStreak > 0 && (
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-mono font-bold text-orange-400 tabular-nums">
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>{dailySummary.currentStreak}d</span>
+                </span>
+              )}
+              <span
+                className="text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md border"
                 style={{
-                  backgroundColor: theme.cardHex,
-                  borderColor: theme.cardBorderHex
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.borderColor = `${mod.accentColor}66`;
-                  e.currentTarget.style.boxShadow = `0 10px 25px -8px ${mod.accentColor}25`;
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.borderColor = theme.cardBorderHex;
-                  e.currentTarget.style.boxShadow = '';
+                  backgroundColor: theme.cardSecondaryHex,
+                  borderColor: theme.cardBorderHex,
+                  color: guidedPlan.completedCount === guidedPlan.totalCount ? '#10b981' : theme.accentHex
                 }}
               >
-                {/* Ambient corner glow (clipped to rounded card bounds) */}
-                <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-                  <div
-                    className="absolute -top-8 -right-8 w-20 h-20 sm:w-24 sm:h-24 rounded-full blur-2xl opacity-25 group-hover:opacity-60 transition-opacity duration-300"
-                    style={{ backgroundColor: mod.accentColor }}
-                  />
-                </div>
+                {guidedPlan.completedCount}/{guidedPlan.totalCount}
+              </span>
+            </div>
+          </div>
 
-                <div className="flex items-start justify-between gap-2 relative z-10">
-                  <div
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+          <div
+            className="h-1.5 rounded-full overflow-hidden"
+            style={{ backgroundColor: theme.cardSecondaryHex }}
+          >
+            <div
+              className="h-full rounded-full transition-[width] duration-300"
+              style={{
+                width: `${Math.max(guidedPlan.completionPct, guidedPlan.completedCount === 0 ? 6 : guidedPlan.completionPct)}%`,
+                backgroundColor: guidedPlan.completedCount === guidedPlan.totalCount ? '#10b981' : theme.accentHex
+              }}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            {guidedPlan.steps.map((step, idx) => {
+              const handleStepClick = () => {
+                if (step.id === 'mistakes') {
+                  if (guidedPlan.dueMistakeCount > 0) {
+                    onOpenAnalyzeSection('blunders');
+                  } else if (guidedPlan.unreviewedGamesCount > 0) {
+                    onOpenAnalyzeSection('batch');
+                  } else {
+                    onOpenAnalyzeSection('blunders');
+                  }
+                  return;
+                }
+                if (step.id === 'daily_puzzle') {
+                  onOpenDailyPuzzle();
+                  return;
+                }
+                if (step.completed) {
+                  if (onChallengeAdaptiveBot) {
+                    onChallengeAdaptiveBot('auto', 'coach', settings.activeCoachId);
+                  } else {
+                    onQuickPlay({ presetId: 'blitz_5_0', mode: 'coach', variant: 'standard' });
+                  }
+                  return;
+                }
+                if (onPracticeOpeningLine) {
+                  onPracticeOpeningLine(guidedPlan.focusLine.id, "Today's Guided Focus");
+                } else {
+                  onOpenLearnSection('openings');
+                }
+              };
+
+              return (
+                <button
+                  key={step.id}
+                  type="button"
+                  onClick={handleStepClick}
+                  className="min-h-[54px] w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2.5 text-left transition hover:opacity-95 active:scale-[0.99] cursor-pointer"
+                  style={{
+                    backgroundColor: step.completed ? 'rgba(16,185,129,0.08)' : theme.cardSecondaryHex,
+                    borderColor: step.completed ? 'rgba(16,185,129,0.3)' : theme.cardBorderHex
+                  }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {step.id === 'daily_puzzle' && dailyPreviewSquares.length === 64 ? (
+                      <div
+                        className="w-10 h-10 shrink-0 rounded-lg overflow-hidden border grid grid-cols-8 grid-rows-8"
+                        style={{ borderColor: theme.cardBorderHex }}
+                        aria-hidden="true"
+                      >
+                        {dailyPreviewSquares.map(cell => (
+                          <div
+                            key={cell.sq}
+                            className="flex items-center justify-center"
+                            style={{ backgroundColor: cell.isLight ? boardTheme.lightHex : boardTheme.darkHex }}
+                          >
+                            {cell.piece && (
+                              <div className="w-[82%] h-[82%]">
+                                <ChessPieceIcon type={cell.piece.type} color={cell.piece.color} set={pieceSet} />
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div
+                        className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 font-mono text-xs font-bold"
+                        style={{
+                          backgroundColor: step.completed ? 'rgba(16,185,129,0.16)' : theme.cardHex,
+                          borderColor: step.completed ? 'rgba(16,185,129,0.4)' : theme.cardBorderHex,
+                          color: step.completed ? '#10b981' : theme.accentHex
+                        }}
+                      >
+                        {step.completed ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="font-display text-xs sm:text-[13px] font-bold truncate"
+                          style={{ color: theme.textPrimary }}
+                        >
+                          {step.title}
+                        </span>
+                        <span
+                          className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border shrink-0 hidden sm:inline-block"
+                          style={{
+                            backgroundColor: theme.cardHex,
+                            borderColor: theme.cardBorderHex,
+                            color: step.completed ? '#10b981' : theme.textMutedHex
+                          }}
+                        >
+                          {step.badgeText}
+                        </span>
+                      </div>
+                      <p className="text-[11px] truncate mt-0.5" style={{ color: theme.textMutedHex }}>
+                        {step.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className="min-h-[34px] px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center shrink-0 whitespace-nowrap"
                     style={{
-                      backgroundColor: `${mod.accentColor}18`,
-                      borderColor: `${mod.accentColor}33`,
-                      color: mod.accentColor
+                      backgroundColor: step.completed ? theme.cardHex : theme.accentHex,
+                      color: step.completed ? theme.textPrimary : theme.accentTextHex,
+                      border: step.completed ? `1px solid ${theme.cardBorderHex}` : 'none'
                     }}
                   >
-                    {mod.icon}
-                  </div>
-                  <ArrowUpRight
-                    className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-[transform,opacity] duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0"
-                    style={{ color: mod.accentColor }}
-                  />
-                </div>
-
-                <div className="mt-3 relative z-10 flex flex-col">
-                  <span
-                    className="font-display text-[13px] sm:text-sm font-bold tracking-tight leading-snug whitespace-normal"
-                    style={{ color: theme.textPrimary }}
-                  >
-                    {mod.title}
+                    {step.ctaLabel} →
                   </span>
-                  <span
-                    className="text-[11px] leading-tight text-neutral-400 mt-1 whitespace-normal"
-                    style={{ color: theme.textMutedHex }}
-                  >
-                    {mod.subtitle}
-                  </span>
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
+        </section>
+
+        {/* 4. Collapsible Studio Tools Grid (collapsed by default on phones, expanded on tablet/desktop) */}
+        <section aria-label="Studio Tools" className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={toggleToolsExpanded}
+            aria-expanded={toolsExpanded}
+            className="min-h-[44px] w-full flex items-center justify-between px-3 py-2 rounded-xl border transition hover:opacity-90 cursor-pointer"
+            style={{ backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex }}
+          >
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: theme.accentHex }} />
+              <span
+                className="font-display text-xs font-bold uppercase tracking-wider"
+                style={{ color: theme.textPrimary }}
+              >
+                Studio Tools
+              </span>
+              <span
+                className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border tabular-nums"
+                style={{
+                  backgroundColor: theme.cardSecondaryHex,
+                  borderColor: theme.cardBorderHex,
+                  color: theme.textMutedHex
+                }}
+              >
+                {bentoModules.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: theme.accentHex }}>
+              <span>{toolsExpanded ? 'Hide' : 'Show'}</span>
+              {toolsExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </div>
+          </button>
+
+          {toolsExpanded && (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5">
+              {bentoModules.map(mod => (
+                <button
+                  key={mod.title}
+                  type="button"
+                  onClick={mod.onClick}
+                  className="group relative min-h-[44px] flex flex-col justify-between p-3 sm:p-3.5 rounded-2xl border text-left transition-[transform,opacity,background-color,border-color] duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer overflow-hidden shadow-sm"
+                  style={{
+                    backgroundColor: theme.cardHex,
+                    borderColor: theme.cardBorderHex
+                  }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.borderColor = `${mod.accentColor}66`;
+                    e.currentTarget.style.boxShadow = `0 10px 25px -8px ${mod.accentColor}25`;
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.borderColor = theme.cardBorderHex;
+                    e.currentTarget.style.boxShadow = '';
+                  }}
+                >
+                  {/* Ambient corner glow (clipped to rounded card bounds) */}
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+                    <div
+                      className="absolute -top-8 -right-8 w-20 h-20 sm:w-24 sm:h-24 rounded-full blur-2xl opacity-25 group-hover:opacity-60 transition-opacity duration-300"
+                      style={{ backgroundColor: mod.accentColor }}
+                    />
+                  </div>
+
+                  <div className="flex items-start justify-between gap-2 relative z-10">
+                    <div
+                      className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                      style={{
+                        backgroundColor: `${mod.accentColor}18`,
+                        borderColor: `${mod.accentColor}33`,
+                        color: mod.accentColor
+                      }}
+                    >
+                      {mod.icon}
+                    </div>
+                    <ArrowUpRight
+                      className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-[transform,opacity] duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0"
+                      style={{ color: mod.accentColor }}
+                    />
+                  </div>
+
+                  <div className="mt-3 relative z-10 flex flex-col">
+                    <span
+                      className="font-display text-[13px] sm:text-sm font-bold tracking-tight leading-snug whitespace-normal"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      {mod.title}
+                    </span>
+                    <span
+                      className="text-[11px] leading-tight text-neutral-400 mt-1 whitespace-normal"
+                      style={{ color: theme.textMutedHex }}
+                    >
+                      {mod.subtitle}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* 5. Compact Recent Games Card (p-2.5, 36px rows: 3 on mobile, 5 on tablet/desktop) */}
@@ -543,7 +759,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 return (
                   <div
                     key={game.id}
-                    className="h-9 flex items-center justify-between gap-2 px-0.5 text-xs"
+                    className="min-h-[44px] py-1 flex items-center justify-between gap-2 px-0.5 text-xs"
                     style={{ borderColor: theme.cardBorderHex }}
                   >
                     <div className="min-w-0 flex-1 flex items-center gap-1.5">
@@ -573,7 +789,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onReviewGame(game)}
-                        className="h-7 px-2.5 rounded-lg border font-semibold text-[11px] inline-flex items-center justify-center transition hover:opacity-85 cursor-pointer whitespace-nowrap"
+                        className="min-h-[36px] px-3 rounded-lg border font-semibold text-[11px] inline-flex items-center justify-center transition hover:opacity-85 cursor-pointer whitespace-nowrap"
                         style={{
                           backgroundColor: theme.cardSecondaryHex,
                           borderColor: theme.cardBorderHex,
