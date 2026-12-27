@@ -156,11 +156,16 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   const [puzzleSheet, setPuzzleSheet] = useState<'none' | 'modes' | 'daily'>('none');
   const [manualFlip, setManualFlip] = useState<boolean>(false);
   const baseBoardMaxPx = getBoardMaxWidthPx(appSettings.boardSize);
-  const boardPlateMaxWidth = `${
+  const effectiveMaxBoardPx =
     hideBoardPlating && (appSettings.boardSize || 100) <= 100
       ? Math.round(baseBoardMaxPx * 1.08)
-      : baseBoardMaxPx
-  }px`;
+      : baseBoardMaxPx;
+  const puzzlesDesktopOffset = 190;
+  const boardPlateMaxWidth = isPhoneViewport
+    ? '100%'
+    : isTabletViewport
+    ? `${effectiveMaxBoardPx}px`
+    : `min(100%, min(${effectiveMaxBoardPx}px, max(240px, calc(100dvh - ${puzzlesDesktopOffset}px))))`;
 
   // Persistent Spaced Review Queue (Chessable MoveTrainer style)
   const [reviewQueueIds, setReviewQueueIds] = useState<string[]>(() => {
@@ -3014,7 +3019,12 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                     hasSecondaryBanner: true,
                     hasNoPlating: hideBoardPlating
                   })
-                : undefined
+                : isPhoneViewport
+              ? computeLockedBoardOffsetPx('phone', viewportHeight, {
+                  hasSecondaryBanner: true,
+                  hasNoPlating: hideBoardPlating
+                })
+              : puzzlesDesktopOffset
             }
             disabled={
               status !== 'solving' ||

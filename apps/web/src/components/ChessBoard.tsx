@@ -325,10 +325,10 @@ function getPseudoPremoveTargets(
   return targets;
 }
 
-/** Max board width in px for the Board Size setting (60–140% of the standard 540px board). */
+/** Max board width in px for the Board Size setting (60–140% of the standard 640px desktop board baseline). */
 export function getBoardMaxWidthPx(boardSize?: number): number {
   const percent = Math.min(140, Math.max(60, boardSize || 100));
-  return Math.round(540 * (percent / 100));
+  return Math.round(640 * (percent / 100));
 }
 
 /**
@@ -480,7 +480,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
       : null;
   const boardMaxWidth = resolvedExactPx
     ? `${resolvedExactPx}px`
-    : maxViewportHeightOffsetPx && ((runtime.boardSize || 100) <= 100 || edgeToEdge)
+    : maxViewportHeightOffsetPx
     ? `min(100%, ${effectiveMaxPx}px, max(240px, calc(100dvh - ${maxViewportHeightOffsetPx}px)))`
     : `min(100%, ${effectiveMaxPx}px)`;
 

@@ -376,7 +376,12 @@ export const EndgameDrills: React.FC = () => {
     setDrillId(ENDGAME_DRILLS[(idx + 1) % ENDGAME_DRILLS.length].id);
   };
 
-  const plateMaxWidth = `${getBoardMaxWidthPx(settings.boardSize)}px`;
+  const configuredBoardPx = getBoardMaxWidthPx(settings.boardSize);
+  const plateMaxWidth = isPhone
+    ? '100%'
+    : isTablet
+    ? `${configuredBoardPx}px`
+    : `min(100%, min(${configuredBoardPx}px, max(240px, calc(100dvh - 210px))))`;
   const counterText =
     drill.goal === 'draw'
       ? `Survive ${Math.min(userMoves, drill.surviveMoves ?? 0)}/${drill.surviveMoves}`
@@ -433,7 +438,7 @@ export const EndgameDrills: React.FC = () => {
               ? computeLockedBoardOffsetPx('phone', viewportHeight)
               : isTablet
               ? computeLockedBoardOffsetPx('tablet', viewportHeight, { tabletLandscape: isTabletLandscape })
-              : undefined
+              : computeLockedBoardOffsetPx('desktop', viewportHeight)
           }
         />
       </div>

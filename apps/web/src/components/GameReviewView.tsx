@@ -138,8 +138,13 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
     isTablet: isTabletViewport,
     isTabletLandscape
   } = useViewportInfo();
-  const [reviewSheet, setReviewSheet] = useState<'none' | 'summary' | 'coach' | 'moves'>('none');
-  const boardPlateMaxWidth = `${getBoardMaxWidthPx(appSettings.boardSize) + 44}px`;
+  const reviewDesktopOffset = 340;
+  const configuredBoardPx = getBoardMaxWidthPx(appSettings.boardSize);
+  const boardPlateMaxWidth = isPhoneViewport
+    ? '100%'
+    : isTabletViewport
+    ? `${configuredBoardPx + 44}px`
+    : `min(100%, calc(min(${configuredBoardPx}px, max(240px, 100dvh - ${reviewDesktopOffset}px)) + 44px))`;
   const [currentMoveIdx, setCurrentMoveIdx] = useState<number>(0);
 
   useImmersiveBoardMode(isPhoneViewport);
@@ -1788,7 +1793,9 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 maxViewportHeightOffsetPx={
                   isTabletViewport
                     ? computeLockedBoardOffsetPx('tablet', viewportHeight, { tabletLandscape: isTabletLandscape })
-                    : undefined
+                    : isPhoneViewport
+                    ? computeLockedBoardOffsetPx('phone', viewportHeight)
+                    : reviewDesktopOffset
                 }
                 disabled={!retryActive}
               />
@@ -1826,7 +1833,9 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
                 maxViewportHeightOffsetPx={
                   isTabletViewport
                     ? computeLockedBoardOffsetPx('tablet', viewportHeight, { tabletLandscape: isTabletLandscape })
-                    : undefined
+                    : isPhoneViewport
+                    ? computeLockedBoardOffsetPx('phone', viewportHeight)
+                    : reviewDesktopOffset
                 }
                 disabled={!retryActive}
               />

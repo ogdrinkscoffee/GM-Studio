@@ -1233,7 +1233,12 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
     hideBoardPlating && (settings.boardSize || 100) <= 100
       ? Math.round(baseBoardMaxPx * 1.08)
       : baseBoardMaxPx;
-  const plateMaxWidth = `${adjustedBoardMaxPx + (!isPhoneViewport && !isTabletViewport ? 44 : 0)}px`;
+  const desktopAnalysisOffset = 176 + (hideBoardPlating ? 0 : 8);
+  const plateMaxWidth = isPhoneViewport
+    ? '100%'
+    : isTabletViewport
+    ? `${adjustedBoardMaxPx}px`
+    : `min(100%, calc(min(${adjustedBoardMaxPx}px, max(240px, 100dvh - ${desktopAnalysisOffset}px)) + 44px))`;
 
   const navButton = (label: string, icon: React.ReactNode, onClick: () => void, disabled: boolean) => (
     <button
@@ -2295,7 +2300,13 @@ export const AnalysisBoard: React.FC<AnalysisBoardProps> = ({
                   tabletLandscape: isTabletLandscape,
                   hasNoPlating: hideBoardPlating
                 })
-              : undefined
+              : isPhoneViewport
+              ? computeLockedBoardOffsetPx('phone', viewportHeight, {
+                  hasEvalBar: true,
+                  hasSecondaryBanner: true,
+                  hasNoPlating: hideBoardPlating
+                })
+              : desktopAnalysisOffset
           )}
         </div>
         {variant === 'crazyhouse' && !isCustomMode && !overText && (

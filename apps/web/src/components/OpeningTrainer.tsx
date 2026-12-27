@@ -363,7 +363,12 @@ export const OpeningTrainer: React.FC<OpeningTrainerProps> = ({ initialLineReque
     setLineId(allLines[(idx + 1) % allLines.length].id);
   };
 
-  const plateMaxWidth = `${getBoardMaxWidthPx(settings.boardSize)}px`;
+  const configuredBoardPx = getBoardMaxWidthPx(settings.boardSize);
+  const plateMaxWidth = isPhone
+    ? '100%'
+    : isTablet
+    ? `${configuredBoardPx}px`
+    : `min(100%, min(${configuredBoardPx}px, max(240px, calc(100dvh - 210px))))`;
   const feedbackColor = feedback?.tone === 'good' ? '#10b981' : feedback?.tone === 'warn' ? '#f59e0b' : theme.textSecondary;
 
   const renderStars = (count: number, size = 'w-3 h-3') => (
@@ -477,7 +482,7 @@ export const OpeningTrainer: React.FC<OpeningTrainerProps> = ({ initialLineReque
               ? computeLockedBoardOffsetPx('phone', viewportHeight)
               : isTablet
               ? computeLockedBoardOffsetPx('tablet', viewportHeight, { tabletLandscape: isTabletLandscape })
-              : undefined
+              : computeLockedBoardOffsetPx('desktop', viewportHeight)
           }
         />
 

@@ -59,7 +59,12 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
   const { theme, settings } = useAppTheme();
   const { isPhone, isTablet, isTabletLandscape, height: viewportHeight } = useViewportInfo();
   const viewRef = useSpatialView<HTMLDivElement>();
-  const boardPlateMaxWidth = `${getBoardMaxWidthPx(settings.boardSize)}px`;
+  const configuredBoardPx = getBoardMaxWidthPx(settings.boardSize);
+  const boardPlateMaxWidth = isPhone
+    ? '100%'
+    : isTablet
+    ? `${configuredBoardPx}px`
+    : `min(100%, min(${configuredBoardPx}px, max(240px, calc(100dvh - 210px))))`;
 
   const allDrills = useMemo(
     () => extractBlunderDrills(matches, { includeMistakes: true, minWinDropPct: 12 }),
@@ -573,7 +578,7 @@ export const BlunderBusterView: React.FC<BlunderBusterViewProps> = ({
                     ? computeLockedBoardOffsetPx('phone', viewportHeight)
                     : isTablet
                     ? computeLockedBoardOffsetPx('tablet', viewportHeight, { tabletLandscape: isTabletLandscape })
-                    : undefined
+                    : computeLockedBoardOffsetPx('desktop', viewportHeight)
                 }
               />
             </div>

@@ -48,7 +48,7 @@ import { engineGetAIMove, engineSearch } from '../engine/engineClient';
 import { getCoachDefinition } from '../engine/coaches';
 import { PROGRESS_EVENT } from '../engine/progressEvents';
 import { useAppTheme } from '../context/ThemeContext';
-import { ChessBoard } from './ChessBoard';
+import { ChessBoard, getBoardMaxWidthPx } from './ChessBoard';
 import { sounds } from '../utils/sound';
 import { computeLockedBoardOffsetPx, useViewportInfo } from '../hooks/useViewportTier';
 import {
@@ -1439,54 +1439,56 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           className="md:col-span-6 rounded-2xl border p-4 flex flex-col items-center gap-3"
           style={{ backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex }}
         >
-          <div className="w-full flex items-center justify-between text-xs font-mono">
-            <span style={{ color: theme.textSecondary }}>
-              Perspective: <strong style={{ color: theme.textPrimary }}>{activeChapter.studentColor === 'w' ? 'White' : 'Black'}</strong>
-            </span>
-            <div className="flex items-center gap-2">
-              {mode === 'implement' && (
-                <span
-                  className="font-bold tabular-nums"
-                  style={{ color: sparringEvalCp >= 0 ? '#10b981' : '#f43f5e' }}
-                >
-                  Eval {formatEvalText(sparringEvalCp)}
+              <div className="w-full flex items-center justify-between text-xs font-mono" style={{ maxWidth: coursePlateMaxWidth }}>
+                <span style={{ color: theme.textSecondary }}>
+                  Perspective: <strong style={{ color: theme.textPrimary }}>{activeChapter.studentColor === 'w' ? 'White' : 'Black'}</strong>
                 </span>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsFlipped(f => !f)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer hover:opacity-85"
-                style={{
-                  backgroundColor: theme.cardSecondaryHex,
-                  borderColor: theme.cardBorderHex,
-                  color: theme.textPrimary
-                }}
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                <span>Flip</span>
-              </button>
-            </div>
-          </div>
+                <div className="flex items-center gap-2">
+                  {mode === 'implement' && (
+                    <span
+                      className="font-bold tabular-nums"
+                      style={{ color: sparringEvalCp >= 0 ? '#10b981' : '#f43f5e' }}
+                    >
+                      Eval {formatEvalText(sparringEvalCp)}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsFlipped(f => !f)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer hover:opacity-85"
+                    style={{
+                      backgroundColor: theme.cardSecondaryHex,
+                      borderColor: theme.cardBorderHex,
+                      color: theme.textPrimary
+                    }}
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                    <span>Flip</span>
+                  </button>
+                </div>
+              </div>
 
-          <div className="w-full max-w-[460px]">
-            <ChessBoard
-              chess={activeModeBoard}
-              isFlipped={isFlipped}
-              bestMoveArrow={activeArrow}
-              onMakeMove={handleBoardMove}
-              disabled={mode === 'learn' || (mode === 'implement' && sparringThinking)}
-              playerColor={activeChapter.studentColor}
-              maxViewportHeightOffsetPx={
-                isTabletViewport
-                  ? computeLockedBoardOffsetPx('tablet', viewportHeight, { tabletLandscape: isTabletLandscape })
-                  : undefined
-              }
-            />
-          </div>
+              <div className="w-full" style={{ maxWidth: coursePlateMaxWidth }}>
+                <ChessBoard
+                  chess={activeModeBoard}
+                  isFlipped={isFlipped}
+                  bestMoveArrow={activeArrow}
+                  onMakeMove={handleBoardMove}
+                  disabled={mode === 'learn' || (mode === 'implement' && sparringThinking)}
+                  playerColor={activeChapter.studentColor}
+                  maxViewportHeightOffsetPx={
+                    isTabletViewport
+                      ? computeLockedBoardOffsetPx('tablet', viewportHeight, { tabletLandscape: isTabletLandscape })
+                      : isPhoneViewport
+                      ? computeLockedBoardOffsetPx('phone', viewportHeight)
+                      : 220
+                  }
+                />
+              </div>
 
           {/* Mode-Specific Controls Directly Under Board */}
           {mode === 'learn' && (
-            <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2">
+            <div className="w-full flex flex-wrap items-center justify-between gap-2" style={{ maxWidth: coursePlateMaxWidth }}>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -1568,7 +1570,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           )}
 
           {mode === 'practice' && (
-            <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2">
+            <div className="w-full flex flex-wrap items-center justify-between gap-2" style={{ maxWidth: coursePlateMaxWidth }}>
               <button
                 type="button"
                 onClick={() => {
@@ -1599,7 +1601,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           )}
 
           {mode === 'implement' && (
-            <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2">
+            <div className="w-full flex flex-wrap items-center justify-between gap-2" style={{ maxWidth: coursePlateMaxWidth }}>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
