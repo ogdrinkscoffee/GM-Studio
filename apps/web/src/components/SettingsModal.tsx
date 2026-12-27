@@ -260,7 +260,7 @@ const SquareBoardSwatch: React.FC<{
   );
 };
 
-const PIECE_STRIP_ORDER: readonly PieceType[] = ['k', 'q', 'r', 'b', 'n', 'p', 'd'];
+const PIECE_STRIP_ORDER: readonly PieceType[] = ['k', 'q', 'r', 'b', 'n', 'p'];
 
 const PieceStripPreview: React.FC<{
   pieceSet: PieceSetId;
@@ -279,31 +279,15 @@ const PieceStripPreview: React.FC<{
     >
       {PIECE_STRIP_ORDER.map((type, idx) => {
         const isDark = idx % 2 === 1;
-        const isDuck = type === 'd';
         return (
           <div
             key={type}
             className={`${cellClass} relative flex items-center justify-center p-0.5 shrink-0`}
             style={{
-              backgroundColor: isDuck
-                ? 'rgba(0, 0, 0, 0.24)'
-                : isDark
-                ? darkHex
-                : lightHex
+              backgroundColor: isDark ? darkHex : lightHex
             }}
-            title={isDuck ? 'Duck (Pedestal)' : undefined}
           >
-            {isDuck && (
-              <span
-                aria-hidden="true"
-                className="absolute bottom-[2px] left-1/2 -translate-x-1/2 w-[72%] h-[4px] rounded-full"
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.22)',
-                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.45)'
-                }}
-              />
-            )}
-            <div className={isDuck ? 'relative z-10 w-[86%] h-[86%] -translate-y-[1px]' : 'w-full h-full'}>
+            <div className="w-full h-full">
               <ChessPieceIcon
                 type={type}
                 color="w"
@@ -424,10 +408,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<'customization' | 'gameplay' | 'sync' | 'dlc'>(initialTab || 'customization');
   const [focusedDlcPackId, setFocusedDlcPackId] = useState<DlcPackId | null>(null);
   const [openPicker, setOpenPicker] = useState<'board' | 'pieces' | null>(null);
-  const [activeMenu, setActiveMenu] = useState<'basic-board' | 'classic-pieces' | BoardCustomizationMenu | null>(null);
+  const [activeMenu, setActiveMenu] = useState<'basic-board' | BoardCustomizationMenu | null>(null);
   const activeMenuPanelRef = useRef<HTMLDivElement | null>(null);
   const basicMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const classicMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const boardMenuTriggerRefs = useRef<Partial<Record<BoardCustomizationMenu, HTMLButtonElement | null>>>({});
   const [showBoardEditor, setShowBoardEditor] = useState<boolean>(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
@@ -437,9 +420,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [syncBusy, setSyncBusy] = useState<'push' | 'pull' | 'import' | null>(null);
   const [syncStatus, setSyncStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
-  const [lastBasicPieceSet, setLastBasicPieceSet] = useState<PieceSetId>(() =>
-    isBasicPieceSet(settings.pieceSet) ? settings.pieceSet : 'basic_cburnett'
-  );
   const [arenaState, setArenaState] = useState<ArenaColorState>(() => readArenaColorState());
   const [customHexDraft, setCustomHexDraft] = useState<string>(() => readArenaColorState().customHex.toUpperCase());
   const [hairlineVariant, setHairlineVariantState] = useState<HairlineVariantId>(() => readHairlineVariant());
@@ -495,9 +475,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     setCurrent(settings);
-    if (isBasicPieceSet(settings.pieceSet)) {
-      setLastBasicPieceSet(settings.pieceSet);
-    }
   }, [settings, isOpen]);
 
   useEffect(() => {
@@ -563,10 +540,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const target = e.target as Node | null;
       if (!target) return;
       if (activeMenuPanelRef.current?.contains(target)) return;
-      const triggerEl =
-        activeMenu === 'basic-board'
-          ? basicMenuTriggerRef.current
-          : classicMenuTriggerRef.current;
+      const triggerEl = activeMenu === 'basic-board' ? basicMenuTriggerRef.current : null;
       if (triggerEl?.contains(target)) return;
       setActiveMenu(null);
     };
@@ -606,10 +580,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const activePieceConfig =
     ALL_15_PIECE_SETS.find(p => p.id === current.pieceSet) || BASIC_CLASSIC_PIECE_SETS[0];
   const isClassicPieceSelected = isBasicPieceSet(current.pieceSet);
-  const activeClassicPieceConfig =
-    BASIC_CLASSIC_PIECE_SETS.find(
-      p => p.id === (isClassicPieceSelected ? current.pieceSet : lastBasicPieceSet)
-    ) || BASIC_CLASSIC_PIECE_SETS[0];
   const colorMode = current.colorMode === 'light' ? 'light' : 'dark';
   const activeFamily = getAppTheme(current.appTheme, colorMode);
 
@@ -884,7 +854,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setOpenPicker(prev => {
                         const next = prev === 'board' ? null : 'board';
                         if (next !== 'board') setActiveMenu(null);
-                        else if (activeMenu === 'classic-pieces') setActiveMenu(null);
                         return next;
                       });
                     }}
@@ -907,7 +876,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setOpenPicker(prev => {
                         const next = prev === 'board' ? null : 'board';
                         if (next !== 'board') setActiveMenu(null);
-                        else if (activeMenu === 'classic-pieces') setActiveMenu(null);
                         return next;
                       });
                     }}
@@ -963,7 +931,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               boardTheme: 'basic',
                               basicClassicBoardId: basicClassicId,
                               ...(matchBoard
-                                ? { pieceSet: isBasicPieceSet(current.pieceSet) ? current.pieceSet : lastBasicPieceSet }
+                                ? { pieceSet: isBasicPieceSet(current.pieceSet) ? current.pieceSet : 'basic_cburnett' }
                                 : {})
                             });
                           }}
@@ -1507,167 +1475,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
 
-                {openPicker === 'pieces' && (() => {
-                  const isClassicMenuOpen = activeMenu === 'classic-pieces';
-
-                  return (
+                {openPicker === 'pieces' && (
                     <div
-                      className="px-3 pb-3 pt-2.5 border-t space-y-2.5"
+                      className="px-3 pb-3 pt-2.5 border-t space-y-2"
                       style={{ borderColor: currentTheme.cardBorderHex }}
                     >
-                      {/* Classic (5 Styles) Card + Strip + 3-Dot Action Button */}
-                      <div
-                        className="w-full rounded-2xl flex items-center gap-2 pr-2 transition"
+                      {/* Classic Cburnett Bar Button (matches signature piece bar style) */}
+                      <button
+                        type="button"
+                        title="Classic · Cburnett"
+                        onClick={() => {
+                          setActiveMenu(null);
+                          updateSettings({ pieceSet: 'basic_cburnett' });
+                        }}
+                        className="w-full min-h-[52px] flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl transition cursor-pointer min-w-0 text-left"
                         style={{
-                          backgroundColor: isClassicPieceSelected ? `${currentTheme.accent2Hex || currentTheme.accentHex}33` : currentTheme.cardHex,
+                          backgroundColor: isClassicPieceSelected ? `${currentTheme.accentHex}1c` : currentTheme.cardHex,
                           border: `1.5px solid ${
-                            isClassicMenuOpen || isClassicPieceSelected ? currentTheme.accentHex : currentTheme.cardBorderHex
+                            isClassicPieceSelected ? currentTheme.accentHex : currentTheme.cardBorderHex
                           }`
                         }}
                       >
-                        <button
-                          type="button"
-                          title={`Classic · ${activeClassicPieceConfig.name}`}
-                          onClick={() => updateSettings({ pieceSet: activeClassicPieceConfig.id })}
-                          className="relative z-10 flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 min-h-[48px] rounded-2xl cursor-pointer text-left"
-                        >
-                          <div className="min-w-0 flex items-center gap-2">
-                            {isClassicPieceSelected && (
-                              <span
-                                className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
-                                style={{ backgroundColor: currentTheme.accentHex, color: currentTheme.accentTextHex }}
-                              >
-                                <Check className="w-2.5 h-2.5" />
-                              </span>
-                            )}
-                            <div className="min-w-0">
-                              <div
-                                className="text-xs font-bold truncate leading-tight"
-                                style={{ color: isClassicPieceSelected ? currentTheme.accentHex : currentTheme.textPrimary }}
-                              >
-                                Classic (Default)
-                              </div>
-                              <div className="text-[11px] truncate mt-0.5" style={{ color: currentTheme.textMutedHex }}>
-                                {activeClassicPieceConfig.name} · 5 styles
-                              </div>
-                            </div>
-                          </div>
-                          <div className="overflow-x-auto scrollbar-none">
-                            <PieceStripPreview
-                              pieceSet={activeClassicPieceConfig.id}
-                              kingFinial={current.kingFinial || 'crescent'}
-                              lightHex={basicBoardConfig.lightHex}
-                              darkHex={basicBoardConfig.darkHex}
-                              compact
-                            />
-                          </div>
-                        </button>
-
-                        <button
-                          ref={classicMenuTriggerRef}
-                          type="button"
-                          aria-label="Choose classic piece style"
-                          aria-expanded={isClassicMenuOpen}
-                          title="Switch classic piece style (5 sets)"
-                          onClick={e => {
-                            e.stopPropagation();
-                            setActiveMenu(prev => (prev === 'classic-pieces' ? null : 'classic-pieces'));
-                          }}
-                          className="relative z-20 pointer-events-auto min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition hover:opacity-85 cursor-pointer shrink-0"
-                          style={
-                            isClassicMenuOpen
-                              ? {
-                                  backgroundColor: currentTheme.accentHex,
-                                  color: currentTheme.accentTextHex
-                                }
-                              : {
-                                  backgroundColor: currentTheme.cardSecondaryHex,
-                                  border: `1px solid ${currentTheme.cardBorderHex}`,
-                                  color: currentTheme.textPrimary
-                                }
-                          }
-                        >
-                          <MoreVertical className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      {/* Sub-Panel Rendered Directly Beneath the Classic Card (All 5 Classic Styles) */}
-                      {isClassicMenuOpen && (
-                        <div
-                          ref={activeMenuPanelRef}
-                          role="region"
-                          aria-label="Classic piece styles"
-                          className="p-2.5 rounded-2xl space-y-2 animate-modal-reveal"
-                          style={{
-                            backgroundColor: currentTheme.cardHex,
-                            border: `1px solid ${currentTheme.accentHex}88`,
-                            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)'
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold" style={{ color: currentTheme.textPrimary }}>
-                              Classic Piece Styles · {BASIC_CLASSIC_PIECE_SETS.length}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Close classic piece styles"
-                              onClick={() => setActiveMenu(null)}
-                              className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center transition hover:opacity-80 cursor-pointer"
-                              style={{ color: currentTheme.textMutedHex }}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {isClassicPieceSelected && (
+                            <span
+                              className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: currentTheme.accentHex, color: currentTheme.accentTextHex }}
                             >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          <div className="space-y-1.5">
-                            {BASIC_CLASSIC_PIECE_SETS.map(piece => {
-                              const isSelected = current.pieceSet === piece.id;
-                              return (
-                                <button
-                                  key={piece.id}
-                                  type="button"
-                                  title={piece.tagline}
-                                  onClick={() => {
-                                    setLastBasicPieceSet(piece.id);
-                                    updateSettings({ pieceSet: piece.id });
-                                  }}
-                                  className="w-full min-h-[46px] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl transition cursor-pointer text-left"
-                                  style={{
-                                    backgroundColor: isSelected ? `${currentTheme.accentHex}1c` : currentTheme.cardSecondaryHex,
-                                    border: `1.5px solid ${isSelected ? currentTheme.accentHex : currentTheme.cardBorderHex}`
-                                  }}
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    {isSelected && (
-                                      <span
-                                        className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
-                                        style={{ backgroundColor: currentTheme.accentHex, color: currentTheme.accentTextHex }}
-                                      >
-                                        <Check className="w-2.5 h-2.5" />
-                                      </span>
-                                    )}
-                                    <span
-                                      className="text-xs font-bold truncate"
-                                      style={{ color: isSelected ? currentTheme.accentHex : currentTheme.textPrimary }}
-                                    >
-                                      {piece.name}
-                                    </span>
-                                  </div>
-                                  <div className="overflow-x-auto scrollbar-none">
-                                    <PieceStripPreview
-                                      pieceSet={piece.id}
-                                      kingFinial={current.kingFinial || 'crescent'}
-                                      lightHex={basicBoardConfig.lightHex}
-                                      darkHex={basicBoardConfig.darkHex}
-                                      compact
-                                    />
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          <span
+                            className="text-xs font-bold truncate leading-tight"
+                            style={{ color: isClassicPieceSelected ? currentTheme.accentHex : currentTheme.textPrimary }}
+                          >
+                            Classic · Cburnett
+                          </span>
                         </div>
-                      )}
+                        <div className="overflow-x-auto scrollbar-none shrink-0">
+                          <PieceStripPreview
+                            pieceSet="basic_cburnett"
+                            kingFinial={current.kingFinial || 'crescent'}
+                            lightHex={basicBoardConfig.lightHex}
+                            darkHex={basicBoardConfig.darkHex}
+                            compact
+                          />
+                        </div>
+                      </button>
 
                       {/* Horizontal Piece Strip Cards for all 16 Stylized Signature Piece Sets */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1722,8 +1576,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         })}
                       </div>
                     </div>
-                  );
-                })()}
+                )}
               </div>
 
               {/* Row 3: App Themes + Dark/Light Segmented Toggle */}

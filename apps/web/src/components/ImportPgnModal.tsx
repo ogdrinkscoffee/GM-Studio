@@ -217,7 +217,7 @@ export const ImportPgnModal: React.FC<ImportPgnModalProps> = ({ isOpen, username
               </span>
             </div>
             <div className="font-mono tabular-nums" style={{ color: theme.textMutedHex }}>
-              {Math.ceil(game.moves.length / 2)} moves · {game.timeControl} · {game.date}
+              {Math.ceil(game.moves.length / 2)} moves · {String(game.timeControl || '').replace(/(\d+)\+(\d+)/g, '$1 + $2')} · {game.date}
               {opening ? ` · ${opening.eco} ${opening.name}` : ''}
             </div>
           </div>

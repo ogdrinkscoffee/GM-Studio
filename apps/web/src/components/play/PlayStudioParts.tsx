@@ -339,8 +339,8 @@ export const PlayMatchHeaderBar: React.FC<MatchHeaderBarProps> = ({
               setShowAssistsMenu(false);
             }}
             aria-expanded={showTimeMenu}
-            aria-label={`Select time control (current: ${timeControlName})`}
-            title={`Time Control: ${timeControlName}`}
+            aria-label={`Select time control (current: ${timeControlName.replace(/(\d+)\+(\d+)/g, '$1 + $2')})`}
+            title={`Time Control: ${timeControlName.replace(/(\d+)\+(\d+)/g, '$1 + $2')}`}
             className="flex items-center justify-center gap-1 px-2 h-8 rounded-lg border text-xs font-mono font-bold transition hover:opacity-85 shrink-0 cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: showTimeMenu ? `${theme.accentHex}18` : theme.cardSecondaryHex,
@@ -353,8 +353,8 @@ export const PlayMatchHeaderBar: React.FC<MatchHeaderBarProps> = ({
               {isTimeless
                 ? '∞'
                 : initialTimeSec < 60
-                ? `0+${incrementSec}`
-                : `${Math.floor(initialTimeSec / 60)}+${incrementSec}`}
+                ? `0 + ${incrementSec}`
+                : `${Math.floor(initialTimeSec / 60)} + ${incrementSec}`}
             </span>
           </button>
 
@@ -392,7 +392,7 @@ export const PlayMatchHeaderBar: React.FC<MatchHeaderBarProps> = ({
                         ∞
                       </span>
                     ) : (
-                      <span>{p.label}</span>
+                      <span>{p.label.replace(/(\d+)\+(\d+)/g, '$1 + $2')}</span>
                     )}
                     {active && <Check className="w-3.5 h-3.5 shrink-0" />}
                   </button>
@@ -3102,7 +3102,7 @@ export const PlayGroupedSetupPanel: React.FC<{
               Time Control
             </span>
             <span className="font-mono font-bold text-xs tabular-nums" style={{ color: theme.accentHex }}>
-              {timeControlName}
+              {timeControlName.replace(/(\d+)\+(\d+)/g, '$1 + $2')}
             </span>
           </div>
           <div className="grid grid-cols-4 gap-1.5">
@@ -3125,7 +3125,11 @@ export const PlayGroupedSetupPanel: React.FC<{
                       ∞
                     </span>
                   ) : (
-                    p.label.replace('Bullet ', '').replace('Blitz ', '').replace('Rapid ', '')
+                    p.label
+                      .replace('Bullet ', '')
+                      .replace('Blitz ', '')
+                      .replace('Rapid ', '')
+                      .replace(/(\d+)\+(\d+)/g, '$1 + $2')
                   )}
                 </button>
               );
@@ -3139,7 +3143,7 @@ export const PlayGroupedSetupPanel: React.FC<{
                 color: selectedPresetId === 'custom' || showCustomTime ? theme.textPrimary : theme.textSecondary
               }}
             >
-              {selectedPresetId === 'custom' ? `Custom ${timeControlName.replace(/^Custom\s*/i, '')}` : 'Custom Minutes + Increment'}
+              {selectedPresetId === 'custom' ? `Custom ${timeControlName.replace(/^Custom\s*/i, '').replace(/(\d+)\+(\d+)/g, '$1 + $2')}` : 'Custom Minutes + Increment'}
             </button>
           </div>
           {showCustomTime && (

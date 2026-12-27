@@ -373,9 +373,9 @@ export const TournamentView: React.FC<TournamentViewProps> = ({
                 className="px-2.5 py-2 rounded-lg border text-xs font-mono"
                 style={{ backgroundColor: theme.cardSecondaryHex, borderColor: theme.cardBorderHex, color: theme.textPrimary }}
               >
-                <option value="blitz_3_0">Blitz 3+0</option>
-                <option value="blitz_5_0">Blitz 5+0</option>
-                <option value="rapid_10_0">Rapid 10+0</option>
+                <option value="blitz_3_0">Blitz 3 + 0</option>
+                <option value="blitz_5_0">Blitz 5 + 0</option>
+                <option value="rapid_10_0">Rapid 10 + 0</option>
               </select>
             </label>
 

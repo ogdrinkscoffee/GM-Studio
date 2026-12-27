@@ -172,9 +172,69 @@ test('DlcManager enforces disk-space precheck and blocks pending-SHA256 or place
   assert.equal(pendingRes.state, 'ERROR');
   assert.equal(pendingRes.errorCode, 'DLC_SHA256_PENDING');
 
-  const placeholderRes = await mgr.install('tablebases_opt' as DlcPackId);
+  const tbPendingRes = await mgr.install('tablebases_opt' as DlcPackId);
+  assert.equal(tbPendingRes.state, 'ERROR');
+  assert.equal(tbPendingRes.errorCode, 'DLC_SHA256_PENDING');
+
+  const placeholderMgr = new DlcManager({
+    manifest: {
+      ...DEFAULT_DLC_MANIFEST,
+      packs: DEFAULT_DLC_MANIFEST.packs.map((p) =>
+        p.id === 'tablebases_opt' ? { ...p, url: null, optionalPlaceholder: true } : p
+      )
+    },
+    storage: createMemoryStorage(),
+    platform: lowDiskPlatform,
+    subsystemStore: new SubsystemStore()
+  });
+  const placeholderRes = await placeholderMgr.install('tablebases_opt' as DlcPackId);
   assert.equal(placeholderRes.state, 'ERROR');
   assert.equal(placeholderRes.errorCode, 'DLC_URL_UNCONFIGURED');
+});
+
+test('DlcManager auto-detects bundled book_full as READY without inflating DLC byte total', async () => {
+  const store = new SubsystemStore();
+  const mgr = new DlcManager({
+    storage: createMemoryStorage(),
+    platform: createFakePlatform(),
+    subsystemStore: store,
+    probeBundledAsset: async (pack) => pack.id === 'book_full'
+  });
+
+  await mgr.hydrate();
+  const rec = mgr.getRecord('book_full');
+  assert.equal(rec.state, 'READY');
+  assert.equal(rec.localPath, 'bundled:/books/book.bin');
+  assert.equal(store.getSnapshot('openingBook').state, 'READY');
+  assert.equal(mgr.getTotalInstalledBytes(), 0);
+
+  const verified = await mgr.verify('book_full');
+  assert.equal(verified.state, 'READY');
+});
+
+test('DlcManager.setManifest unlocks pending packs when published SHA-256 arrives', () => {
+  const mgr = new DlcManager({
+    storage: createMemoryStorage(),
+    platform: createFakePlatform(),
+    subsystemStore: new SubsystemStore()
+  });
+  assert.equal(mgr.getRecord('puzzles_full').retryable, false);
+  assert.equal(mgr.getRecord('tablebases_opt').retryable, false);
+
+  const publishedSha = 'a'.repeat(64);
+  const res = mgr.setManifest({
+    ...DEFAULT_DLC_MANIFEST,
+    packs: DEFAULT_DLC_MANIFEST.packs.map((p) =>
+      p.id === 'puzzles_full' || p.id === 'tablebases_opt'
+        ? { ...p, sha256: publishedSha, compressedBytes: 123_456_789 }
+        : p
+    )
+  });
+  assert.equal(res.ok, true);
+  assert.equal(mgr.getRecord('puzzles_full').retryable, true);
+  assert.equal(mgr.getRecord('puzzles_full').totalBytes, 123_456_789);
+  assert.equal(mgr.getRecord('tablebases_opt').retryable, true);
+  assert.equal(mgr.getRecord('tablebases_opt').totalBytes, 123_456_789);
 });
 
 test('DlcManager keeps .part file on pause so Range resume restarts from saved offset', async () => {
@@ -285,5 +345,44 @@ test('createTauriDlcPlatformDriver invokes Rust commands and maps ABORTED to Abo
   } finally {
     (globalThis as { window?: unknown }).window = prevWindow;
   }
+});
+
+test('DlcManager.hydrate clears stale ERROR records with no localPath back to NOT_INSTALLED', async () => {
+  const storage = createMemoryStorage();
+  const initialRecords = {
+    book_full: {
+      id: 'book_full',
+      state: 'ERROR',
+      installedVersion: null,
+      installedSha256: null,
+      bytesDownloaded: 0,
+      totalBytes: DEFAULT_DLC_MANIFEST.packs[0].compressedBytes,
+      progress: null,
+      localPath: null,
+      lastVerifiedAt: null,
+      updatedAt: Date.now(),
+      errorCode: 'DLC_UNSUPPORTED_PLATFORM',
+      errorMessage: 'Resumable DLC pack downloads require the Android APK or Windows Tauri desktop app.',
+      retryable: true,
+      resumeSupported: false
+    }
+  } as Record<string, DlcPackRecord>;
+  await storage.saveRecords(initialRecords);
+
+  const mgr = new DlcManager({
+    storage,
+    platform: createFakePlatform(),
+    subsystemStore: new SubsystemStore()
+  });
+
+  await mgr.hydrate();
+  const rec = mgr.getRecord('book_full');
+  assert.equal(rec.state, 'NOT_INSTALLED');
+  assert.equal(rec.errorMessage, null);
+  assert.equal(rec.errorCode, null);
+
+  const persisted = await storage.loadRecords();
+  assert.equal(persisted?.book_full?.state, 'NOT_INSTALLED');
+  assert.equal(persisted?.book_full?.errorMessage, null);
 });
 

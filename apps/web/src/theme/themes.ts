@@ -1224,6 +1224,9 @@ export function normalizeThemeSettings<T extends Partial<UserSettings>>(s: T): T
   if ((next.basicClassicBoardId as string) === 'cyberpunk') {
     next.basicClassicBoardId = 'abyssal_slate';
   }
+  if ((next.pieceSet as string) === 'basic_merida' || (next.pieceSet as string) === 'basic_cases') {
+    next.pieceSet = 'basic_cburnett';
+  }
   if (!next.themeMigratedStudioCharcoal) {
     if (
       !next.appTheme ||
@@ -1265,9 +1268,7 @@ export function normalizeThemeSettings<T extends Partial<UserSettings>>(s: T): T
 /* ------------------------------------------------------------------ */
 
 export const BASIC_PIECE_SET_IDS: readonly PieceSetId[] = [
-  'basic_cburnett',
-  'basic_merida',
-  'basic_cases'
+  'basic_cburnett'
 ];
 
 export function isBasicPieceSet(id?: PieceSetId | string | null): boolean {
@@ -1275,9 +1276,7 @@ export function isBasicPieceSet(id?: PieceSetId | string | null): boolean {
 }
 
 export const BASIC_CLASSIC_PIECE_SETS: PieceSetConfig[] = [
-  { id: 'basic_cburnett', name: 'Cburnett', tagline: 'Warm cream-shaded club vectors', icon: '♟' },
-  { id: 'basic_merida', name: 'Merida', tagline: 'Slender flat tournament Staunton', icon: '♟' },
-  { id: 'basic_cases', name: 'Cases', tagline: 'Bold saucer-collar classic vectors', icon: '♟' }
+  { id: 'basic_cburnett', name: 'Cburnett', tagline: 'Warm cream-shaded club vectors', icon: '♟' }
 ];
 
 export const SIGNATURE_PIECE_SETS: PieceSetConfig[] = [

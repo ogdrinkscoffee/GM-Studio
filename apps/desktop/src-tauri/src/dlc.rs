@@ -444,6 +444,193 @@ pub async fn dlc_finalize_atomically(
 
     let root = dlc_root(&app)?;
     let part = temp_file_for(&root, &valid_id)?;
+    if format == "tar.zst" || target_filename.trim().ends_with('/') {
+        let dir_name = target_filename.trim().trim_end_matches('/').to_string();
+        let final_dir = resolve_confined_path(&root, &dir_name)?;
+        let staging_dir = resolve_confined_path(&root, &format!("{valid_id}.staging_dir"))?;
+        let backup_dir = resolve_confined_path(&root, &format!("{valid_id}.old_dir"))?;
+
+        return tokio::task::spawn_blocking(move || {
+            if !part.is_file() {
+                return Err(format!("Temporary DLC file missing: {}", part.display()));
+            }
+            let actual = compute_sha256_hex(&part)?;
+            if !constant_time_equal(actual.as_bytes(), expected.as_bytes()) {
+                let _ = std::fs::remove_file(&part);
+                return Err("SHA-256 mismatch inside native finalizer; temp file deleted.".to_string());
+            }
+
+            let compressed_size = std::fs::metadata(&part)
+                .map_err(|e| format!("Failed reading compressed size: {e}"))?
+                .len()
+                .max(1);
+            let _ = std::fs::remove_dir_all(&staging_dir);
+            std::fs::create_dir_all(&staging_dir)
+                .map_err(|e| format!("Failed creating staging directory: {e}"))?;
+
+            let in_file = std::fs::File::open(&part)
+                .map_err(|e| format!("Failed opening .tar.zst pack: {e}"))?;
+            let mut decoder = zstd::stream::read::Decoder::new(BufReader::with_capacity(BUFFER_BYTES, in_file))
+                .map_err(|e| format!("Failed initializing Zstd decoder: {e}"))?;
+
+            let mut header = [0u8; 512];
+            let mut buf = vec![0u8; BUFFER_BYTES];
+            let mut total_written: u64 = 0;
+            let mut extracted_files: u64 = 0;
+
+            loop {
+                let mut got = 0usize;
+                while got < 512 {
+                    let n = decoder.read(&mut header[got..]).map_err(|e| {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        format!("Zstd/tar read error: {e}")
+                    })?;
+                    if n == 0 {
+                        break;
+                    }
+                    got += n;
+                }
+                if got == 0 {
+                    break;
+                }
+                if got != 512 {
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    return Err("Truncated tar header in archive.".to_string());
+                }
+                if header.iter().all(|&b| b == 0) {
+                    break;
+                }
+
+                let name_end = header[..100].iter().position(|&b| b == 0).unwrap_or(100);
+                let raw_name = std::str::from_utf8(&header[..name_end])
+                    .map_err(|_| {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        "Non-UTF8 tar entry name.".to_string()
+                    })?
+                    .trim();
+                let type_flag = header[156];
+                let size_end = header[124..136].iter().position(|&b| b == 0).unwrap_or(12);
+                let size_str = std::str::from_utf8(&header[124..124 + size_end])
+                    .map_err(|_| {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        "Invalid tar size header.".to_string()
+                    })?
+                    .trim();
+                let file_size = if size_str.is_empty() {
+                    0u64
+                } else {
+                    u64::from_str_radix(size_str, 8).map_err(|_| {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        format!("Invalid octal size in tar header: {size_str}")
+                    })?
+                };
+
+                if type_flag == b'5' {
+                    continue;
+                }
+                if type_flag != b'0' && type_flag != 0 {
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    return Err(format!("Disallowed tar entry type {type_flag} for {raw_name}"));
+                }
+
+                let norm = raw_name.strip_prefix("./").unwrap_or(raw_name);
+                let lower = norm.to_ascii_lowercase();
+                if norm.is_empty()
+                    || norm.contains("..")
+                    || norm.contains('/')
+                    || norm.contains('\\')
+                    || norm.contains('\0')
+                    || (!lower.ends_with(".rtbw") && !lower.ends_with(".rtbz"))
+                {
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    return Err(format!("Unsafe or disallowed tar entry: {raw_name}"));
+                }
+
+                let dest = staging_dir.join(norm);
+                let out_file = std::fs::File::create(&dest).map_err(|e| {
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    format!("Failed creating extracted file {norm}: {e}")
+                })?;
+                let mut writer = BufWriter::with_capacity(BUFFER_BYTES, out_file);
+                let mut remaining = file_size;
+                while remaining > 0 {
+                    let to_read = (remaining as usize).min(buf.len());
+                    let n = decoder.read(&mut buf[..to_read]).map_err(|e| {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        format!("Zstd/tar extraction error for {norm}: {e}")
+                    })?;
+                    if n == 0 {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        return Err(format!("Unexpected EOF while extracting {norm}"));
+                    }
+                    total_written += n as u64;
+                    remaining -= n as u64;
+                    if total_written > MAX_DECOMPRESSED_BYTES {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        return Err("Decompressed pack exceeded 4 GiB safety limit.".to_string());
+                    }
+                    if (total_written as f64) / (compressed_size as f64) > MAX_DECOMPRESSION_RATIO {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        return Err("Decompressed pack exceeded 20:1 ratio safety guard.".to_string());
+                    }
+                    writer.write_all(&buf[..n]).map_err(|e| {
+                        let _ = std::fs::remove_dir_all(&staging_dir);
+                        format!("Failed writing extracted file {norm}: {e}")
+                    })?;
+                }
+                writer.flush().map_err(|e| {
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    format!("Failed flushing extracted file {norm}: {e}")
+                })?;
+                extracted_files += 1;
+
+                let pad = ((512 - (file_size % 512)) % 512) as usize;
+                if pad > 0 {
+                    let mut skipped = 0usize;
+                    let mut pad_buf = [0u8; 512];
+                    while skipped < pad {
+                        let n = decoder.read(&mut pad_buf[skipped..pad]).map_err(|e| {
+                            let _ = std::fs::remove_dir_all(&staging_dir);
+                            format!("Failed reading tar padding: {e}")
+                        })?;
+                        if n == 0 {
+                            let _ = std::fs::remove_dir_all(&staging_dir);
+                            return Err("Truncated tar padding.".to_string());
+                        }
+                        skipped += n;
+                    }
+                }
+            }
+
+            if extracted_files == 0 {
+                let _ = std::fs::remove_dir_all(&staging_dir);
+                return Err("Tablebase archive contained no valid .rtbw/.rtbz files.".to_string());
+            }
+            let _ = std::fs::remove_file(&part);
+
+            if final_dir.exists() {
+                let _ = std::fs::remove_dir_all(&backup_dir);
+                let _ = std::fs::rename(&final_dir, &backup_dir);
+                if let Err(err) = std::fs::rename(&staging_dir, &final_dir) {
+                    let _ = std::fs::rename(&backup_dir, &final_dir);
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    return Err(format!("Atomic directory promote failed: {err}"));
+                }
+                let _ = std::fs::remove_dir_all(&backup_dir);
+            } else if let Err(err) = std::fs::rename(&staging_dir, &final_dir) {
+                let _ = std::fs::remove_dir_all(&staging_dir);
+                return Err(format!("Atomic directory promote failed: {err}"));
+            }
+
+            Ok(DlcFinalizeResult {
+                local_path: final_dir.to_string_lossy().to_string(),
+                installed_bytes: total_written,
+            })
+        })
+        .await
+        .map_err(|e| format!("Finalize task panicked: {e}"))?;
+    }
+
     let final_path = resolve_confined_path(&root, &target_filename)?;
     let staging = resolve_confined_path(&root, &format!("{valid_id}.staging"))?;
     let backup = resolve_confined_path(&root, &format!("{valid_id}.old"))?;
@@ -564,10 +751,19 @@ pub async fn dlc_delete_installed_pack(
     target_filename: String,
 ) -> Result<(), String> {
     let root = dlc_root(&app)?;
-    let final_path = resolve_confined_path(&root, &target_filename)?;
-    if final_path.exists() {
-        std::fs::remove_file(&final_path)
-            .map_err(|e| format!("Failed deleting installed pack: {e}"))?;
+    let trimmed = target_filename.trim();
+    if trimmed.ends_with('/') {
+        let dir_path = resolve_confined_path(&root, trimmed.trim_end_matches('/'))?;
+        if dir_path.exists() {
+            std::fs::remove_dir_all(&dir_path)
+                .map_err(|e| format!("Failed deleting installed pack directory: {e}"))?;
+        }
+    } else {
+        let final_path = resolve_confined_path(&root, trimmed)?;
+        if final_path.exists() {
+            std::fs::remove_file(&final_path)
+                .map_err(|e| format!("Failed deleting installed pack: {e}"))?;
+        }
     }
     Ok(())
 }
@@ -575,7 +771,21 @@ pub async fn dlc_delete_installed_pack(
 #[tauri::command]
 pub async fn dlc_exists_installed(app: AppHandle, target_filename: String) -> Result<bool, String> {
     let root = dlc_root(&app)?;
-    let final_path = resolve_confined_path(&root, &target_filename)?;
+    let trimmed = target_filename.trim();
+    if trimmed.ends_with('/') {
+        let dir_path = resolve_confined_path(&root, trimmed.trim_end_matches('/'))?;
+        let has_tb = std::fs::read_dir(&dir_path)
+            .map(|entries| {
+                entries.flatten().any(|entry| {
+                    let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    (name.ends_with(".rtbw") || name.ends_with(".rtbz"))
+                        && entry.metadata().map(|m| m.is_file() && m.len() > 0).unwrap_or(false)
+                })
+            })
+            .unwrap_or(false);
+        return Ok(has_tb);
+    }
+    let final_path = resolve_confined_path(&root, trimmed)?;
     Ok(std::fs::metadata(&final_path)
         .map(|m| m.is_file() && m.len() > 0)
         .unwrap_or(false))

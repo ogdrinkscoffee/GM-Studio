@@ -477,72 +477,103 @@ export function getCachedDailyPuzzle(dateKey: string = getTodayLocalDateKey()): 
 
 
 
+const inFlightDailyFetches = new Map<string, Promise<Puzzle>>();
+
 export async function fetchDailyLichessPuzzle(dateKey: string = getTodayLocalDateKey()): Promise<Puzzle> {
   try {
-    const res = await fetch('https://lichess.org/api/puzzle/daily');
-    if (!res.ok) return getLocalDailyPuzzle(dateKey);
-    const data = await res.json();
-    const pgn: string | undefined = data?.game?.pgn;
-    const initialPly: number | undefined = data?.puzzle?.initialPly;
-    const solution: string[] | undefined = data?.puzzle?.solution;
-    const rating: number = data?.puzzle?.rating || 1600;
-    const themes: string[] = data?.puzzle?.themes || [];
-
-    if (!pgn || typeof initialPly !== 'number' || !Array.isArray(solution) || solution.length === 0) {
-      return getLocalDailyPuzzle(dateKey);
-    }
-
-    const replay = new Chess();
-    const tokens = pgn.trim().split(/\s+/);
-    const board = new Chess();
-    let applied = 0;
-    for (const san of tokens) {
-      if (applied > initialPly) break;
-      try {
-        const mv = replay.move(san);
-        if (mv) {
-          board.move(mv.san);
-          applied++;
-        }
-      } catch {
-        // ignore header/move numbers
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(DAILY_PUZZLE_CACHE_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as { dateKey?: string; puzzle?: Puzzle };
+      if (
+        parsed?.dateKey === dateKey &&
+        parsed.puzzle?.id?.startsWith(`daily-${dateKey}-`) &&
+        parsed.puzzle?.fen &&
+        Array.isArray(parsed.puzzle.moves)
+      ) {
+        return parsed.puzzle;
       }
     }
-
-    const fen = board.fen();
-    const playerColor = board.turn();
-    // Validate solution legality before exposing to UI
-    const verifier = new Chess(fen);
-    for (const uci of solution) {
-      const m = verifier.move({
-        from: uci.slice(0, 2) as Square,
-        to: uci.slice(2, 4) as Square,
-        promotion: uci.length > 4 ? uci[4] : undefined
-      });
-      if (!m) return getLocalDailyPuzzle(dateKey);
-    }
-
-    const primaryTheme = formatPuzzleThemeLabel(themes[0] || 'Daily Tactic');
-    const category = normalizePuzzleCategory(themes.join(' '));
-    const dailyPuzzle: Puzzle = {
-      id: `daily-${dateKey}-${data?.puzzle?.id || Date.now()}`,
-      fen,
-      moves: solution,
-      rating,
-      theme: `Daily Challenge · ${primaryTheme}`,
-      category: category === 'All Themes' ? 'Sacrifices & Attack' : category,
-      description: `${playerColor === 'w' ? 'White' : 'Black'} to move — solve today's featured community tactical challenge.`,
-      playerColor
-    };
-    try {
-      localStorage.setItem(DAILY_PUZZLE_CACHE_KEY, JSON.stringify({ dateKey, puzzle: dailyPuzzle }));
-    } catch {
-      // ignore storage quota errors
-    }
-    return dailyPuzzle;
   } catch {
-    return getLocalDailyPuzzle(dateKey);
+    // ignore storage errors
   }
+
+  const existingPromise = inFlightDailyFetches.get(dateKey);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const fetchPromise = (async (): Promise<Puzzle> => {
+    try {
+      const res = await fetch('https://lichess.org/api/puzzle/daily');
+      if (!res.ok) return getLocalDailyPuzzle(dateKey);
+      const data = await res.json();
+      const pgn: string | undefined = data?.game?.pgn;
+      const initialPly: number | undefined = data?.puzzle?.initialPly;
+      const solution: string[] | undefined = data?.puzzle?.solution;
+      const rating: number = data?.puzzle?.rating || 1600;
+      const themes: string[] = data?.puzzle?.themes || [];
+
+      if (!pgn || typeof initialPly !== 'number' || !Array.isArray(solution) || solution.length === 0) {
+        return getLocalDailyPuzzle(dateKey);
+      }
+
+      const replay = new Chess();
+      const tokens = pgn.trim().split(/\s+/);
+      const board = new Chess();
+      let applied = 0;
+      for (const san of tokens) {
+        if (applied > initialPly) break;
+        try {
+          const mv = replay.move(san);
+          if (mv) {
+            board.move(mv.san);
+            applied++;
+          }
+        } catch {
+          // ignore header/move numbers
+        }
+      }
+
+      const fen = board.fen();
+      const playerColor = board.turn();
+      // Validate solution legality before exposing to UI
+      const verifier = new Chess(fen);
+      for (const uci of solution) {
+        const m = verifier.move({
+          from: uci.slice(0, 2) as Square,
+          to: uci.slice(2, 4) as Square,
+          promotion: uci.length > 4 ? uci[4] : undefined
+        });
+        if (!m) return getLocalDailyPuzzle(dateKey);
+      }
+
+      const primaryTheme = formatPuzzleThemeLabel(themes[0] || 'Daily Tactic');
+      const category = normalizePuzzleCategory(themes.join(' '));
+      const dailyPuzzle: Puzzle = {
+        id: `daily-${dateKey}-${data?.puzzle?.id || Date.now()}`,
+        fen,
+        moves: solution,
+        rating,
+        theme: `Daily Challenge · ${primaryTheme}`,
+        category: category === 'All Themes' ? 'Sacrifices & Attack' : category,
+        description: `${playerColor === 'w' ? 'White' : 'Black'} to move — solve today's featured community tactical challenge.`,
+        playerColor
+      };
+      try {
+        localStorage.setItem(DAILY_PUZZLE_CACHE_KEY, JSON.stringify({ dateKey, puzzle: dailyPuzzle }));
+      } catch {
+        // ignore storage quota errors
+      }
+      return dailyPuzzle;
+    } catch {
+      return getLocalDailyPuzzle(dateKey);
+    } finally {
+      inFlightDailyFetches.delete(dateKey);
+    }
+  })();
+
+  inFlightDailyFetches.set(dateKey, fetchPromise);
+  return fetchPromise;
 }
 
 /**

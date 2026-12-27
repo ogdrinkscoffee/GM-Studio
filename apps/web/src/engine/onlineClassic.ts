@@ -89,17 +89,17 @@ export interface OnlineChatMessageDoc {
 }
 
 export const ONLINE_TIME_CONTROL_PRESETS: OnlineTimeControlSpec[] = [
-  { id: 'bullet_1_0', label: '1+0 Bullet', type: 'bullet', baseSeconds: 60, incrementSeconds: 0, isUnlimited: false },
-  { id: 'bullet_2_1', label: '2+1 Bullet', type: 'bullet', baseSeconds: 120, incrementSeconds: 1, isUnlimited: false },
-  { id: 'blitz_3_0', label: '3+0 Blitz', type: 'blitz', baseSeconds: 180, incrementSeconds: 0, isUnlimited: false },
-  { id: 'blitz_3_2', label: '3+2 Blitz', type: 'blitz', baseSeconds: 180, incrementSeconds: 2, isUnlimited: false },
-  { id: 'blitz_5_0', label: '5+0 Blitz', type: 'blitz', baseSeconds: 300, incrementSeconds: 0, isUnlimited: false },
-  { id: 'blitz_5_3', label: '5+3 Blitz', type: 'blitz', baseSeconds: 300, incrementSeconds: 3, isUnlimited: false },
-  { id: 'rapid_10_0', label: '10+0 Rapid', type: 'rapid', baseSeconds: 600, incrementSeconds: 0, isUnlimited: false },
-  { id: 'rapid_10_5', label: '10+5 Rapid', type: 'rapid', baseSeconds: 600, incrementSeconds: 5, isUnlimited: false },
-  { id: 'rapid_15_10', label: '15+10 Rapid', type: 'rapid', baseSeconds: 900, incrementSeconds: 10, isUnlimited: false },
-  { id: 'classical_30_0', label: '30+0 Classical', type: 'classical', baseSeconds: 1800, incrementSeconds: 0, isUnlimited: false },
-  { id: 'classical_30_20', label: '30+20 Classical', type: 'classical', baseSeconds: 1800, incrementSeconds: 20, isUnlimited: false },
+  { id: 'bullet_1_0', label: '1 + 0 Bullet', type: 'bullet', baseSeconds: 60, incrementSeconds: 0, isUnlimited: false },
+  { id: 'bullet_2_1', label: '2 + 1 Bullet', type: 'bullet', baseSeconds: 120, incrementSeconds: 1, isUnlimited: false },
+  { id: 'blitz_3_0', label: '3 + 0 Blitz', type: 'blitz', baseSeconds: 180, incrementSeconds: 0, isUnlimited: false },
+  { id: 'blitz_3_2', label: '3 + 2 Blitz', type: 'blitz', baseSeconds: 180, incrementSeconds: 2, isUnlimited: false },
+  { id: 'blitz_5_0', label: '5 + 0 Blitz', type: 'blitz', baseSeconds: 300, incrementSeconds: 0, isUnlimited: false },
+  { id: 'blitz_5_3', label: '5 + 3 Blitz', type: 'blitz', baseSeconds: 300, incrementSeconds: 3, isUnlimited: false },
+  { id: 'rapid_10_0', label: '10 + 0 Rapid', type: 'rapid', baseSeconds: 600, incrementSeconds: 0, isUnlimited: false },
+  { id: 'rapid_10_5', label: '10 + 5 Rapid', type: 'rapid', baseSeconds: 600, incrementSeconds: 5, isUnlimited: false },
+  { id: 'rapid_15_10', label: '15 + 10 Rapid', type: 'rapid', baseSeconds: 900, incrementSeconds: 10, isUnlimited: false },
+  { id: 'classical_30_0', label: '30 + 0 Classical', type: 'classical', baseSeconds: 1800, incrementSeconds: 0, isUnlimited: false },
+  { id: 'classical_30_20', label: '30 + 20 Classical', type: 'classical', baseSeconds: 1800, incrementSeconds: 20, isUnlimited: false },
   { id: 'unlimited', label: 'Unlimited (Untimed)', type: 'unlimited', baseSeconds: 0, incrementSeconds: 0, isUnlimited: true }
 ];
 

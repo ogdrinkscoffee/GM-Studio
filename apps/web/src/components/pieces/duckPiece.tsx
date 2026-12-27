@@ -30,20 +30,6 @@ export const DUCK_THEME_PALETTES: Record<PieceSetId, DuckThemePalette> = {
     baseShadow: 'rgba(146, 75, 12, 0.45)',
     topHighlight: '#fffdf5'
   },
-  // Merida: classic Staunton warm amber-gold
-  basic_merida: {
-    gradStops: ['#fef3c7', '#fbbf24', '#d97706'],
-    celShadow: '#b45309',
-    baseShadow: 'rgba(146, 64, 14, 0.45)',
-    topHighlight: '#fffbeb'
-  },
-  // Cases: bold woodcut deep cadmium gold
-  basic_cases: {
-    gradStops: ['#fef08a', '#eab308', '#ca8a04'],
-    celShadow: '#a16207',
-    baseShadow: 'rgba(133, 77, 14, 0.50)',
-    topHighlight: '#fef9c3'
-  },
   // Tournament (Neo): heirloom warm saffron-gold
   neo: {
     gradStops: ['#fef3c7', '#f59e0b', '#d97706'],

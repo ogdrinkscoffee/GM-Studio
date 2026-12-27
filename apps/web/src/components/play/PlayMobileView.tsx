@@ -221,7 +221,7 @@ export const PlayMobileView: React.FC<PlaySharedViewProps> = props => {
             )}
           </>
         }
-        subtitle={`${timeControlName}${
+        subtitle={`${timeControlName.replace(/(\d+)\+(\d+)/g, '$1 + $2')}${
           detectedOpening ? ` · ${detectedOpening.eco} ${detectedOpening.name}` : ` · ${activeTitle}`
         }`}
         rightContent={
@@ -631,7 +631,7 @@ export const PlayMobileView: React.FC<PlaySharedViewProps> = props => {
         open={mobileSheet === 'setup'}
         onClose={() => setMobileSheet('none')}
         title="Play Setup"
-        subtitle={`${effectiveBot.name} (${effectiveBot.elo}) · ${timeControlName}`}
+        subtitle={`${effectiveBot.name} (${effectiveBot.elo}) · ${timeControlName.replace(/(\d+)\+(\d+)/g, '$1 + $2')}`}
       >
         <PlayGroupedSetupPanel
           shared={props}

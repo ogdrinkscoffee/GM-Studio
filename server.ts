@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -172,6 +173,13 @@ function hashVaultToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+function verifyVaultToken(token: string | undefined, ownerHash: string): boolean {
+  if (!token) return false;
+  const candidate = Buffer.from(hashVaultToken(token), 'utf8');
+  const expected = Buffer.from(ownerHash, 'utf8');
+  return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
+}
+
 function getHeaderToken(req: Request): string | undefined {
   const raw = req.headers['x-vault-token'];
   if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
@@ -276,7 +284,7 @@ const COACH_DEFAULT_GUIDANCE: Record<
 };
 
 function resolveServerCoach(coachId?: unknown) {
-  if (typeof coachId === 'string' && SERVER_COACH_PERSONAS[coachId]) {
+  if (typeof coachId === 'string' && Object.hasOwn(SERVER_COACH_PERSONAS, coachId)) {
     return { id: coachId, ...SERVER_COACH_PERSONAS[coachId] };
   }
   return { id: 'coach_mateo', ...SERVER_COACH_PERSONAS.coach_mateo };
@@ -908,6 +916,241 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 12_0
   }
 }
 
+const DLC_DOWNLOAD_SOURCES: Record<
+  string,
+  { releaseAsset: string; fallbackUrl: string | null; fallbackFilename: string }
+> = {
+  book_full: {
+    releaseAsset: 'book.bin',
+    fallbackUrl: 'https://github.com/ChrisWhittington/polyglot-books/releases/download/v1.0/book.zip',
+    fallbackFilename: 'book.zip'
+  },
+  maia3_79m: {
+    releaseAsset: 'maia3-79m.onnx',
+    fallbackUrl: 'https://huggingface.co/bqrio/maia3-onnx/resolve/main/maia3-79m.fp32.onnx',
+    fallbackFilename: 'maia3-79m.onnx'
+  },
+  puzzles_full: {
+    releaseAsset: 'lichess_puzzles.sqlite.zst',
+    fallbackUrl: 'https://database.lichess.org/lichess_db_puzzle.csv.zst',
+    fallbackFilename: 'lichess_db_puzzle.csv.zst'
+  },
+  tablebases_opt: {
+    releaseAsset: 'syzygy-345.tar.zst',
+    fallbackUrl: null,
+    fallbackFilename: 'syzygy-345.tar.zst'
+  }
+};
+
+function resolveDlcGithubRepo(): string {
+  const rawRepo = (process.env.GITHUB_REPOSITORY || 'ogdrinkscoffee/GM-Studio').trim();
+  return /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(rawRepo) ? rawRepo : 'ogdrinkscoffee/GM-Studio';
+}
+
+function registerHeadBinaryProbe(routePrefix: 'books' | 'models' | 'puzzles', contentType: string) {
+  app.head(`/${routePrefix}/:filename`, (req: Request, res: Response) => {
+    const filename = path.basename(String(req.params.filename || ''));
+    if (filename && filename === req.params.filename && !filename.includes('..')) {
+      const publicDir = path.resolve(__dirname, 'apps/web/public', routePrefix);
+      const distDir = path.resolve(__dirname, 'apps/web/dist', routePrefix);
+      for (const dir of [publicDir, distDir]) {
+        const candidate = path.resolve(dir, filename);
+        if (!candidate.startsWith(dir + path.sep)) continue;
+        try {
+          if (fs.existsSync(candidate)) {
+            const stat = fs.statSync(candidate);
+            if (stat.isFile() && stat.size > 0) {
+              res.status(200);
+              res.setHeader('Content-Type', contentType);
+              res.setHeader('Content-Length', String(stat.size));
+              res.setHeader('Cache-Control', 'no-store');
+              res.end();
+              return;
+            }
+          }
+        } catch {
+          // Ignore stat errors and fall through to Base empty probe response.
+        }
+      }
+    }
+    res.status(200);
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', '0');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end();
+  });
+}
+
+registerHeadBinaryProbe('books', 'application/octet-stream');
+registerHeadBinaryProbe('models', 'application/octet-stream');
+registerHeadBinaryProbe('puzzles', 'application/vnd.sqlite3');
+
+app.get('/api/dlc/manifest', async (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ghRepo = resolveDlcGithubRepo();
+  try {
+    const apiRes = await fetchWithTimeout(
+      `https://api.github.com/repos/${ghRepo}/releases/tags/dlc-latest`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'Grandmaster-Studio'
+        }
+      },
+      3500
+    );
+    if (apiRes.ok) {
+      const releaseJson = (await apiRes.json()) as { body?: unknown };
+      if (typeof releaseJson?.body === 'string') {
+        const match = releaseJson.body.match(
+          /<!--\s*DLC_MANIFEST_START\s*-->\s*(?:```json\s*)?([\s\S]*?)(?:\s*```)?\s*<!--\s*DLC_MANIFEST_END\s*-->/
+        );
+        if (match?.[1]) {
+          res.json({ available: true, manifest: JSON.parse(match[1].trim()) });
+          return;
+        }
+      }
+      const assetRes = await fetchWithTimeout(
+        `https://github.com/${ghRepo}/releases/download/dlc-latest/dlc-manifest.json`,
+        { redirect: 'follow', headers: { 'User-Agent': 'Grandmaster-Studio' } },
+        3500
+      );
+      if (assetRes.ok) {
+        res.json({ available: true, manifest: await assetRes.json() });
+        return;
+      }
+    }
+  } catch {
+    // Release not yet published or network unreachable; fall back cleanly without 404.
+  }
+  res.json({ available: false, manifest: null });
+});
+
+app.get('/api/dlc/download/:packId', async (req: Request, res: Response) => {
+  const packId = String(req.params.packId || '').trim();
+  const entry = Object.hasOwn(DLC_DOWNLOAD_SOURCES, packId) ? DLC_DOWNLOAD_SOURCES[packId] : undefined;
+  if (!entry) {
+    sendProblemJson(res, req, {
+      status: 404,
+      type: 'https://grandmasterstudio.app/problems/unknown-dlc-pack',
+      title: 'Unknown DLC Pack',
+      detail: `Unknown DLC pack "${packId}".`,
+      code: 'UNKNOWN_DLC_PACK'
+    });
+    return;
+  }
+
+  const ghRepo = resolveDlcGithubRepo();
+  const releaseUrl = `https://github.com/${ghRepo}/releases/download/dlc-latest/${entry.releaseAsset}`;
+  let targetUrl: string | null = null;
+  let filename = entry.releaseAsset;
+  let source: 'release' | 'upstream' | 'pending' = 'pending';
+
+  try {
+    const headRes = await fetchWithTimeout(
+      releaseUrl,
+      {
+        method: 'HEAD',
+        redirect: 'follow',
+        headers: { 'User-Agent': 'Grandmaster-Studio' }
+      },
+      3500
+    );
+    if (headRes.ok) {
+      targetUrl = releaseUrl;
+      filename = entry.releaseAsset;
+      source = 'release';
+    }
+  } catch {
+    // Release artifact not yet published or transient check timeout; fall through.
+  }
+
+  if (!targetUrl && entry.fallbackUrl) {
+    targetUrl = entry.fallbackUrl;
+    filename = entry.fallbackFilename;
+    source = 'upstream';
+  }
+
+  if (req.query.check === '1') {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      available: Boolean(targetUrl),
+      url: targetUrl ? `/api/dlc/download/${encodeURIComponent(packId)}` : null,
+      filename,
+      source
+    });
+    return;
+  }
+
+  if (!targetUrl) {
+    sendProblemJson(res, req, {
+      status: 404,
+      type: 'https://grandmasterstudio.app/problems/dlc-pack-pending',
+      title: 'DLC Pack Not Published Yet',
+      detail: 'Run the DLC publish workflow on GitHub to publish this pack.',
+      code: 'DLC_RELEASE_PENDING'
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  const handleClose = () => {
+    if (!res.writableEnded) {
+      controller.abort();
+    }
+  };
+  res.on('close', handleClose);
+
+  try {
+    const upstream = await fetch(targetUrl, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Grandmaster-Studio' },
+      signal: controller.signal
+    });
+    if (!upstream.ok || !upstream.body) {
+      res.removeListener('close', handleClose);
+      sendProblemJson(res, req, {
+        status: 502,
+        type: 'https://grandmasterstudio.app/problems/dlc-upstream-error',
+        title: 'DLC Upstream Error',
+        detail: `Upstream download returned HTTP ${upstream.status}.`,
+        code: 'DLC_UPSTREAM_HTTP'
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    const contentLength = upstream.headers.get('content-length');
+    if (contentLength) {
+      res.setHeader('Content-Length', contentLength);
+    }
+
+    const nodeStream = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
+    nodeStream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(502).end();
+      } else {
+        res.end();
+      }
+    });
+    nodeStream.pipe(res);
+  } catch (err) {
+    res.removeListener('close', handleClose);
+    if (err instanceof Error && err.name === 'AbortError') return;
+    if (!res.headersSent) {
+      sendProblemJson(res, req, {
+        status: 502,
+        type: 'https://grandmasterstudio.app/problems/dlc-upstream-error',
+        title: 'DLC Upstream Error',
+        detail: err instanceof Error ? err.message : 'Failed to fetch DLC pack.',
+        code: 'DLC_UPSTREAM_FAILED'
+      });
+    }
+  }
+});
+
 app.get('/api/online-games/:platform', apiRateLimit(20), async (req: Request, res: Response) => {
   const platform = String(req.params.platform || '').toLowerCase();
   const user = String(req.query.user || '').trim();
@@ -1001,7 +1244,18 @@ app.get('/api/online-games/:platform', apiRateLimit(20), async (req: Request, re
     const archives = ((await archivesRes.json()) as { archives?: string[] }).archives ?? [];
     const collected: { pgn: string; url?: string }[] = [];
     for (let i = archives.length - 1; i >= 0 && collected.length < max; i--) {
-      const monthRes = await fetchWithTimeout(archives[i], { headers });
+      const archiveUrl = archives[i];
+      let isTrustedArchiveUrl = false;
+      if (typeof archiveUrl === 'string') {
+        try {
+          const parsedUrl = new URL(archiveUrl);
+          isTrustedArchiveUrl = parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'api.chess.com';
+        } catch {
+          isTrustedArchiveUrl = false;
+        }
+      }
+      if (!isTrustedArchiveUrl) continue;
+      const monthRes = await fetchWithTimeout(archiveUrl, { headers });
       if (!monthRes.ok) continue;
       const month = (await monthRes.json()) as { games?: { pgn?: string; url?: string }[] };
       const monthGames = (month.games ?? []).filter(g => typeof g.pgn === 'string' && g.pgn.trim().length > 0);
@@ -1048,7 +1302,7 @@ app.post('/api/sync/push', apiRateLimit(40), (req, res) => {
   const token = getHeaderToken(req);
   const existing = encryptedSyncVaults.get(vaultId);
   if (existing?.ownerHash) {
-    if (!token || hashVaultToken(token) !== existing.ownerHash) {
+    if (!verifyVaultToken(token, existing.ownerHash)) {
       sendProblemJson(res, req, {
         status: 401,
         type: 'https://grandmasterstudio.app/problems/vault-unauthorized',
@@ -1108,7 +1362,7 @@ app.get('/api/sync/pull/:vaultId', apiRateLimit(60), (req, res) => {
   }
   if (entry.ownerHash) {
     const token = getHeaderToken(req);
-    if (!token || hashVaultToken(token) !== entry.ownerHash) {
+    if (!verifyVaultToken(token, entry.ownerHash)) {
       sendProblemJson(res, req, {
         status: 401,
         type: 'https://grandmasterstudio.app/problems/vault-unauthorized',
@@ -1123,7 +1377,7 @@ app.get('/api/sync/pull/:vaultId', apiRateLimit(60), (req, res) => {
 });
 
 // Explicit Offline Local Coach endpoint (called only when user opts into Local Coach)
-app.post('/api/coach/offline', (req, res) => {
+app.post('/api/coach/offline', apiRateLimit(60), (req, res) => {
   const { pgn: _pgn, userRating, blunders, userGoal, variant, playerColor, coachId, playedSan, bestSan, bestMoveSan, classification, evalBeforeCp, evalAfterCp, moveAccuracy, pvSan, threats, type } = req.body || {};
   if (type === 'move') {
     res.json(

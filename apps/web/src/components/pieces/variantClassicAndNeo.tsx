@@ -32,19 +32,10 @@ function subtleClassicRoyalInlay(p: PieceRenderProps, cx: number, cy: number, r:
   return <path d={crescentPath(cx, cy, r, 0.82)} fill={fill} opacity="0.92" />;
 }
 
-export type ClassicAndNeoSetId =
-  | 'neo'
-  | 'basic_cburnett'
-  | 'basic_merida'
-  | 'basic_cases';
+export type ClassicAndNeoSetId = 'neo' | 'basic_cburnett';
 
 export function isClassicOrNeoSet(set: string): set is ClassicAndNeoSetId {
-  return (
-    set === 'neo' ||
-    set === 'basic_cburnett' ||
-    set === 'basic_merida' ||
-    set === 'basic_cases'
-  );
+  return set === 'neo' || set === 'basic_cburnett';
 }
 
 /**
@@ -105,76 +96,6 @@ export function classicBaseAndCollar(
         </>
       );
 
-    case 'basic_merida': // Merida: rounded Marroquin collar + flaring waist + wide stepped plinth
-      return (
-        <>
-          <ClippedShape
-            uid={uid}
-            part="vb_collar"
-            d={`M${xL - 0.8} ${collarY}h${skirtTopW + 1.6}c1.0 0 1.2 2.0 0 2.4H${xL - 0.8}c-1.2-.4-1.0-2.4 0-2.4z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          />
-          <ClippedShape
-            uid={uid}
-            part="vb_skirt"
-            d={`M${xL + 0.4} ${skirtTopY}h${skirtTopW - 0.8}c.4 3.0 1.8 5.6 3.8 7.6H${xL - 3.4}c2.0-2.0 3.4-4.6 3.8-7.6z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          >
-            <path d={`M24.4 ${skirtTopY}h${(xR - 24.4 - 0.4).toFixed(1)}c.4 3.0 1.8 5.6 3.8 7.6h-5.0c-.9-2.4-1.4-5.0-1.6-7.6z`} fill={shWarm} />
-            {accentNode}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="vb_b1" d="M11.2 33.8h22.6l1.4 2.8H9.8z" fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.8, y: 33.8, w: 25.4, h: 2.8 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="vb_b2" d="M9.6 36.6h25.8l.8 3.6H8.8z" fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 8.8, y: 36.6, w: 27.4, h: 3.6 })}
-          </ClippedShape>
-        </>
-      );
-
-    case 'basic_cases': // Cases: beveled saucer collar + sturdy concave pedestal + solid woodcut plinth
-      return (
-        <>
-          <ClippedShape
-            uid={uid}
-            part="vb_collar"
-            d={`M${xL - 1.2} ${collarY + 1.2}c0-.85 2.8-1.35 ${skirtTopW / 2 + 1.2}-1.35s${skirtTopW / 2 + 1.2}.5 ${skirtTopW / 2 + 1.2} 1.35-2.8 1.35-${skirtTopW / 2 + 1.2} 1.35-${skirtTopW / 2 + 1.2}-.5-${skirtTopW / 2 + 1.2}-1.35z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          />
-          <ClippedShape
-            uid={uid}
-            part="vb_skirt"
-            d={`M${xL} ${skirtTopY + 0.2}c-.3 2.6-1.3 5.2-3.2 7.8h${skirtTopW + 6.4}c-1.9-2.6-2.9-5.2-3.2-7.8z`}
-            fill={fillRef}
-            stroke={stroke}
-            sw={sw}
-            join={join}
-            cap={cap}
-          >
-            <path d={`M24.4 ${skirtTopY + 0.2}h${(xR - 24.4).toFixed(1)}c.3 2.6 1.3 5.2 3.2 7.8h-5.0c-.9-2.5-1.5-5.1-1.6-7.8z`} fill={shWarm} />
-            {accentNode}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="vb_b1" d="M11.0 34.2h23.0l1.2 2.6H9.8z" fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.8, y: 34.2, w: 25.4, h: 2.6 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="vb_b2" d="M9.6 36.8h25.8l.6 3.4H9.0z" fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.0, y: 36.8, w: 27.0, h: 3.4 })}
-          </ClippedShape>
-        </>
-      );
-
     case 'neo': {
       const { shadowSide, deepShadow } = tournamentTokens(isWhite);
       const collar = `M${xL - 0.6} ${collarY}h${skirtTopW + 1.2}c1.1 0 1.8.58 1.8 1.3s-.7 1.3-1.8 1.3H${xL - 0.6}c-1.1 0-1.8-.58-1.8-1.3s.7-1.3 1.8-1.3z`;
@@ -218,15 +139,11 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
       const howdah =
         set === 'basic_cburnett'
           ? 'M18.8 9.6c0-2.0 1.4-3.2 3.7-3.2s3.7 1.2 3.7 3.2z'
-          : set === 'basic_merida'
-          ? 'M18.2 9.6l1.6-3.4h5.4l1.6 3.4z'
           : 'M18.6 9.5l1.5-3.1h4.8l1.5 3.1z';
 
       const head =
         set === 'basic_cburnett'
           ? 'M18.2 9.6c3.8-1.0 8.2-.2 10.6 2.0 2.2 2.2 2.4 6.8.8 11.4H16.6c-.4-1.8-1.2-3.4-2.2-4.4-2.6 1.8-6.4 1.2-7.2-1.8-.4-1.8.8-3.4 2.4-3.2 1.2.1 1.6 1.2 1.0 2.0-.6.8 1.6.8 2.8-1.6 1.0-2.2 2.6-3.8 4.8-4.4z'
-          : set === 'basic_cases'
-          ? 'M17.8 9.5c4.0-1.0 8.6-.4 11.2 1.8 2.0 2.2 2.4 7.0.8 11.8H16.2c-.3-1.8-1.0-3.4-2.0-4.4-2.4 1.6-6.0 1.2-6.8-1.6-.4-1.8.8-3.4 2.4-3.3 1.1.1 1.6 1.1 1.1 2.0-.5.8 1.4.8 2.6-1.6 1.0-2.2 2.4-3.9 4.3-4.7z'
           : 'M18.0 9.5C21.5 8.5 25.8 9.0 28.6 11.0C30.8 13.2 31.4 18.2 29.6 23.2H16.4C16.2 21.4 15.6 19.8 14.6 18.8C12.2 20.4 8.6 19.8 7.8 17.0C7.4 15.2 8.5 13.8 10.0 13.8C11.1 13.8 11.7 14.7 11.2 15.7C10.8 16.6 12.6 16.4 13.8 14.0C14.8 11.8 16.2 10.2 18.0 9.5Z';
 
       const ear =
@@ -285,15 +202,11 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
       const crownPath =
         set === 'basic_cburnett'
           ? 'M14.8 22.8c-1.8-4.2 0-9.2 7.7-12.4 7.7 3.2 9.5 8.2 7.7 12.4z'
-          : set === 'basic_merida'
-          ? 'M15.2 22.8c-1.4-4.8.4-10.0 7.3-13.2 6.9 3.2 8.7 8.4 7.3 13.2z'
-          : set === 'basic_cases'
-          ? 'M15.0 23.0c-1.6-4.4.2-9.6 7.5-12.8 7.3 3.2 9.1 8.4 7.5 12.8z'
           : 'M15.4 22.6c-1.8-4.4-.2-9.6 7.1-12.4 7.3 2.8 8.9 8.0 7.1 12.4z';
 
       return (
         <g strokeLinejoin={join} strokeLinecap={cap}>
-          {set === 'basic_merida' || set === 'neo' ? (
+          {set === 'neo' ? (
             <ClippedShape uid={uid} part="f_fin" d="M22.5 5.4l2.1 2.6-2.1 2.0-2.1-2.0z" fill={fillRef} stroke={stroke} sw={thinBorder(sw, 0.92)} join={join} cap={cap} />
           ) : (
             <ClippedCircle uid={uid} part="f_fin" cx={22.5} cy={6.8} r={1.85} fill={fillRef} stroke={stroke} sw={thinBorder(sw, 0.92)} join={join} cap={cap} />
@@ -313,8 +226,6 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
       const head =
         set === 'basic_cburnett'
           ? 'M20.4 7.8l-1.0-2.6 2.6 1.9 2.1-1.9.8 2.6c5.4 1.6 8.2 6.0 7.2 11.8H15.8c.6-2.4 2.4-4.2 4.8-5.6-1.6 1.4-3.6 2.0-5.8 1.8-1.4-.1-2.2-.6-2.4-1.4 0-.4.2-.7.6-.8-1.4.1-2.6-.4-2.7-1.4-.1-1.1 1.0-2.5 2.7-4.0 1.6-1.6 2.9-3.1 4.1-4.5 1.0-1.1 2.0-1.7 3.3-2.1z'
-          : set === 'basic_merida'
-          ? 'M20.8 7.8l-1.5-2.8 2.8 2.0 2.4-2.0.7 2.8c5.2 1.6 7.4 6.2 6.4 11.8H15.6c.6-2.4 2.2-4.4 4.7-5.9-1.5 1.4-3.5 2.0-5.8 1.8-1.4-.1-2.2-.6-2.4-1.4 0-.4.2-.7.6-.8-1.3.1-2.5-.4-2.6-1.4-.1-1.1 1.0-2.5 2.6-4.0 1.6-1.6 2.9-3.1 4.1-4.5 1.0-1.1 2.4-1.8 4.0-2.0z'
           : 'M20.4 7.7l-1.2-2.6 2.8 1.9 2.1-1.8.8 2.6c5.3 1.6 7.6 6.3 6.6 11.8H15.6c.6-2.4 2.2-4.4 4.7-5.9-1.5 1.4-3.5 2.0-5.8 1.8-1.4-.1-2.2-.6-2.4-1.4 0-.4.2-.7.6-.8-1.3.1-2.5-.4-2.6-1.4-.1-1.1 1.0-2.5 2.6-4.0 1.6-1.6 2.9-3.1 4.1-4.5 1.0-1.1 2.2-1.8 3.6-2.1z';
 
       const turret =
@@ -344,10 +255,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
           ? 'M17.4 22.8c-3.4-2.0-5.0-5.4-3.6-9.4l3.6 3.0zM27.6 22.8c3.4-2.0 5.0-5.4 3.6-9.4l-3.6 3.0z'
           : 'M17.6 22.8l-4.8-6.8 2.4-3.6 2.5 2.8zM27.4 22.8l4.8-6.8-2.4-3.6-2.5 2.8z';
 
-      const mitre =
-        set === 'basic_merida'
-          ? 'M22.5 7.6C16.2 11.4 15.2 17.6 17.4 22.8h10.2C29.8 17.6 28.8 11.4 22.5 7.6Z'
-          : 'M22.5 7.6C17.0 10.8 15.8 16.6 17.6 22.8h9.8C29.2 16.6 28.0 10.8 22.5 7.6Z';
+      const mitre = 'M22.5 7.6C17.0 10.8 15.8 16.6 17.6 22.8h9.8C29.2 16.6 28.0 10.8 22.5 7.6Z';
 
       return (
         <g strokeLinejoin={join} strokeLinecap={cap}>
@@ -424,10 +332,7 @@ export function renderClassicAndNeoVariant(type: PieceType, p: PieceRenderProps)
 
     /* -------------------- GUARD / MANN (Centered Plumed Helm Guard) -------------------- */
     case 'm': {
-      const helm =
-        set === 'basic_cases'
-          ? 'M14.8 23.0c-.2-6.8 2.8-12.4 7.7-12.4s7.9 5.6 7.7 12.4z'
-          : 'M15.2 22.8c0-6.8 2.8-12.2 7.3-12.2s7.3 5.4 7.3 12.2H15.2z';
+      const helm = 'M15.2 22.8c0-6.8 2.8-12.2 7.3-12.2s7.3 5.4 7.3 12.2H15.2z';
 
       return (
         <g strokeLinejoin={join} strokeLinecap={cap}>

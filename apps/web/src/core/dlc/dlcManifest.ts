@@ -21,7 +21,7 @@ export type DlcPackState =
   | 'DEGRADED'
   | 'ERROR';
 
-export type DlcPackFormat = 'raw' | 'zst' | 'zip';
+export type DlcPackFormat = 'raw' | 'zst' | 'zip' | 'tar.zst';
 
 export interface DlcManifestPack {
   id: DlcPackId;
@@ -68,6 +68,8 @@ export const DLC_RELEASE_TAG = 'dlc-latest';
 export const DLC_RELEASE_BASE_URL =
   'https://github.com/ogdrinkscoffee/GM-Studio/releases/download/dlc-latest';
 export const DLC_MANIFEST_URL = `${DLC_RELEASE_BASE_URL}/dlc-manifest.json`;
+export const DLC_MANIFEST_API_URL =
+  'https://api.github.com/repos/ogdrinkscoffee/GM-Studio/releases/tags/dlc-latest';
 
 /** Placeholder sentinel used strictly before CI staging publishes real digests. */
 export const PENDING_SHA256_SENTINEL = 'PENDING_CI_GENERATION';
@@ -131,19 +133,19 @@ export const DEFAULT_DLC_MANIFEST: DlcManifest = {
     },
     {
       id: 'tablebases_opt',
-      name: 'Endgame Tablebases (Optional)',
-      description: 'Multi-GB Syzygy endgame tablebases. Disabled placeholder until a release manifest URL and checksum are published.',
-      version: '0.0.0',
-      url: null,
+      name: 'Endgame Tablebases (3-4-5 Syzygy)',
+      description: 'Complete 3-4-5 piece Syzygy WDL + DTZ endgame tablebases (290 files). Exact optimal endgame play offline.',
+      version: '1.0.0',
+      url: `${DLC_RELEASE_BASE_URL}/syzygy-345.tar.zst`,
       sha256: PENDING_SHA256_SENTINEL,
-      compressedBytes: 0,
-      installedBytes: 0,
-      format: 'zip',
+      compressedBytes: 985_000_000,
+      installedBytes: 985_000_000,
+      format: 'tar.zst',
       targetFilename: 'syzygy/',
-      license: 'CUSTOM',
+      license: 'CC0-1.0',
       minAppVersion: '1.0.0',
       requiredSubsystem: 'endgameTablebase',
-      optionalPlaceholder: true
+      optionalPlaceholder: false
     }
   ]
 };
@@ -236,7 +238,7 @@ export function validateDlcManifest(raw: unknown): ManifestValidationResult {
       sha256: sha === PENDING_SHA256_SENTINEL ? sha : sha.toLowerCase(),
       compressedBytes,
       installedBytes,
-      format: p.format === 'zst' || p.format === 'zip' ? p.format : 'raw',
+      format: p.format === 'zst' || p.format === 'zip' || p.format === 'tar.zst' ? p.format : 'raw',
       targetFilename,
       license: (p.license as DlcManifestPack['license']) ?? 'CUSTOM',
       minAppVersion: String(p.minAppVersion ?? '1.0.0'),

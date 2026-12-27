@@ -385,8 +385,6 @@ export type ColorMode = 'dark' | 'light';
 
 export type PieceSetId =
   | 'basic_cburnett'
-  | 'basic_merida'
-  | 'basic_cases'
   | 'neo'
   | 'classic'
   | 'modern'

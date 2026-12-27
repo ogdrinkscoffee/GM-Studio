@@ -51,30 +51,6 @@ const PIECE_STYLE_CONFIGS: Record<PieceSetId, PieceStyleConfig> = {
     blackHighlight: 'rgba(229, 231, 235, 0.34)',
     strokeWidth: 1.22
   },
-  // Merida: classic Staunton vectors with crisp outlines & multi-tone obsidian bevels
-  basic_merida: {
-    whiteFillGrad: ['#ffffff', '#fcfaf3', '#ece6d8'],
-    blackFillGrad: ['#34343C', '#24242B', '#16161A'],
-    whiteStroke: '#161614',
-    blackStroke: '#0D0E12',
-    whiteInner: '#181816',
-    blackInner: '#ebe8df',
-    whiteHighlight: 'rgba(255, 255, 255, 0.92)',
-    blackHighlight: 'rgba(235, 232, 223, 0.36)',
-    strokeWidth: 1.22
-  },
-  // Cases: bold high-contrast woodcut tournament silhouettes with multi-tone charcoal depth
-  basic_cases: {
-    whiteFillGrad: ['#ffffff', '#faf9f5', '#eae6dc'],
-    blackFillGrad: ['#32333B', '#22232A', '#16161A'],
-    whiteStroke: '#141417',
-    blackStroke: '#0D0E12',
-    whiteInner: '#16161A',
-    blackInner: '#eceef3',
-    whiteHighlight: 'rgba(255, 255, 255, 0.92)',
-    blackHighlight: 'rgba(236, 238, 243, 0.34)',
-    strokeWidth: 1.28
-  },
   // Tournament (Arena): heirloom warm ivory-cream vs. obsidian emerald
   neo: {
     whiteFillGrad: ['#fffdf7', '#f3ede0', '#d9ccb3'],
@@ -480,8 +456,6 @@ export const ChessPieceIcon: React.FC<{
           </pattern>
         );
       case 'basic_cburnett':
-      case 'basic_merida':
-      case 'basic_cases':
       default:
         return (
           <pattern id={microTexId} patternUnits="userSpaceOnUse" width="8" height="8">

@@ -4,7 +4,6 @@ import {
   UserSettings,
   VariantId,
   CustomVariantConfig,
-  AppThemeId,
   OpponentMode,
   CoachId
 } from '../types/chess';
@@ -98,7 +97,6 @@ export interface AppViewProps {
   profile: UserProfile;
   matches: GameHistoryItem[];
   currentAppTheme: AppThemeConfig;
-  isLightMode: boolean;
   displayHeaderRapidElo: number;
   isOnline: boolean;
 
@@ -122,8 +120,6 @@ export interface AppViewProps {
 
   authUser: LocalAuthUser | null;
   publicProfile: OnlinePlayerPublic | null;
-  defaultSettings: UserSettings;
-  seedProfile: UserProfile;
   isAuthModalOpen: boolean;
   authModalFocusDelete: boolean;
   onOpenAuthModal: (focusDelete?: boolean) => void;
@@ -150,8 +146,6 @@ export interface AppViewProps {
     glicko?: { rd: number; volatility: number }
   ) => void;
   onUpdateSettings: (newSettings: UserSettings) => void;
-  onToggleColorMode: () => void;
-  onSelectAppTheme: (themeId: AppThemeId) => void;
   onToggleShortcutSetting: (key: 'keyboardControl' | 'notationInput', value: boolean) => void;
   onUpdateProfile: (patch: { username?: string; title?: string }) => void;
   onRestoreDataPayload: (payload: unknown) => void;

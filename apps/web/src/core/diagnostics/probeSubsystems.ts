@@ -105,7 +105,7 @@ export async function probeSingleSubsystem(
     }
 
     const liteProbe = await probeBinaryAsset('/stockfish/stockfish-19-lite-single.wasm');
-    if (liteProbe.present) {
+    if (liteProbe.present && (liteProbe.bytes === null || liteProbe.bytes > 100_000)) {
       store.update('engine', {
         state: 'DEGRADED',
         mode: 'legacy_lite_wasm',
@@ -194,7 +194,7 @@ export async function probeSingleSubsystem(
       hasWebGpu: typeof navigator !== 'undefined' && 'gpu' in navigator
     });
     const model = await probeBinaryAsset('/models/maia3-79m.onnx');
-    if (!model.present) {
+    if (!model.present || (model.bytes !== null && model.bytes < 1_000_000)) {
       store.update('humanModel', {
         state: 'DEGRADED',
         mode: 'missing_onnx',

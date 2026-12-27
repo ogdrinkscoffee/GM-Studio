@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppTheme } from '../context/ThemeContext';
 import {
+  DLC_MANIFEST_API_URL,
   DLC_MANIFEST_URL,
   DlcManifest,
   DlcManifestPack,
@@ -23,7 +24,7 @@ import {
   PENDING_SHA256_SENTINEL,
   formatDlcBytes
 } from '../core/dlc/dlcManifest';
-import { studioDlcManager } from '../core/dlc/dlcManager';
+import { isBundledDlcRecord, studioDlcManager } from '../core/dlc/dlcManager';
 import {
   NativeDlcRuntimeKind,
   configureStudioDlcPlatform,
@@ -75,6 +76,98 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
   );
   const isNativeShell = runtimeKind !== 'browser';
 
+  const extractEmbeddedManifest = (body: unknown): unknown | null => {
+    if (typeof body !== 'string') return null;
+    const match = body.match(
+      /<!--\s*DLC_MANIFEST_START\s*-->\s*(?:```json\s*)?([\s\S]*?)(?:\s*```)?\s*<!--\s*DLC_MANIFEST_END\s*-->/
+    );
+    if (!match?.[1]) return null;
+    return JSON.parse(match[1].trim());
+  };
+
+  const fetchManifest = async (opts?: { silent?: boolean; signal?: AbortSignal }) => {
+    const silent = Boolean(opts?.silent);
+    setManifestBusy(true);
+    if (!silent) setManifestNotice(null);
+    try {
+      let data: unknown | null = null;
+      if (!isNativeShell) {
+        const proxyRes = await fetch('/api/dlc/manifest', {
+          cache: 'no-store',
+          signal: opts?.signal
+        });
+        if (proxyRes.ok) {
+          const payload = (await proxyRes.json()) as { available?: boolean; manifest?: unknown };
+          if (!payload.available || !payload.manifest) {
+            setManifestNotice(
+              silent ? null : 'Using built-in pack catalog (up to date).'
+            );
+            return;
+          }
+          data = payload.manifest;
+        }
+      } else {
+        const apiRes = await fetch(DLC_MANIFEST_API_URL, {
+          cache: 'no-store',
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: opts?.signal
+        });
+        if (apiRes.status === 404) {
+          setManifestNotice(
+            silent ? null : 'Using built-in pack catalog (up to date).'
+          );
+          return;
+        }
+        if (apiRes.ok) {
+          const releaseJson: { body?: unknown } = await apiRes.json();
+          try {
+            data = extractEmbeddedManifest(releaseJson?.body);
+          } catch {
+            data = null;
+          }
+        }
+
+        if (!data) {
+          const response = await fetch(DLC_MANIFEST_URL, {
+            cache: 'no-store',
+            signal: opts?.signal
+          });
+          if (!response.ok) {
+            setManifestNotice(
+              silent ? null : `Using built-in pack catalog (${manifest.releaseTag}).`
+            );
+            return;
+          }
+          data = await response.json();
+        }
+      }
+
+      const result = studioDlcManager.setManifest(data);
+      if (!result.ok) {
+        if (!silent) {
+          setManifestNotice(`Rejected remote manifest: ${result.errors.join(' ')}`);
+        }
+        return;
+      }
+      if (!silent) {
+        setManifestNotice('Manifest refreshed and validated.');
+      } else {
+        setManifestNotice(null);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setManifestNotice(
+        silent
+          ? null
+          : `Using built-in pack catalog (${err instanceof Error ? err.message : String(err)}).`
+      );
+    } finally {
+      if (!opts?.signal?.aborted) {
+        setManifestBusy(false);
+      }
+    }
+  };
+
   useEffect(() => {
     setRuntimeKind(configureStudioDlcPlatform());
     const unsub = studioDlcManager.subscribe((snapshot) => {
@@ -85,7 +178,13 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
     studioDlcManager.hydrate().catch((err) => {
       setHydrateError(err instanceof Error ? err.message : String(err));
     });
-    return unsub;
+    const controller = new AbortController();
+    void fetchManifest({ silent: true, signal: controller.signal });
+    return () => {
+      controller.abort();
+      unsub();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -97,34 +196,56 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
   }, [focusedPackId]);
 
   const handleRefreshManifest = async () => {
-    setManifestBusy(true);
-    setManifestNotice(null);
-    try {
-      const response = await fetch(DLC_MANIFEST_URL, { cache: 'no-store' });
-      if (!response.ok) {
-        setManifestNotice(
-          `Manifest fetch returned HTTP ${response.status}. Using bundled manifest v${manifest.releaseTag}.`
-        );
-        return;
-      }
-      const data: unknown = await response.json();
-      const result = studioDlcManager.setManifest(data);
-      if (!result.ok) {
-        setManifestNotice(`Rejected remote manifest: ${result.errors.join(' ')}`);
-        return;
-      }
-      setManifestNotice('Manifest refreshed and validated.');
-    } catch (err) {
-      setManifestNotice(
-        `Could not reach ${manifest.releaseTag} manifest (${err instanceof Error ? err.message : String(err)}).`
-      );
-    } finally {
-      setManifestBusy(false);
-    }
+    await fetchManifest({ silent: false });
   };
 
-  const handleInstall = (id: DlcPackId) => {
+  const handleInstall = async (id: DlcPackId) => {
     setConfirmPurgeId(null);
+    setHydrateError(null);
+    const currentPack = studioDlcManager.getPack(id);
+    if (currentPack && currentPack.sha256 === PENDING_SHA256_SENTINEL) {
+      await fetchManifest({ silent: true });
+    }
+
+    if (!isNativeShell) {
+      const pack = studioDlcManager.getPack(id);
+      if (!pack) return;
+      try {
+        const res = await fetch(`/api/dlc/download/${encodeURIComponent(id)}?check=1`, {
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as {
+            available?: boolean;
+            url?: string | null;
+            filename?: string;
+          };
+          if (payload.available && payload.url) {
+            const link = document.createElement('a');
+            link.href = payload.url;
+            link.download = payload.filename || pack.targetFilename || `${id}.bin`;
+            link.rel = 'noopener noreferrer';
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setManifestNotice(
+              `Starting browser download for ${pack.name}. For automatic in-app verification and offline staging, install inside the Android APK or Windows Desktop app.`
+            );
+            return;
+          }
+        }
+        setManifestNotice(
+          `${pack.name} installs automatically in-app inside the Android APK and Windows Desktop app once the DLC release archive finishes publishing.`
+        );
+      } catch {
+        setManifestNotice(
+          `${pack.name} is ready for automatic verified installation inside the Android APK and Windows Desktop app.`
+        );
+      }
+      return;
+    }
+
     void studioDlcManager.install(id).catch((err) => {
       setHydrateError(err instanceof Error ? err.message : String(err));
     });
@@ -148,8 +269,8 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
     const meta = STATE_STYLE_MAP[rec?.state ?? 'NOT_INSTALLED'];
     const StateIcon = meta.Icon;
     const isFocused = focusedPackId === pack.id;
-    const isPendingSha = pack.sha256 === PENDING_SHA256_SENTINEL;
     const isPlaceholder = Boolean(pack.optionalPlaceholder || !pack.url);
+    const isBundled = isBundledDlcRecord(rec);
     const isBusy = rec?.state === 'DOWNLOADING' || rec?.state === 'VERIFYING';
     const isPaused = rec?.errorCode === 'DLC_PAUSED';
     const pct =
@@ -253,8 +374,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
           {!isBusy && rec?.state !== 'READY' && !isPlaceholder && (
             <button
               type="button"
-              disabled={isPendingSha}
-              onClick={() => handleInstall(pack.id)}
+              onClick={() => void handleInstall(pack.id)}
               className="min-h-[36px] px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{
                 backgroundColor: theme.accentHex,
@@ -263,9 +383,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
             >
               <Download className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
               <span>
-                {isPendingSha
-                  ? 'Awaiting CI Checksum'
-                  : isPaused
+                {isPaused
                   ? 'Resume'
                   : rec?.state === 'ERROR'
                   ? 'Retry'
@@ -276,7 +394,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
 
           {isPlaceholder && (
             <span className="text-[11px] font-mono" style={{ color: theme.textMutedHex }}>
-              Optional placeholder — disabled until manifest URL is published.
+              Disabled until manifest URL is published.
             </span>
           )}
 
@@ -327,7 +445,11 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
                 <span>Verify</span>
               </button>
 
-              {confirmPurgeId === pack.id ? (
+              {isBundled ? (
+                <span className="text-[11px] font-medium" style={{ color: theme.textMutedHex }}>
+                  Bundled in app
+                </span>
+              ) : confirmPurgeId === pack.id ? (
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
@@ -438,22 +560,6 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
 
       <InlineRefreshHairline active={manifestBusy} reserveSpace label="Refreshing DLC manifest" />
 
-      {!isNativeShell && (
-        <div
-          className="rounded-xl border px-3.5 py-2.5 text-[11px] leading-relaxed flex items-start gap-2.5"
-          style={{
-            borderColor: 'rgba(252,211,77,0.3)',
-            backgroundColor: theme.cardSecondaryHex,
-            color: theme.textSecondary
-          }}
-        >
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-300" aria-hidden={true} />
-          <span>
-            Browser preview mode detected. Native resumable downloads run inside the Android APK or Windows Tauri app. No fake fallback downloads are simulated here.
-          </span>
-        </div>
-      )}
-
       {manifestNotice && (
         <div
           role="status"
@@ -485,7 +591,7 @@ export const DlcManagerPanel: React.FC<DlcManagerPanelProps> = ({ focusedPackId 
 
       <SyncRegion
         isBusy={manifestBusy}
-        liveMessage={manifestNotice ?? ''}
+        liveMessage=""
         label="Offline DLC pack list"
         className="space-y-2.5"
       >

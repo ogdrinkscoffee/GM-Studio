@@ -34,7 +34,7 @@ import { OnlinePlayerPublic } from '../engine/onlineClassic';
 import { useAppTheme } from '../context/ThemeContext';
 import { resolveBoardTheme } from '../theme/themes';
 import { ChessPieceIcon } from './ChessPieces';
-import { getVariantDisplayName } from '../engine/variants';
+import { CHESS_VARIANTS, getVariantDisplayName } from '../engine/variants';
 import {
   DEFAULT_DAILY_PUZZLE,
   formatPuzzleThemeLabel,
@@ -139,7 +139,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const quickPairings = [
     {
       id: 'bullet_1_0',
-      label: '1+0',
+      label: '1 + 0',
       sub: 'BULLET',
       icon: <Zap className="w-3.5 h-3.5 shrink-0 text-amber-400" />,
       primary: false,
@@ -147,7 +147,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     },
     {
       id: 'blitz_3_2',
-      label: '3+2',
+      label: '3 + 2',
       sub: 'BLITZ',
       icon: <Clock className="w-3.5 h-3.5 shrink-0 text-amber-400" />,
       primary: false,
@@ -155,7 +155,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     },
     {
       id: 'rapid_10_0',
-      label: '10+0',
+      label: '10 + 0',
       sub: 'RAPID',
       icon: <Swords className="w-3.5 h-3.5 shrink-0 text-white" />,
       primary: true,
@@ -178,8 +178,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       onClick: onOpenDailyPuzzle
     },
     {
-      id: 'variants_36',
-      label: '36',
+      id: 'variants_catalog',
+      label: String(CHESS_VARIANTS.length),
       sub: 'VARIANTS',
       icon: <Sparkles className="w-3.5 h-3.5 shrink-0 text-sky-400" />,
       primary: false,
@@ -267,7 +267,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     },
     {
       title: 'Variants',
-      subtitle: '36 rulesets & custom board builder',
+      subtitle: `${CHESS_VARIANTS.length} rulesets & custom board builder`,
       icon: <Sparkles className="w-4 h-4 sm:w-4.5 sm:h-4.5 shrink-0" />,
       accentColor: '#38bdf8',
       onClick: () => onOpenPlaySection('variants')
@@ -461,11 +461,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   e.currentTarget.style.boxShadow = '';
                 }}
               >
-                {/* Ambient corner glow */}
-                <div
-                  className="pointer-events-none absolute -top-8 -right-8 w-20 h-20 sm:w-24 sm:h-24 rounded-full blur-2xl opacity-25 group-hover:opacity-60 transition-opacity duration-300"
-                  style={{ backgroundColor: mod.accentColor }}
-                />
+                {/* Ambient corner glow (clipped to rounded card bounds) */}
+                <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+                  <div
+                    className="absolute -top-8 -right-8 w-20 h-20 sm:w-24 sm:h-24 rounded-full blur-2xl opacity-25 group-hover:opacity-60 transition-opacity duration-300"
+                    style={{ backgroundColor: mod.accentColor }}
+                  />
+                </div>
 
                 <div className="flex items-start justify-between gap-2 relative z-10">
                   <div
@@ -552,7 +554,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         · {game.opponentElo}
                       </span>
                       <span className="hidden sm:inline font-mono text-[10px] truncate" style={{ color: theme.textMutedHex }}>
-                        · {getVariantDisplayName(game.variant)} {game.timeControl}
+                        · {getVariantDisplayName(game.variant)} {String(game.timeControl || '').replace(/(\d+)\+(\d+)/g, '$1 + $2')}
                       </span>
                     </div>
 

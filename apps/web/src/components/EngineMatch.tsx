@@ -533,7 +533,6 @@ export const EngineMatch: React.FC = () => {
 
   const renderMatchupCard = () => (
     <div
-      data-gm-enter
       className="gm-panel rounded-xl p-3.5 border flex flex-col gap-3 shrink-0"
       style={{ backgroundColor: theme.cardHex, borderColor: theme.cardBorderHex }}
     >

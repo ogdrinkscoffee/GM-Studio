@@ -50,19 +50,19 @@
     },
     {
       "id": "tablebases_opt",
-      "name": "Endgame Tablebases (Optional)",
-      "description": "Multi-GB Syzygy endgame tablebases. Disabled placeholder until a release manifest URL and checksum are published.",
-      "version": "0.0.0",
-      "url": null,
+      "name": "Endgame Tablebases (3-4-5 Syzygy)",
+      "description": "Complete 3-4-5 piece Syzygy WDL + DTZ endgame tablebases (290 files). Exact optimal endgame play offline.",
+      "version": "1.0.0",
+      "url": "https://github.com/ogdrinkscoffee/GM-Studio/releases/download/dlc-latest/syzygy-345.tar.zst",
       "sha256": "PENDING_CI_GENERATION",
-      "compressedBytes": 0,
-      "installedBytes": 0,
-      "format": "zip",
+      "compressedBytes": 985000000,
+      "installedBytes": 985000000,
+      "format": "tar.zst",
       "targetFilename": "syzygy/",
-      "license": "CUSTOM",
+      "license": "CC0-1.0",
       "minAppVersion": "1.0.0",
       "requiredSubsystem": "endgameTablebase",
-      "optionalPlaceholder": true
+      "optionalPlaceholder": false
     }
   ]
 }

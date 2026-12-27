@@ -109,6 +109,151 @@ class DlcPackManager(
         return candidate
     }
 
+    private fun resolveConfinedDir(relativeDir: String): File {
+        val cleaned = relativeDir.trim().trimEnd('/')
+        if (
+            cleaned.isEmpty() ||
+            cleaned.contains('\u0000') ||
+            cleaned.contains("..") ||
+            cleaned.startsWith("/") ||
+            cleaned.contains('\\')
+        ) {
+            throw SecurityException("Unsafe DLC directory: $relativeDir")
+        }
+        val root = dlcRoot()
+        val candidate = File(root, cleaned).canonicalFile
+        val rootPath = root.toPath()
+        val candidatePath = candidate.toPath()
+        if (!candidatePath.startsWith(rootPath) || candidatePath == rootPath) {
+            throw SecurityException("DLC directory escaped confined root: $relativeDir")
+        }
+        return candidate
+    }
+
+    private fun readFullyOrEof(input: java.io.InputStream, buf: ByteArray): Int {
+        var total = 0
+        while (total < buf.size) {
+            val n = input.read(buf, total, buf.size - total)
+            if (n == -1) break
+            total += n
+        }
+        return total
+    }
+
+    private fun parseTarOctal(bytes: ByteArray, offset: Int, length: Int): Long {
+        var value = 0L
+        var end = offset + length
+        for (i in offset until end) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b == 0) {
+                end = i
+                break
+            }
+        }
+        val text = String(bytes, offset, end - offset, Charsets.US_ASCII).trim()
+        if (text.isEmpty()) return 0L
+        for (ch in text) {
+            if (ch !in '0'..'7') {
+                throw SecurityException("Invalid octal size in tar header: $text")
+            }
+            value = (value shl 3) + (ch - '0')
+        }
+        return value
+    }
+
+    private fun extractTarZstFlat(part: File, stagingDir: File): Long {
+        val compressedSize = part.length().coerceAtLeast(1L)
+        val allowedExtensions = setOf(".rtbw", ".rtbz")
+        var totalWritten = 0L
+        var extractedFiles = 0
+        val header = ByteArray(512)
+        val buf = ByteArray(BUFFER_BYTES)
+
+        if (stagingDir.exists()) stagingDir.deleteRecursively()
+        if (!stagingDir.mkdirs()) {
+            throw IOException("Failed to create staging directory: ${stagingDir.name}")
+        }
+
+        val stagingRoot = stagingDir.canonicalFile.toPath()
+        ZstdInputStream(BufferedInputStream(FileInputStream(part), BUFFER_BYTES)).use { zis ->
+            while (true) {
+                val readHeader = readFullyOrEof(zis, header)
+                if (readHeader == 0) break
+                if (readHeader != 512) {
+                    throw IOException("Truncated tar header in archive.")
+                }
+                if (header.all { it == 0.toByte() }) {
+                    break
+                }
+
+                val nameEnd = header.indexOf(0.toByte()).let { if (it in 0..99) it else 100 }
+                val rawName = String(header, 0, nameEnd, Charsets.US_ASCII).trim()
+                val typeFlag = header[156].toInt().toChar()
+                val fileSize = parseTarOctal(header, 124, 12)
+
+                if (typeFlag == '5') {
+                    // Directory header: skip any payload (always 0).
+                    continue
+                }
+                if (typeFlag != '0' && typeFlag != '\u0000') {
+                    throw SecurityException("Disallowed tar entry type '$typeFlag' for $rawName")
+                }
+
+                val normalizedName = if (rawName.startsWith("./")) rawName.removePrefix("./") else rawName
+                if (
+                    normalizedName.isEmpty() ||
+                    normalizedName.contains("..") ||
+                    normalizedName.contains('/') ||
+                    normalizedName.contains('\\') ||
+                    normalizedName.contains('\u0000') ||
+                    allowedExtensions.none { normalizedName.lowercase().endsWith(it) }
+                ) {
+                    throw SecurityException("Unsafe or disallowed tar entry: $rawName")
+                }
+
+                val dest = File(stagingDir, normalizedName).canonicalFile
+                if (!dest.toPath().startsWith(stagingRoot)) {
+                    throw SecurityException("Tar entry escaped staging root: $rawName")
+                }
+
+                var remaining = fileSize
+                BufferedOutputStream(FileOutputStream(dest, false), BUFFER_BYTES).use { out ->
+                    while (remaining > 0L) {
+                        val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                        val n = zis.read(buf, 0, toRead)
+                        if (n == -1) {
+                            throw IOException("Unexpected EOF while extracting $normalizedName")
+                        }
+                        totalWritten += n
+                        remaining -= n
+                        if (totalWritten > MAX_DECOMPRESSED_BYTES) {
+                            throw SecurityException("Decompressed pack exceeded 4 GiB limit.")
+                        }
+                        if (totalWritten.toDouble() / compressedSize.toDouble() > MAX_DECOMPRESSION_RATIO) {
+                            throw SecurityException("Decompressed pack exceeded 20:1 ratio guard.")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                    out.flush()
+                }
+                extractedFiles += 1
+
+                val pad = ((512L - (fileSize % 512L)) % 512L).toInt()
+                if (pad > 0) {
+                    val padBuf = ByteArray(pad)
+                    if (readFullyOrEof(zis, padBuf) != pad) {
+                        throw IOException("Truncated tar padding after $normalizedName")
+                    }
+                }
+            }
+        }
+
+        if (extractedFiles == 0) {
+            throw IOException("Tablebase archive contained no valid .rtbw/.rtbz files.")
+        }
+        return totalWritten
+    }
+
     private fun tempFileFor(packId: String): File = resolveConfinedFile("$packId.part")
 
     private fun validateHttpsAllowlistedUrl(rawUrl: String): URL {
@@ -387,6 +532,40 @@ class DlcPackManager(
             throw SecurityException("SHA-256 mismatch inside native finalizer; temp file deleted.")
         }
 
+        if (format == "tar.zst" || targetFilename.endsWith("/")) {
+            val finalDir = resolveConfinedDir(targetFilename)
+            val stagingDir = resolveConfinedDir("$packId.staging_dir")
+            val backupDir = resolveConfinedDir("$packId.old_dir")
+            try {
+                val installedBytes = extractTarZstFlat(part, stagingDir)
+                part.delete()
+                if (finalDir.exists()) {
+                    if (backupDir.exists()) backupDir.deleteRecursively()
+                    if (!finalDir.renameTo(backupDir)) {
+                        finalDir.deleteRecursively()
+                    }
+                    if (!stagingDir.renameTo(finalDir)) {
+                        if (backupDir.exists()) backupDir.renameTo(finalDir)
+                        throw IOException("Atomic directory rename failed promoting ${finalDir.name}")
+                    }
+                    backupDir.deleteRecursively()
+                } else if (!stagingDir.renameTo(finalDir)) {
+                    throw IOException("Atomic directory rename failed promoting ${finalDir.name}")
+                }
+                emitOk(
+                    requestId,
+                    JSONObject().apply {
+                        put("localPath", finalDir.absolutePath)
+                        put("installedBytes", installedBytes)
+                    }
+                )
+            } catch (err: Exception) {
+                if (stagingDir.exists()) stagingDir.deleteRecursively()
+                throw err
+            }
+            return
+        }
+
         val finalFile = resolveConfinedFile(targetFilename)
         finalFile.parentFile?.mkdirs()
         val stagingFile = resolveConfinedFile("$packId.staging")
@@ -465,15 +644,28 @@ class DlcPackManager(
 
     private fun handleDeleteInstalledPack(requestId: String, payload: JSONObject) {
         val targetFilename = payload.optString("targetFilename", "")
-        val finalFile = resolveConfinedFile(targetFilename)
-        if (finalFile.exists()) finalFile.delete()
+        if (targetFilename.trim().endsWith("/")) {
+            val finalDir = resolveConfinedDir(targetFilename)
+            if (finalDir.exists()) finalDir.deleteRecursively()
+        } else {
+            val finalFile = resolveConfinedFile(targetFilename)
+            if (finalFile.exists()) finalFile.delete()
+        }
         emitOk(requestId)
     }
 
     private fun handleExistsInstalled(requestId: String, payload: JSONObject) {
         val targetFilename = payload.optString("targetFilename", "")
-        val finalFile = resolveConfinedFile(targetFilename)
-        emitOk(requestId, JSONObject().put("exists", finalFile.isFile && finalFile.length() > 0L))
+        val exists = if (targetFilename.trim().endsWith("/")) {
+            val finalDir = resolveConfinedDir(targetFilename)
+            finalDir.isDirectory && (finalDir.listFiles()?.any {
+                it.isFile && it.length() > 0L && (it.name.endsWith(".rtbw") || it.name.endsWith(".rtbz"))
+            } == true)
+        } else {
+            val finalFile = resolveConfinedFile(targetFilename)
+            finalFile.isFile && finalFile.length() > 0L
+        }
+        emitOk(requestId, JSONObject().put("exists", exists))
     }
 
     private fun computeSha256Hex(file: File): String {

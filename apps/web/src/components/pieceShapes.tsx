@@ -40,10 +40,7 @@ export function renderKingFinial(props: PieceRenderProps): React.ReactNode {
   if (isThemedGroupA(set)) return renderThemedKingFinialA(props);
   if (isThemedGroupB(set)) return renderThemedKingFinialB(props);
 
-  const isBasicStyle =
-    set === 'basic_cburnett' ||
-    set === 'basic_merida' ||
-    set === 'basic_cases';
+  const isBasicStyle = set === 'basic_cburnett';
 
   const finSw = thinBorder(sw, 0.92);
 
@@ -202,56 +199,6 @@ export function renderStyledPawn(p: PieceRenderProps): React.ReactNode {
         </ClippedShape>
       );
     }
-
-    case 'basic_merida': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const collar = 'M17.3 17.8c0-.85 2.1-1.25 5.2-1.25s5.2.4 5.2 1.25-2.1 1.25-5.2 1.25-5.2-.4-5.2-1.25z';
-      const stem =
-        'M20.2 19.0c-.3 4.0-2.1 7.2-4.6 9.5-1.9 1.7-3.0 3.4-3.0 5.5 0 .95.5 1.75 1.3 2.2h17.2c.8-.45 1.3-1.25 1.3-2.2 0-2.1-1.1-3.8-3.0-5.5-2.5-2.3-4.3-5.5-4.6-9.5z';
-      const base = 'M12.5 36.2h20.0l1.1 3.9H11.4z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedCircle uid={uid} part="p_head" cx={22.5} cy={12.8} r={3.75} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M23.5 9.0a3.75 3.75 0 0 1 0 7.6c1.3-1.0 1.8-2.4 1.8-3.8s-.5-2.8-1.8-3.8z" fill={sh} />
-          </ClippedCircle>
-          <ClippedShape uid={uid} part="p_collar" d={collar} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="p_stem" d={stem} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path
-              d="M23.5 19.0h1.3c.3 4.0 2.1 7.2 4.6 9.5 1.9 1.7 3.0 3.4 3.0 5.5 0 .95-.5 1.75-1.3 2.2h-4.6c-.8-3.8-2.0-9.5-3.0-17.2z"
-              fill={sh}
-            />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="p_base" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 11.4, y: 36.2, w: 22.2, h: 3.9 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_cases': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const collar = 'M16.2 17.6c0-1.05 2.7-1.6 6.3-1.6s6.3.55 6.3 1.6c0 .9-2.7 1.4-6.3 1.4s-6.3-.5-6.3-1.4z';
-      const stem =
-        'M20.0 19.0c-.2 5.0-2.1 8.8-6.2 12.2-1.2.95-1.8 2.4-1.8 4.4h21.0c0-2.0-.6-3.45-1.8-4.4-4.1-3.4-6.0-7.2-6.2-12.2z';
-      const base = 'M11.7 35.6h21.6l.8 4.5H10.9z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedCircle uid={uid} part="p_head" cx={22.5} cy={12.6} r={3.65} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M23.5 8.9a3.65 3.65 0 0 1 0 7.4c1.3-1.0 1.8-2.3 1.8-3.7s-.5-2.7-1.8-3.7z" fill={sh} />
-          </ClippedCircle>
-          <ClippedShape uid={uid} part="p_collar" d={collar} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="p_stem" d={stem} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path
-              d="M23.6 19.0h1.4c.2 5.0 2.1 8.8 6.2 12.2 1.2.95 1.8 2.4 1.8 4.4h-5.0c-1.4-4.6-2.8-10.2-4.4-16.6z"
-              fill={sh}
-            />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="p_base" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 10.9, y: 35.6, w: 23.2, h: 4.5 })}
-          </ClippedShape>
-        </g>
-      );
-    }
   }
 }
 
@@ -331,62 +278,6 @@ export function renderStyledRook(p: PieceRenderProps): React.ReactNode {
           <ClippedRect uid={uid} part="r_b2" x={9.2} y={36.5} width={26.6} height={3.8} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
             {plinthRightShade(p, { x: 9.2, y: 36.5, w: 26.6, h: 3.8 })}
           </ClippedRect>
-        </g>
-      );
-    }
-
-    case 'basic_merida': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const batt = 'M11.6 9.4h4.2v3.3h4.2V9.4h5.0v3.3h4.2V9.4h4.2v5.8H11.6z';
-      const corbel = 'M11.6 15.2c1.2 1.5 2.2 2.5 3.3 3.4h15.2c1.1-.9 2.1-1.9 3.3-3.4z';
-      const tower = 'M14.9 18.6c-.2 4.6-.7 9.2-1.7 13.8h18.6c-1.0-4.6-1.5-9.2-1.7-13.8z';
-      const upper = 'M13.2 32.4l-2.2 3.4h23.0l-2.2-3.4z';
-      const base = 'M9.8 35.8h25.4l.8 4.3H9.0z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="r_batt" d={batt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M29.2 9.4h4.2v5.8h-4.8z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_corb" d={corbel} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 11.6, y: 15.2, w: 21.8, h: 3.4 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_twr" d={tower} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.2 18.6h3.9c.2 4.6.7 9.2 1.7 13.8h-4.6c-.5-4.6-.8-9.2-1.0-13.8z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 11.0, y: 32.4, w: 23.0, h: 3.4 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.0, y: 35.8, w: 27.0, h: 4.3 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_cases': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const batt = 'M11.0 9.4h4.4v3.2h4.4V9.4h5.4v3.2h4.4V9.4h4.4v6.2H11.0z';
-      const corbel = 'M11.2 15.6h22.6l-3.0 3.0H14.2z';
-      const tower = 'M14.6 18.6c-.2 5.0-.6 9.8-1.6 14.6h19.0c-1.0-4.8-1.4-9.6-1.6-14.6z';
-      const upper = 'M12.6 33.2h19.8l1.6 3.0H11.0z';
-      const base = 'M10.2 36.2h24.6l.8 3.9H9.4z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="r_batt" d={batt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M29.6 9.4h4.4v6.2h-5.0z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_corb" d={corbel} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 11.2, y: 15.6, w: 22.6, h: 3.0 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_twr" d={tower} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.2 18.6h4.2c.2 5.0.6 9.8 1.6 14.6h-4.6c-.6-4.8-.9-9.6-1.2-14.6z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 11.0, y: 33.2, w: 23.0, h: 3.0 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="r_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.4, y: 36.2, w: 26.2, h: 3.9 })}
-          </ClippedShape>
         </g>
       );
     }
@@ -473,63 +364,6 @@ export function renderStyledKnight(p: PieceRenderProps): React.ReactNode {
         </g>
       );
     }
-
-    case 'basic_merida': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const stallion =
-        'M21.4 9.2L19.4 5.4L22.5 8.0L25.4 5.4L26.3 9.0C32.6 10.6 36.0 17.2 34.8 26.6L34.0 34.0H14.2C14.8 29.0 17.5 25.2 21.0 22.0C19.2 24.4 16.0 25.4 13.0 25.0C11.0 24.8 9.9 24.0 10.2 22.8C10.5 22.4 11.1 22.1 11.6 22.0C9.8 22.1 8.5 21.6 8.3 20.1C8.2 18.7 9.6 16.8 11.8 14.8C13.8 12.9 15.2 11.4 16.8 10.2C18.2 9.4 19.8 9.2 21.4 9.2Z';
-      const upper = 'M11.6 34.0h23.4l1.2 2.7H10.4z';
-      const base = 'M10.0 36.7h26.6l.6 3.5H9.4z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="n_body" d={stallion} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.3 9.0C32.6 10.6 36.0 17.2 34.8 26.6L34.0 34.0h-6.4c1.2-9.6.8-17.8-1.3-25.0z" fill={sh} />
-            <path d="M26.4 11.2c3.4 2.4 5.1 7.2 4.7 14.4c-.2 2.4-.5 4.4-.9 6.0" stroke={inner} strokeWidth={p.cutoutSw} fill="none" />
-            <path d="M29.2 13.6c2.2 2.6 3.0 6.6 2.6 11.6" stroke={inner} strokeWidth="0.9" fill="none" opacity="0.82" />
-            <ellipse cx="16.0" cy="14.2" rx="1.45" ry="0.9" transform="rotate(-16 16.0 14.2)" fill={inner} />
-            <ellipse cx="10.4" cy="20.1" rx="0.68" ry="0.9" transform="rotate(20 10.4 20.1)" fill={inner} />
-            <path d="M11.6 22.3c1.6-.1 3.1-.6 4.4-1.4" stroke={inner} strokeWidth={p.cutoutSw} fill="none" />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="n_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 10.4, y: 34.0, w: 25.8, h: 2.7 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="n_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.4, y: 36.7, w: 27.8, h: 3.5 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_cases': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const stallion =
-        'M21.2 9.4l-1.5-3.6 3.2 2.4 2.5-2.2 1.1 3.2c6.2 2.0 9.4 8.2 8.4 17.8l-.6 7.4H14.2c.4-5.0 3.0-8.8 6.8-12.0-1.9 2.2-4.8 3.2-7.8 2.9-1.8-.2-3.0-.8-3.3-1.9-.1-.4.2-.8.7-1.0-1.6.1-3.1-.5-3.2-1.9-.1-1.4 1.2-3.2 3.2-5.2 2.0-2.0 3.6-4.0 5.2-5.9 1.4-1.5 3.1-2.5 5.4-3.0z';
-      const upper = 'M11.6 34.4h23.6l1.0 2.3H10.6z';
-      const base = 'M10.2 36.7h26.4l.6 3.5H9.6z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="n_body" d={stallion} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.5 9.2c6.2 2.0 9.4 8.2 8.4 17.8l-.6 7.4h-6.4c1.2-9.6.8-17.8-1.4-25.2z" fill={sh} />
-            <circle cx="16.2" cy="14.2" r="1.2" fill={inner} />
-            <circle cx="10.4" cy="20.4" r="0.78" fill={inner} />
-            <path d="M11.4 22.6c1.5-.1 2.9-.6 4.2-1.4" stroke={inner} strokeWidth={p.cutoutSw} fill="none" />
-            <path
-              d="M26.6 11.8c4.0 2.6 6.0 8.0 5.4 18.0"
-              stroke={inner}
-              strokeWidth={isWhite ? '1.05' : '1.18'}
-              fill="none"
-              opacity="0.84"
-            />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="n_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 10.6, y: 34.4, w: 25.6, h: 2.3 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="n_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.6, y: 36.7, w: 27.6, h: 3.5 })}
-          </ClippedShape>
-        </g>
-      );
-    }
   }
 }
 
@@ -601,63 +435,6 @@ export function renderStyledBishop(p: PieceRenderProps): React.ReactNode {
           </ClippedShape>
           <ClippedShape uid={uid} part="b_b2" d={ribbon} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
             {plinthRightShade(p, { x: 9.0, y: 34.8, w: 27.0, h: 5.5 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_merida': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const mitre = 'M22.5 7.9C15.8 11.7 14.4 17.8 16.6 22.8h11.8C30.6 17.8 29.2 11.7 22.5 7.9Z';
-      const col = 'M16.0 22.8h13.0c1.0 0 1.2 2.0 0 2.6H16.0c-1.2-.6-1.0-2.6 0-2.6z';
-      const skirt = 'M17.4 25.4h10.2c.4 3.2 1.8 5.6 3.8 7.2H13.6c2.0-1.6 3.4-4.0 3.8-7.2z';
-      const ribbon =
-        'M8.5 36.8c4.2-1.0 9.5.8 14.0-1.8 4.5 2.6 9.8.8 14.0 1.8l-1.4 3.2c-3.8-1.1-8.8-.3-12.6-2.0-3.8 1.7-8.8.9-12.6 2.0z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedCircle uid={uid} part="b_fin" cx={22.5} cy={5.7} r={1.95} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="b_mitre" d={mitre} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M22.5 7.9c3.8 3.8 4.8 9.6 2.8 14.9h3.1C30.6 17.8 29.2 11.7 22.5 7.9Z" fill={sh} />
-            <path d="M25.4 11.5l-5.0 5.0" stroke={inner} strokeWidth="1.45" />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="b_col" d={col} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 15.0, y: 22.8, w: 15.0, h: 2.6 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="b_skirt" d={skirt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M24.8 25.4h2.8c.4 3.2 1.8 5.6 3.8 7.2h-4.6c-1.1-1.8-1.7-4.2-2.0-7.2z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="b_b2" d={ribbon} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 8.5, y: 34.8, w: 28.0, h: 5.5 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_cases': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const mitre = 'M22.5 8.0C16.1 11.6 14.8 17.8 16.8 23.4h11.4C30.2 17.8 28.9 11.6 22.5 8.0Z';
-      const col = 'M15.2 24.8c0-.9 3.1-1.4 7.3-1.4s7.3.5 7.3 1.4-3.1 1.4-7.3 1.4-7.3-.5-7.3-1.4z';
-      const skirt = 'M17.0 26.2c-.3 2.8-1.4 5.4-3.8 8.0h18.6c-2.4-2.6-3.5-5.2-3.8-8.0z';
-      const upper = 'M11.4 34.2h22.2l1.2 2.6H10.2z';
-      const base = 'M9.8 36.8h25.4l.6 3.4H9.2z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedCircle uid={uid} part="b_fin" cx={22.5} cy={5.8} r={2.0} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="b_mitre" d={mitre} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M22.5 8.0c3.6 3.8 4.6 9.6 2.8 15.4h2.9C30.2 17.8 28.9 11.6 22.5 8.0Z" fill={sh} />
-            <path d="M25.4 11.8l-5.0 5.0" stroke={inner} strokeWidth="1.45" />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="b_col" d={col} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 15.2, y: 23.4, w: 14.6, h: 2.8 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="b_skirt" d={skirt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M25.2 26.2h2.8c.3 2.8 1.4 5.4 3.8 8.0h-4.8c-1.0-2.4-1.6-5.0-1.8-8.0z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="b_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 10.2, y: 34.2, w: 24.6, h: 2.6 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="b_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.2, y: 36.8, w: 26.6, h: 3.4 })}
           </ClippedShape>
         </g>
       );
@@ -745,77 +522,6 @@ export function renderStyledQueen(p: PieceRenderProps): React.ReactNode {
         </g>
       );
     }
-
-    case 'basic_merida': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const crown =
-        'M9.4 13.0L14.4 24.4c5.2-1.2 11.0-1.2 16.2 0L35.6 13.0L29.9 19.8L29.1 10.0L24.5 18.8L22.5 8.4L20.5 18.8L15.9 10.0L15.1 19.8Z';
-      const skirt = 'M14.4 24.4c5.2-1.2 11.0-1.2 16.2 0l2.2 10.0H12.2z';
-      const upper = 'M10.4 34.4h24.2l1.2 2.4H9.2z';
-      const base = 'M8.8 36.8h27.4l.7 3.4H8.1z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="q_crown" d={crown} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M29.1 10.0L29.9 19.8L35.6 13.0L30.6 24.4h-5.0l1.6-9.8z" fill={sh} />
-          </ClippedShape>
-          <ClippedCircle uid={uid} part="q_p0" cx={8.8} cy={11.6} r={1.55} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p1" cx={15.3} cy={8.5} r={1.55} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p2" cx={22.5} cy={6.8} r={1.7} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p3" cx={29.7} cy={8.5} r={1.55} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p4" cx={36.2} cy={11.6} r={1.55} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="q_skirt" d={skirt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.2 24.0l4.4.4 2.2 10.0h-5.0l-1.6-10.4z" fill={sh} />
-            <path d="M14.8 27.6c4.9-1.2 10.5-1.2 15.4 0" stroke={inner} strokeWidth={p.cutoutSw} fill="none" />
-            <circle cx="17.8" cy="25.6" r="0.72" fill={inner} />
-            <circle cx="22.5" cy="25.2" r="0.82" fill={inner} />
-            <circle cx="27.2" cy="25.6" r="0.72" fill={inner} />
-            <path d="M13.6 31.8c5.7-1.2 12.1-1.2 17.8 0" stroke={inner} strokeWidth={p.cutoutSw} fill="none" />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="q_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.2, y: 34.4, w: 26.6, h: 2.4 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="q_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 8.1, y: 36.8, w: 28.8, h: 3.4 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_cases': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const crown = 'M10.4 13.2l4.2 10.8h15.8l4.2-10.8-5.4 6.2-1.6-9.2-3.6 8.6-1.5-10.2-1.5 10.2-3.6-8.6-1.6 9.2z';
-      const col = 'M14.0 25.3c0-.95 3.6-1.45 8.5-1.45s8.5.5 8.5 1.45-3.6 1.45-8.5 1.45-8.5-.5-8.5-1.45z';
-      const skirt = 'M15.4 26.8c-.3 2.6-1.3 5.0-3.0 7.4h20.2c-1.7-2.4-2.7-4.8-3.0-7.4z';
-      const upper = 'M10.6 34.2h23.8l1.2 2.6H9.4z';
-      const base = 'M9.2 36.8h26.6l.6 3.4H8.6z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="q_crown" d={crown} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M27.6 10.2l1.6 9.2 5.4-6.2-4.2 10.8h-5.0l1.4-9.8z" fill={sh} />
-          </ClippedShape>
-          <ClippedCircle uid={uid} part="q_p0" cx={9.8} cy={11.8} r={1.5} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p1" cx={16.2} cy={8.8} r={1.5} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p2" cx={22.5} cy={7.1} r={1.65} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p3" cx={28.8} cy={8.8} r={1.5} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedCircle uid={uid} part="q_p4" cx={35.2} cy={11.8} r={1.5} fill={fillRef} stroke={stroke} sw={pearlSw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="q_col" d={col} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 14.0, y: 23.8, w: 17.0, h: 3.0 })}
-            <circle cx="18.0" cy="25.3" r="0.7" fill={inner} />
-            <circle cx="22.5" cy="25.3" r="0.8" fill={inner} />
-            <circle cx="27.0" cy="25.3" r="0.7" fill={inner} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="q_skirt" d={skirt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.2 26.8h3.4c.3 2.6 1.3 5.0 3.0 7.4h-4.8c-.9-2.4-1.4-4.8-1.6-7.4z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="q_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.4, y: 34.2, w: 26.2, h: 2.6 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="q_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 8.6, y: 36.8, w: 27.8, h: 3.4 })}
-          </ClippedShape>
-        </g>
-      );
-    }
   }
 }
 
@@ -894,78 +600,6 @@ export function renderStyledKingBody(p: PieceRenderProps): React.ReactNode {
           </ClippedShape>
           <ClippedShape uid={uid} part="k_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
             {plinthRightShade(p, { x: 10.4, y: 31.6, w: 24.2, h: 7.6 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_merida': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const ped = 'M20.8 11.2h3.4v3.3h-3.4z';
-      const crown =
-        'M22.5 14.4C18.6 11.3 10.4 12.5 10.9 20.5C11.2 23.5 13.4 25.3 15.2 26.5H29.8C31.6 25.3 33.8 23.5 34.1 20.5C34.6 12.5 26.4 11.3 22.5 14.4Z';
-      const skirt = 'M14.4 26.5h16.2l2.6 7.5H11.8z';
-      const upper = 'M10.4 34.0h24.2l1.6 2.7H8.8z';
-      const base = 'M8.6 36.7h27.8l.6 3.5H8.0z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="k_ped" d={ped} fill={fillRef} stroke={stroke} sw={pedSw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="k_crown" d={crown} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M27.6 12.8C31.2 13.2 34.4 15.2 34.1 20.5C33.8 23.5 31.6 25.3 29.8 26.5h-4.6c1.8-3.0 3.0-8.2 2.4-13.7z" fill={sh} />
-            <path d="M22.5 14.7v11.6" stroke={inner} strokeWidth={p.cutoutSw} />
-            <path
-              d="M16.4 26.1c-1.7-4.5-0.9-9.6 3.1-10.6M28.6 26.1c1.7-4.5 0.9-9.6-3.1-10.6"
-              stroke={inner}
-              strokeWidth={p.cutoutSw}
-              fill="none"
-            />
-            <path d="M15.4 25.1c4.5-1.3 9.7-1.3 14.2 0" stroke={inner} strokeWidth="0.95" fill="none" />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="k_skirt" d={skirt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.2 26.5h4.4l2.6 7.5h-5.0l-2.0-7.5z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="k_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 8.8, y: 34.0, w: 27.4, h: 2.7 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="k_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 8.0, y: 36.7, w: 29.0, h: 3.5 })}
-          </ClippedShape>
-        </g>
-      );
-    }
-
-    case 'basic_cases': {
-      const sh = isWhite ? 'rgba(120, 110, 88, 0.14)' : 'rgba(8, 10, 16, 0.28)';
-      const ped = 'M20.6 11.4h3.8v2.8h-3.8z';
-      const crown =
-        'M22.5 14.2C18.0 11.4 10.2 12.6 10.9 20.0c.5 3.2 2.4 5.0 4.4 6.0h14.4c2.0-1.0 3.9-2.8 4.4-6.0.7-7.4-7.1-8.6-11.6-5.8z';
-      const col = 'M14.0 27.2c0-.95 3.6-1.45 8.5-1.45s8.5.5 8.5 1.45-3.6 1.45-8.5 1.45-8.5-.5-8.5-1.45z';
-      const skirt = 'M15.2 28.6c-.3 2.0-1.2 3.8-2.8 5.6h20.2c-1.6-1.8-2.5-3.6-2.8-5.6z';
-      const upper = 'M10.4 34.2h24.2l1.2 2.6H9.2z';
-      const base = 'M9.0 36.8h27.0l.6 3.4H8.4z';
-      return (
-        <g strokeLinejoin={join} strokeLinecap={cap}>
-          <ClippedShape uid={uid} part="k_ped" d={ped} fill={fillRef} stroke={stroke} sw={pedSw} join={join} cap={cap} />
-          <ClippedShape uid={uid} part="k_crown" d={crown} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M27.4 12.8c3.8.4 7.2 2.4 6.7 7.2-.5 3.2-2.4 5.0-4.4 6.0h-4.4c1.8-2.8 2.8-8.0 2.1-13.2z" fill={sh} />
-            <path
-              d="M16.4 25.6c-2.0-4.0-1.0-8.6 3.0-9.8M28.6 25.6c2.0-4.0 1.0-8.6-3.0-9.8M22.5 14.4v11.4"
-              stroke={inner}
-              strokeWidth={p.cutoutSw}
-              fill="none"
-            />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="k_col" d={col} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 14.0, y: 25.75, w: 17.0, h: 2.9 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="k_skirt" d={skirt} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            <path d="M26.2 28.6h3.6c.3 2.0 1.2 3.8 2.8 5.6h-4.6c-.9-1.8-1.5-3.6-1.8-5.6z" fill={sh} />
-          </ClippedShape>
-          <ClippedShape uid={uid} part="k_b1" d={upper} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 9.2, y: 34.2, w: 26.6, h: 2.6 })}
-          </ClippedShape>
-          <ClippedShape uid={uid} part="k_b2" d={base} fill={fillRef} stroke={stroke} sw={sw} join={join} cap={cap}>
-            {plinthRightShade(p, { x: 8.4, y: 36.8, w: 28.2, h: 3.4 })}
           </ClippedShape>
         </g>
       );

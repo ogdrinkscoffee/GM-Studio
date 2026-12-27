@@ -237,11 +237,11 @@ test('15 classic + 16 signature boards, 10 app themes (dark & light), and 5 Basi
     }
   }
 
-  // All 3 Basic Classic styles use frameless classic board; every Signature piece style has a framed signature board
-  assert.equal(BASIC_CLASSIC_PIECE_SETS.length, 3, 'Should have 3 Basic Classic piece styles');
+  // Basic Classic style uses frameless classic board; every Signature piece style has a framed signature board
+  assert.equal(BASIC_CLASSIC_PIECE_SETS.length, 1, 'Should have 1 Basic Classic piece style');
   assert.deepEqual(
     BASIC_CLASSIC_PIECE_SETS.map(p => p.id),
-    ['basic_cburnett', 'basic_merida', 'basic_cases']
+    ['basic_cburnett']
   );
   assert.equal(BASIC_CLASSIC_PIECE_SETS[0].name, 'Cburnett');
   assert.equal(SIGNATURE_PIECE_SETS.length, 16, 'Should have 16 Signature piece styles');
@@ -284,14 +284,22 @@ test('15 classic + 16 signature boards, 10 app themes (dark & light), and 5 Basi
   assert.equal(replaced.appTheme, 'coral_reef');
   assert.equal(replaced.colorMode, 'light');
 
-  // Verify 3 Basic + 16 Signature Piece Sets (19 total)
-  assert.equal(ALL_15_PIECE_SETS.length, 19, 'Should have 3 Basic + 16 Signature piece styles');
+  // Verify 1 Basic + 16 Signature Piece Sets (17 total)
+  assert.equal(ALL_15_PIECE_SETS.length, 17, 'Should have 1 Basic + 16 Signature piece styles');
   const pieceIds = new Set(ALL_15_PIECE_SETS.map(p => p.id));
-  assert.equal(pieceIds.size, 19, 'All 19 piece set IDs must be unique');
+  assert.equal(pieceIds.size, 17, 'All 17 piece set IDs must be unique');
   for (const p of ALL_15_PIECE_SETS) {
     assert.ok(p.name && p.tagline && p.tagline.length > 0);
     assert.ok(p.icon && p.icon.length > 0);
   }
+  const migratedMerida = normalizeThemeSettings({
+    pieceSet: 'basic_merida'
+  } as unknown as Partial<import('../types/chess').UserSettings>);
+  assert.equal(migratedMerida.pieceSet, 'basic_cburnett');
+  const migratedCases = normalizeThemeSettings({
+    pieceSet: 'basic_cases'
+  } as unknown as Partial<import('../types/chess').UserSettings>);
+  assert.equal(migratedCases.pieceSet, 'basic_cburnett');
 });
 
 test('Chaturanga variant is properly configured in CHESS_VARIANTS', () => {

@@ -243,7 +243,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
   const [showCustomTime, setShowCustomTime] = useState<boolean>(false);
   const [customMinutesInput, setCustomMinutesInput] = useState<number>(7);
   const [customIncInput, setCustomIncInput] = useState<number>(3);
-  const [timeControlName, setTimeControlName] = useState<string>('Rapid 10+0');
+  const [timeControlName, setTimeControlName] = useState<string>('Rapid 10 + 0');
   const [initialTimeSec, setInitialTimeSec] = useState<number>(600);
   const [incrementSec, setIncrementSec] = useState<number>(0);
 
@@ -1070,7 +1070,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
     setIsTimeless(false);
     setInitialTimeSec(secs);
     setIncrementSec(inc);
-    setTimeControlName(`Custom ${mins}+${inc}`);
+    setTimeControlName(`Custom ${mins} + ${inc}`);
     setWhiteTime(secs);
     setBlackTime(secs);
     setClockRunning(false);

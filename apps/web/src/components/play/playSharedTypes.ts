@@ -30,13 +30,13 @@ export interface TimePreset {
 }
 
 export const TIME_PRESETS: TimePreset[] = [
-  { id: 'bullet_1_0', label: 'Bullet 1+0', seconds: 60, increment: 0 },
-  { id: 'bullet_2_1', label: 'Bullet 2+1', seconds: 120, increment: 1 },
-  { id: 'blitz_3_0', label: 'Blitz 3+0', seconds: 180, increment: 0 },
-  { id: 'blitz_3_2', label: 'Blitz 3+2', seconds: 180, increment: 2 },
-  { id: 'blitz_5_0', label: 'Blitz 5+0', seconds: 300, increment: 0 },
-  { id: 'rapid_10_0', label: 'Rapid 10+0', seconds: 600, increment: 0 },
-  { id: 'rapid_15_10', label: 'Rapid 15+10', seconds: 900, increment: 10 },
+  { id: 'bullet_1_0', label: 'Bullet 1 + 0', seconds: 60, increment: 0 },
+  { id: 'bullet_2_1', label: 'Bullet 2 + 1', seconds: 120, increment: 1 },
+  { id: 'blitz_3_0', label: 'Blitz 3 + 0', seconds: 180, increment: 0 },
+  { id: 'blitz_3_2', label: 'Blitz 3 + 2', seconds: 180, increment: 2 },
+  { id: 'blitz_5_0', label: 'Blitz 5 + 0', seconds: 300, increment: 0 },
+  { id: 'rapid_10_0', label: 'Rapid 10 + 0', seconds: 600, increment: 0 },
+  { id: 'rapid_15_10', label: 'Rapid 15 + 10', seconds: 900, increment: 10 },
   { id: 'timeless', label: '∞ Timeless', seconds: 0, increment: 0, unlimited: true }
 ];
 

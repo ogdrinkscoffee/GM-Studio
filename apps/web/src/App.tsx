@@ -6,7 +6,6 @@ import {
   UserSettings,
   VariantId,
   CustomVariantConfig,
-  AppThemeId,
   OpponentMode,
   CoachId
 } from './types/chess';
@@ -181,7 +180,7 @@ const SEED_MATCHES: GameHistoryItem[] = [
     playerColor: 'w',
     opponentName: 'Viktor (Intermediate)',
     opponentElo: 1400,
-    timeControl: 'Rapid 10+0',
+    timeControl: 'Rapid 10 + 0',
     result: '1-0',
     reason: 'checkmate',
     movesCount: 28,
@@ -225,7 +224,7 @@ const SEED_MATCHES: GameHistoryItem[] = [
     playerColor: 'b',
     opponentName: 'Elena (Club Player)',
     opponentElo: 900,
-    timeControl: 'Blitz 5+0',
+    timeControl: 'Blitz 5 + 0',
     result: '0-1',
     reason: 'variant_goal',
     movesCount: 16,
@@ -350,7 +349,6 @@ export default function App() {
     profile.settings.appTheme || 'studio_charcoal',
     profile.settings.colorMode || 'dark'
   );
-  const isLightMode = currentAppTheme.mode === 'light';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1041,7 +1039,6 @@ export default function App() {
     profile,
     matches,
     currentAppTheme,
-    isLightMode,
     displayHeaderRapidElo,
     isOnline,
     achievementStatuses,
@@ -1066,8 +1063,6 @@ export default function App() {
     onCloseLegalModal: () => setIsLegalModalOpen(false),
     authUser,
     publicProfile,
-    defaultSettings: DEFAULT_SETTINGS,
-    seedProfile: SEED_PROFILE,
     isAuthModalOpen,
     authModalFocusDelete,
     onOpenAuthModal: (focusDelete = false) => {
@@ -1100,16 +1095,6 @@ export default function App() {
     onUpdatePuzzleElo: handleUpdatePuzzleElo,
     onUpdateSettings: newSettings =>
       setProfile(prev => ({ ...prev, settings: newSettings })),
-    onToggleColorMode: () =>
-      setProfile(prev => ({
-        ...prev,
-        settings: { ...prev.settings, colorMode: isLightMode ? 'dark' : 'light' }
-      })),
-    onSelectAppTheme: (newTheme: AppThemeId) =>
-      setProfile(prev => ({
-        ...prev,
-        settings: { ...prev.settings, appTheme: newTheme }
-      })),
     onToggleShortcutSetting: (key, value) =>
       setProfile(prev => ({
         ...prev,

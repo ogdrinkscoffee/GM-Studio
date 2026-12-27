@@ -1054,7 +1054,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {game.opponentName} ({game.opponentElo})
                       </td>
                       <td className="py-3 px-3 font-mono tabular-nums" style={{ color: currentTheme.textMutedHex }}>
-                        {game.timeControl}
+                        {String(game.timeControl || '').replace(/(\d+)\+(\d+)/g, '$1 + $2')}
                       </td>
                       <td className="py-3 px-3 font-mono font-bold tabular-nums" style={{ color: resultColor }}>
                         {game.result}

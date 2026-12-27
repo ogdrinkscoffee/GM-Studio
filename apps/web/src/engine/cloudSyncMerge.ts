@@ -691,7 +691,7 @@ export function buildFirestoreGameRecordPayload(
     playerColor: game.playerColor === 'b' ? 'b' : 'w',
     opponentName: String(game.opponentName || 'Opponent').slice(0, 64),
     opponentElo: Math.max(100, Math.min(4000, Math.round(Number(game.opponentElo || 1200)))),
-    timeControl: String(game.timeControl || 'Rapid 10+0').slice(0, 48),
+    timeControl: String(game.timeControl || 'Rapid 10 + 0').slice(0, 48),
     result: game.result || '*',
     reason: normalizeFirestoreGameReason(game.reason, game.result),
     movesCount: Math.max(0, Math.min(1000, Math.round(Number(game.movesCount || 0)))),

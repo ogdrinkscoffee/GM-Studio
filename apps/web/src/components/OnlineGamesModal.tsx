@@ -264,7 +264,7 @@ export const OnlineGamesModal: React.FC<OnlineGamesModalProps> = ({ isOpen, user
                         {p ? `${p.white} (${p.whiteElo || '?'}) vs ${p.black} (${p.blackElo || '?'})` : 'Unsupported game format'}
                       </span>
                       <span className="block text-[10px] font-mono tabular-nums" style={{ color: theme.textMutedHex }}>
-                        {p ? `${p.date} · ${p.timeControl} · ${Math.ceil(p.moves.length / 2)} moves` : game.parseError}
+                        {p ? `${p.date} · ${String(p.timeControl || '').replace(/(\d+)\+(\d+)/g, '$1 + $2')} · ${Math.ceil(p.moves.length / 2)} moves` : game.parseError}
                       </span>
                     </span>
                     <span className="font-mono text-xs font-bold shrink-0" style={{ color: active ? theme.accentHex : theme.textMutedHex }}>

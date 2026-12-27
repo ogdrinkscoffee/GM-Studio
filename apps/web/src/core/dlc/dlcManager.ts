@@ -174,12 +174,38 @@ export type DlcListener = (snapshot: {
   totalInstalledBytes: number;
 }) => void;
 
+export const BUNDLED_LOCAL_PATH_PREFIX = 'bundled:';
+
+export function isBundledDlcRecord(rec: Pick<DlcPackRecord, 'localPath'> | undefined): boolean {
+  return Boolean(rec?.localPath?.startsWith(BUNDLED_LOCAL_PATH_PREFIX));
+}
+
+async function defaultProbeBundledAsset(pack: DlcManifestPack): Promise<boolean> {
+  if (pack.id !== 'book_full') return false;
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
+  try {
+    const res = await fetch('/books/book.bin', { method: 'HEAD', cache: 'no-store' });
+    if (!res.ok) return false;
+    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (contentType.includes('text/html')) return false;
+    const lenHeader = res.headers.get('content-length');
+    if (lenHeader) {
+      const len = Number(lenHeader);
+      if (Number.isFinite(len) && len < 1_000_000) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class DlcManager {
   private manifest: DlcManifest;
   private records: Record<DlcPackId, DlcPackRecord>;
   private storage: DlcStorageDriver;
   private platform: DlcPlatformDriver;
   private subsystemStore: SubsystemStore;
+  private probeBundledAsset: (pack: DlcManifestPack) => Promise<boolean>;
   private listeners = new Set<DlcListener>();
   private activeControllers = new Map<DlcPackId, AbortController>();
   private pauseRequested = new Set<DlcPackId>();
@@ -189,11 +215,13 @@ export class DlcManager {
     storage?: DlcStorageDriver;
     platform?: DlcPlatformDriver;
     subsystemStore?: SubsystemStore;
+    probeBundledAsset?: (pack: DlcManifestPack) => Promise<boolean>;
   } = {}) {
     this.manifest = options.manifest ?? DEFAULT_DLC_MANIFEST;
     this.storage = options.storage ?? createBrowserDlcStorageDriver();
     this.platform = options.platform ?? createBrowserUnsupportedPlatformDriver();
     this.subsystemStore = options.subsystemStore ?? studioSubsystemStore;
+    this.probeBundledAsset = options.probeBundledAsset ?? defaultProbeBundledAsset;
     this.records = this.buildInitialRecords(this.manifest);
   }
 
@@ -224,7 +252,8 @@ export class DlcManager {
   getTotalInstalledBytes(): number {
     let total = 0;
     for (const pack of this.manifest.packs) {
-      if (this.records[pack.id]?.state === 'READY') {
+      const rec = this.records[pack.id];
+      if (rec?.state === 'READY' && !isBundledDlcRecord(rec)) {
         total += pack.installedBytes;
       }
     }
@@ -313,6 +342,7 @@ export class DlcManager {
 
   async hydrate(): Promise<void> {
     const saved = await this.storage.loadRecords();
+    let cleanedStaleError = false;
     if (saved) {
       for (const pack of this.manifest.packs) {
         const rec = saved[pack.id];
@@ -327,21 +357,59 @@ export class DlcManager {
             retryable: true
           };
         } else if (rec.state === 'READY') {
-          const stillThere = await this.platform.existsInstalled(pack);
-          if (stillThere) {
-            this.records[pack.id] = rec;
+          if (isBundledDlcRecord(rec)) {
+            const bundledOk = await this.probeBundledAsset(pack);
+            this.records[pack.id] = bundledOk ? rec : createDefaultRecord(pack);
           } else {
-            this.records[pack.id] = {
-              ...rec,
-              state: 'DEGRADED',
-              errorCode: 'DLC_FILE_MISSING',
-              errorMessage: 'Installed pack file is missing on disk. Re-download or purge.',
-              retryable: true
-            };
+            const stillThere = await this.platform.existsInstalled(pack);
+            if (stillThere) {
+              this.records[pack.id] = rec;
+            } else {
+              this.records[pack.id] = {
+                ...rec,
+                state: 'DEGRADED',
+                errorCode: 'DLC_FILE_MISSING',
+                errorMessage: 'Installed pack file is missing on disk. Re-download or purge.',
+                retryable: true
+              };
+            }
           }
+        } else if (rec.state === 'ERROR' && !rec.localPath) {
+          this.records[pack.id] = createDefaultRecord(pack);
+          this.syncSubsystemStore(pack.id);
+          cleanedStaleError = true;
         } else {
           this.records[pack.id] = rec;
         }
+      }
+    }
+    if (cleanedStaleError) {
+      await this.storage.saveRecords(this.records);
+    }
+
+    // Detect Base-bundled assets (e.g., Android assets/books/book.bin) so they report READY automatically.
+    for (const pack of this.manifest.packs) {
+      if (this.records[pack.id]?.state === 'READY') continue;
+      if (this.activeControllers.has(pack.id)) continue;
+      const bundledPresent = await this.probeBundledAsset(pack);
+      if (bundledPresent) {
+        this.records[pack.id] = {
+          ...this.records[pack.id],
+          state: 'READY',
+          installedVersion: pack.version,
+          installedSha256: null,
+          bytesDownloaded: pack.installedBytes,
+          totalBytes: pack.compressedBytes,
+          progress: 1,
+          localPath: `${BUNDLED_LOCAL_PATH_PREFIX}/books/book.bin`,
+          lastVerifiedAt: Date.now(),
+          updatedAt: Date.now(),
+          errorCode: null,
+          errorMessage: null,
+          retryable: false,
+          resumeSupported: false
+        };
+        this.syncSubsystemStore(pack.id);
       }
     }
     this.emit();
@@ -355,9 +423,17 @@ export class DlcManager {
     this.manifest = check.manifest;
     const next = this.buildInitialRecords(check.manifest);
     for (const pack of check.manifest.packs) {
-      if (this.records[pack.id]) {
-        next[pack.id] = this.records[pack.id];
-      }
+      const existing = this.records[pack.id];
+      if (!existing) continue;
+      const isBusy = existing.state === 'DOWNLOADING' || existing.state === 'VERIFYING';
+      next[pack.id] = {
+        ...existing,
+        totalBytes: isBusy ? existing.totalBytes : pack.compressedBytes,
+        retryable:
+          existing.state === 'READY'
+            ? existing.retryable
+            : Boolean(pack.url && pack.sha256 !== PENDING_SHA256_SENTINEL)
+      };
     }
     this.records = next;
     this.emit();
@@ -566,6 +642,30 @@ export class DlcManager {
     const pack = this.getPack(id);
     if (!pack) throw new Error(`Unknown DLC pack id: "${id}".`);
 
+    if (isBundledDlcRecord(this.records[id])) {
+      const present = await this.probeBundledAsset(pack);
+      if (present) {
+        this.records[id] = {
+          ...this.records[id],
+          state: 'READY',
+          lastVerifiedAt: Date.now(),
+          errorCode: null,
+          errorMessage: null
+        };
+      } else {
+        this.records[id] = {
+          ...this.records[id],
+          state: 'DEGRADED',
+          localPath: null,
+          errorCode: 'DLC_FILE_MISSING',
+          errorMessage: 'Bundled pack asset could not be reached.',
+          retryable: Boolean(pack.url && isValidSha256Hex(pack.sha256))
+        };
+      }
+      await this.persistAndSync(id);
+      return this.getRecord(id);
+    }
+
     const exists = await this.platform.existsInstalled(pack);
     if (!exists) {
       this.records[id] = {
@@ -586,24 +686,34 @@ export class DlcManager {
     await this.persistAndSync(id);
 
     try {
-      const actualSha = await this.platform.hashFile('installed', pack);
-      if (!isValidSha256Hex(pack.sha256) || !constantTimeHexEqual(actualSha, pack.sha256)) {
-        this.records[id] = {
-          ...this.records[id],
-          state: 'DEGRADED',
-          errorCode: 'DLC_CHECKSUM_MISMATCH',
-          errorMessage: `Verification failed (${actualSha.slice(0, 12)}…). Reinstall or purge.`,
-          retryable: true
-        };
-      } else {
+      if (pack.targetFilename.endsWith('/')) {
         this.records[id] = {
           ...this.records[id],
           state: 'READY',
-          installedSha256: actualSha.toLowerCase(),
           lastVerifiedAt: Date.now(),
           errorCode: null,
           errorMessage: null
         };
+      } else {
+        const actualSha = await this.platform.hashFile('installed', pack);
+        if (!isValidSha256Hex(pack.sha256) || !constantTimeHexEqual(actualSha, pack.sha256)) {
+          this.records[id] = {
+            ...this.records[id],
+            state: 'DEGRADED',
+            errorCode: 'DLC_CHECKSUM_MISMATCH',
+            errorMessage: `Verification failed (${actualSha.slice(0, 12)}…). Reinstall or purge.`,
+            retryable: true
+          };
+        } else {
+          this.records[id] = {
+            ...this.records[id],
+            state: 'READY',
+            installedSha256: actualSha.toLowerCase(),
+            lastVerifiedAt: Date.now(),
+            errorCode: null,
+            errorMessage: null
+          };
+        }
       }
     } catch (err) {
       this.records[id] = {

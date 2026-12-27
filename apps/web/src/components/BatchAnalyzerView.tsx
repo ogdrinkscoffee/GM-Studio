@@ -64,7 +64,7 @@ function parsePgnGame(pgnText: string, index: number): GameHistoryItem | null {
       playerColor: 'w',
       opponentName: headers.Black || headers.White || `PGN Game #${index + 1}`,
       opponentElo: Number(headers.BlackElo || headers.WhiteElo || 1500) || 1500,
-      timeControl: headers.TimeControl || 'Rapid 10+0',
+      timeControl: (headers.TimeControl || 'Rapid 10 + 0').replace(/(\d+)\+(\d+)/g, '$1 + $2'),
       result,
       reason: result === '1/2-1/2' ? 'stalemate' : 'checkmate',
       movesCount: Math.ceil(hist.length / 2),

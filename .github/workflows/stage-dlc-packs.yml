@@ -2,6 +2,12 @@ name: Stage & Publish Optional DLC Packs (dlc-latest)
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/stage-dlc-packs.yml'
+      - 'scripts/build-lichess-puzzle-db.py'
+      - 'scripts/stream-zst-to-stdout.mjs'
     tags:
       - 'dlc-*'
   workflow_dispatch:
@@ -35,11 +41,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install compression tools (unzip, zstd)
+      - name: Install compression & mirror tools (unzip, zstd, wget)
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq unzip zstd
+          sudo apt-get install -y -qq unzip zstd wget
 
       - name: Stage & verify book_full (Polyglot book.bin, ODbL-1.0)
         run: |
@@ -93,6 +99,40 @@ jobs:
           rm -f "$SQLITE_PATH"
           ls -lh dlc-artifacts/lichess_puzzles.sqlite.zst
 
+      - name: Stage 3-4-5 Syzygy endgame tablebases (.tar.zst)
+        run: |
+          set -euo pipefail
+          TB_DIR="${RUNNER_TEMP}/syzygy-345"
+          rm -rf "$TB_DIR"
+          mkdir -p "$TB_DIR"
+          if ! wget --mirror --no-parent --no-directories --level=1 \
+            --timeout=15 --tries=1 \
+            --accept="*.rtbw,*.rtbz" -e robots=off -q --show-progress \
+            -P "$TB_DIR" "https://tablebase.sesse.net/syzygy/3-4-5/"; then
+            rm -rf "$TB_DIR"/*
+            wget --mirror --no-parent --no-directories --level=1 \
+              --timeout=30 --tries=3 \
+              --accept="*.rtbw,*.rtbz" -e robots=off -q --show-progress \
+              -P "$TB_DIR" "http://tablebase.sesse.net/syzygy/3-4-5/"
+          fi
+          rm -f "$TB_DIR"/index.html*
+          TB_COUNT="$(find "$TB_DIR" -maxdepth 1 -type f \( -name '*.rtbw' -o -name '*.rtbz' \) | wc -l | tr -d ' ')"
+          echo "Downloaded Syzygy 3-4-5 files: ${TB_COUNT}"
+          if [ "$TB_COUNT" -lt 280 ]; then
+            echo "::error::Expected ~290 Syzygy 3-4-5 files, found only ${TB_COUNT}."
+            exit 1
+          fi
+          TB_INSTALLED_BYTES="$(find "$TB_DIR" -maxdepth 1 -type f \( -name '*.rtbw' -o -name '*.rtbz' \) -printf '%s\n' | awk '{s+=$1} END {print s}')"
+          echo "SYZYGY_INSTALLED_BYTES=${TB_INSTALLED_BYTES}" >> "$GITHUB_ENV"
+          (
+            cd "$TB_DIR"
+            tar --format=ustar -cf - $(ls -1 *.rtbw *.rtbz | LC_ALL=C sort) \
+              | zstd -3 --threads=0 -f -o "${GITHUB_WORKSPACE}/dlc-artifacts/syzygy-345.tar.zst"
+          )
+          zstd -t dlc-artifacts/syzygy-345.tar.zst
+          rm -rf "$TB_DIR"
+          ls -lh dlc-artifacts/syzygy-345.tar.zst
+
       - name: Generate finalized dlc-manifest.json with exact SHA-256 digests
         env:
           GITHUB_REPO: ${{ github.repository }}
@@ -119,6 +159,8 @@ jobs:
           maia_bytes, maia_sha = file_stats("dlc-artifacts/maia3-79m.onnx")
           puz_comp_bytes, puz_sha = file_stats("dlc-artifacts/lichess_puzzles.sqlite.zst")
           puz_installed_bytes = int(os.environ["PUZZLES_INSTALLED_BYTES"])
+          tb_comp_bytes, tb_sha = file_stats("dlc-artifacts/syzygy-345.tar.zst")
+          tb_installed_bytes = int(os.environ["SYZYGY_INSTALLED_BYTES"])
 
           manifest = {
               "schemaVersion": 1,
@@ -172,28 +214,45 @@ jobs:
                   },
                   {
                       "id": "tablebases_opt",
-                      "name": "Endgame Tablebases (Optional)",
-                      "description": "Multi-GB Syzygy endgame tablebases. Disabled placeholder until a release manifest URL and checksum are published.",
-                      "version": "0.0.0",
-                      "url": None,
-                      "sha256": "PENDING_CI_GENERATION",
-                      "compressedBytes": 0,
-                      "installedBytes": 0,
-                      "format": "zip",
+                      "name": "Endgame Tablebases (3-4-5 Syzygy)",
+                      "description": "Complete 3-4-5 piece Syzygy WDL + DTZ endgame tablebases (290 files). Exact optimal endgame play offline.",
+                      "version": "1.0.0",
+                      "url": f"{base_url}/syzygy-345.tar.zst",
+                      "sha256": tb_sha,
+                      "compressedBytes": tb_comp_bytes,
+                      "installedBytes": tb_installed_bytes,
+                      "format": "tar.zst",
                       "targetFilename": "syzygy/",
-                      "license": "CUSTOM",
+                      "license": "CC0-1.0",
                       "minAppVersion": "1.0.0",
                       "requiredSubsystem": "endgameTablebase",
-                      "optionalPlaceholder": True
+                      "optionalPlaceholder": False
                   }
               ]
           }
 
+          manifest_json = json.dumps(manifest, indent=2)
           with open("dlc-artifacts/dlc-manifest.json", "w", encoding="utf-8") as f:
-              json.dump(manifest, f, indent=2)
-              f.write("\n")
+              f.write(manifest_json + "\n")
 
-          print(json.dumps(manifest, indent=2))
+          release_body = (
+              "Optional offline DLC packs for Grandmaster Studio Base installs (Android APK & Windows Tauri .exe).\n"
+              "These files are intentionally excluded from Base installers.\n"
+              "- `book_full`: `book.bin` (ODbL-1.0)\n"
+              "- `maia3_79m`: `maia3-79m.onnx` (AGPL-3.0)\n"
+              "- `puzzles_full`: `lichess_puzzles.sqlite.zst` (CC0-1.0, full 6.2M+ pre-indexed SQLite)\n"
+              "- `tablebases_opt`: `syzygy-345.tar.zst` (CC0-1.0, 3-4-5 piece Syzygy WDL+DTZ)\n"
+              "- `dlc-manifest.json`: SHA-256 verified manifest\n\n"
+              "<!-- DLC_MANIFEST_START -->\n"
+              "```json\n"
+              + manifest_json
+              + "\n```\n"
+              "<!-- DLC_MANIFEST_END -->\n"
+          )
+          with open("dlc-artifacts/release-body.md", "w", encoding="utf-8") as f:
+              f.write(release_body)
+
+          print(manifest_json)
           PY
 
       - name: Publish DLC packs & manifest to GitHub Releases tag dlc-latest
@@ -205,17 +264,12 @@ jobs:
           tag_name: dlc-latest
           target_commitish: ${{ github.sha }}
           name: Grandmaster Studio Optional DLC Packs (dlc-latest)
-          body: |
-            Optional offline DLC packs for Grandmaster Studio Base installs (Android APK & Windows Tauri .exe).
-            These files are intentionally excluded from Base installers.
-            - `book_full`: `book.bin` (ODbL-1.0)
-            - `maia3_79m`: `maia3-79m.onnx` (AGPL-3.0)
-            - `puzzles_full`: `lichess_puzzles.sqlite.zst` (CC0-1.0, full 6.2M+ pre-indexed SQLite)
-            - `dlc-manifest.json`: SHA-256 verified manifest
+          body_path: dlc-artifacts/release-body.md
           make_latest: 'false'
           overwrite_files: true
           files: |
             dlc-artifacts/book.bin
             dlc-artifacts/maia3-79m.onnx
             dlc-artifacts/lichess_puzzles.sqlite.zst
+            dlc-artifacts/syzygy-345.tar.zst
             dlc-artifacts/dlc-manifest.json
