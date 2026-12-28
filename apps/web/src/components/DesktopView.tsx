@@ -356,7 +356,7 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
           </button>
         </div>
 
-        <div data-gm-shell-enter>
+        <div data-gm-shell-enter className="hidden min-[1200px]:block">
           <GlobalSearch
             fullWidth
             popoverPlacement="palette"
@@ -677,17 +677,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
             <BrandLogo size={38} roundedClassName="rounded-xl" />
           </button>
 
-          <GlobalSearch
-            iconOnly
-            fullWidth
-            popoverPlacement="palette"
-            matches={matches}
-            onSelectGame={onRunGameReview}
-            onSelectVariant={onSelectVariantToPlay}
-            onSelectCustomVariant={onPlayCustomInArena}
-            onExecuteHelpAction={onGlobalHelpAction}
-          />
-
           <nav className="flex flex-col gap-1 w-full" aria-label="Tablet primary navigation">
             {PRIMARY_NAV_ITEMS.map(item => {
               const isActive = activeTab === item.id;
@@ -823,16 +812,6 @@ const DesktopViewInner: React.FC<DesktopViewInnerProps> = ({
             </button>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <GlobalSearch
-                iconOnly
-                popoverPlacement="palette"
-                matches={matches}
-                onSelectGame={onRunGameReview}
-                onSelectVariant={onSelectVariantToPlay}
-                onSelectCustomVariant={onPlayCustomInArena}
-                onExecuteHelpAction={onGlobalHelpAction}
-              />
-
               <button
                 type="button"
                 onClick={() => onOpenAuthModal()}

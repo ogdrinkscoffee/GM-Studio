@@ -138,6 +138,7 @@ export const GameReviewView: React.FC<GameReviewViewProps> = ({
     isTablet: isTabletViewport,
     isTabletLandscape
   } = useViewportInfo();
+  const [reviewSheet, setReviewSheet] = useState<'none' | 'summary' | 'coach' | 'moves'>('none');
   const reviewDesktopOffset = 340;
   const configuredBoardPx = getBoardMaxWidthPx(appSettings.boardSize);
   const boardPlateMaxWidth = isPhoneViewport

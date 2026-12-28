@@ -125,6 +125,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     isTablet: isTabletViewport,
     isTabletLandscape
   } = useViewportInfo();
+  const configuredBoardPx = getBoardMaxWidthPx(settings.boardSize);
+  const coursePlateMaxWidth = isPhoneViewport
+    ? '100%'
+    : isTabletViewport
+    ? `${configuredBoardPx}px`
+    : `min(100%, min(${configuredBoardPx}px, max(240px, calc(100dvh - 220px))))`;
   const [courseSheet, setCourseSheet] = useState<'none' | 'chapters' | 'mode' | 'lesson'>('none');
   const [progress, setProgress] = useState<CoursesProgressMap>(() => loadCoursesProgress());
   const [categoryFilter, setCategoryFilter] = useState<CourseFilter>('All');
