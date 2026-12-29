@@ -21,8 +21,6 @@ import {
   Crosshair,
   Cpu,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   ChevronRight
 } from 'lucide-react';
 import { UserProfile, GameHistoryItem } from '../types/chess';
@@ -54,8 +52,6 @@ import { useMagneticGroup, useSpatialEntrance, useSpatialMotion } from '../hooks
 import { useViewportInfo } from '../hooks/useViewportTier';
 import { TiltCard } from './ui/TiltCard';
 import { CountUp } from './ui/CountUp';
-
-const HOME_TOOLS_EXPANDED_KEY = 'gm_home_tools_expanded';
 
 interface HomeViewProps {
   profile: UserProfile;
@@ -93,10 +89,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onChallengeAdaptiveBot
 }) => {
   const { theme, pieceSet, settings } = useAppTheme();
+  const isDark = theme.mode === 'dark';
   const boardTheme = resolveBoardTheme(settings);
   const motion = useSpatialMotion(Boolean(settings.batterySaver));
   const entranceRef = useSpatialEntrance<HTMLDivElement>({ disabled: !motion });
   useMagneticGroup(entranceRef, !motion, settings.motionPreset === 'full' ? 6 : 4);
+  const resolveInk = (hex: string) =>
+    isDark ? hex : `color-mix(in srgb, ${hex} 78%, #0f172a)`;
+  const primaryBlueGradient = `linear-gradient(135deg, color-mix(in srgb, ${theme.accentHex} 92%, #7ea6f2) 0%, ${theme.accentHex} 48%, color-mix(in srgb, ${theme.accentHex} 76%, #172554) 100%)`;
+  const primaryBlueBorder = `color-mix(in srgb, ${theme.accentHex} 68%, #ffffff)`;
   const [dailyPuzzle, setDailyPuzzle] = useState(
     () => readCachedDailyPuzzleFromStorage() ?? DEFAULT_DAILY_PUZZLE
   );
@@ -170,31 +171,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [dailyPuzzle]);
 
   const { isPhone } = useViewportInfo();
-  const [toolsExpanded, setToolsExpanded] = useState<boolean>(() => {
-    if (typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem(HOME_TOOLS_EXPANDED_KEY);
-      if (saved === 'true') return true;
-      if (saved === 'false') return false;
-    }
-    if (typeof window !== 'undefined') {
-      return window.innerWidth >= 768;
-    }
-    return !isPhone;
-  });
-
-  const toggleToolsExpanded = () => {
-    setToolsExpanded(prev => {
-      const next = !prev;
-      if (typeof localStorage !== 'undefined') {
-        try {
-          localStorage.setItem(HOME_TOOLS_EXPANDED_KEY, String(next));
-        } catch {
-          // ignore storage quota errors
-        }
-      }
-      return next;
-    });
-  };
 
   const guidedPlan = useMemo(
     () =>
@@ -226,6 +202,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: 'bullet_1_0',
       label: '1 + 0',
       sub: 'Bullet',
+      accent: '#f59e0b',
       icon: <Zap className="w-3.5 h-3.5 shrink-0" />,
       primary: false,
       onClick: () => onQuickPlay({ presetId: 'bullet_1_0', mode: 'ai', variant: 'standard' })
@@ -234,6 +211,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: 'blitz_3_2',
       label: '3 + 2',
       sub: 'Blitz',
+      accent: '#eab308',
       icon: <Clock className="w-3.5 h-3.5 shrink-0" />,
       primary: false,
       onClick: () => onQuickPlay({ presetId: 'blitz_3_2', mode: 'ai', variant: 'standard' })
@@ -242,6 +220,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: 'rapid_10_0',
       label: '10 + 0',
       sub: 'Rapid',
+      accent: theme.accentHex,
       icon: <Swords className="w-3.5 h-3.5 shrink-0" />,
       primary: true,
       onClick: () => onQuickPlay({ presetId: 'rapid_10_0', mode: 'ai', variant: 'standard' })
@@ -250,6 +229,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: 'coach_spar',
       label: 'Coach',
       sub: 'Sparring',
+      accent: '#60a5fa',
       icon: <GraduationCap className="w-3.5 h-3.5 shrink-0" />,
       primary: false,
       onClick: () => onQuickPlay({ presetId: 'blitz_5_0', mode: 'coach', variant: 'standard' })
@@ -258,6 +238,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: 'daily_puzzle',
       label: 'Daily',
       sub: 'Tactic',
+      accent: '#38bdf8',
       icon: <Calendar className="w-3.5 h-3.5 shrink-0" />,
       primary: false,
       onClick: onOpenDailyPuzzle
@@ -266,6 +247,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       id: 'variants_catalog',
       label: String(CHESS_VARIANTS.length),
       sub: 'Variants',
+      accent: '#22d3ee',
       icon: <Sparkles className="w-3.5 h-3.5 shrink-0" />,
       primary: false,
       onClick: () => onOpenPlaySection('variants')
@@ -283,72 +265,84 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       title: 'Analysis Board',
       subtitle: 'Deep engine lines & evaluation',
+      accent: '#10b981',
       icon: <Compass className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenAnalyzeSection('board')
     },
     {
       title: 'Game Review',
       subtitle: 'Move accuracy & key turning points',
+      accent: '#38bdf8',
       icon: <BarChart3 className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenAnalyzeSection('review')
     },
     {
       title: 'Puzzle Battle',
       subtitle: 'Three-minute tactical rush',
+      accent: '#f43f5e',
       icon: <Zap className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenPuzzlesSection('battle')
     },
     {
       title: 'Vision Trainer',
       subtitle: 'Coordinate & blindfold speed',
+      accent: '#14b8a6',
       icon: <Crosshair className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenPuzzlesSection('vision')
     },
     {
       title: 'Courses',
       subtitle: 'Annotated master curriculum',
+      accent: '#6366f1',
       icon: <BookOpen className="w-4 h-4 shrink-0" />,
       onClick: () => onSelectTab('courses')
     },
     {
       title: 'Openings',
       subtitle: 'ECO book & live continuations',
+      accent: '#f59e0b',
       icon: <BookMarked className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenLearnSection('openings')
     },
     {
       title: 'Endgame Drills',
       subtitle: 'Tablebase conversion technique',
+      accent: '#22c55e',
       icon: <GraduationCap className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenLearnSection('endgames')
     },
     {
       title: 'Blunder Buster',
       subtitle: 'Refute mistakes from your games',
+      accent: '#fb7185',
       icon: <ShieldAlert className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenAnalyzeSection('blunders')
     },
     {
       title: 'Tournaments',
       subtitle: 'Swiss & arena engine events',
+      accent: '#eab308',
       icon: <Trophy className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenPlaySection('tournaments')
     },
     {
       title: '360 Scouting',
       subtitle: 'Phase accuracy & habit radar',
+      accent: '#f97316',
       icon: <Activity className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenAnalyzeSection('scouting')
     },
     {
       title: 'Variants',
       subtitle: `${CHESS_VARIANTS.length} rulesets & custom board studio`,
+      accent: '#06b6d4',
       icon: <Sparkles className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenPlaySection('variants')
     },
     {
       title: 'Engines',
       subtitle: 'Stockfish & multi-engine arena',
+      accent: '#a855f7',
       icon: <Cpu className="w-4 h-4 shrink-0" />,
       onClick: () => onOpenPlaySection('engines')
     }
@@ -362,604 +356,631 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div
       ref={entranceRef}
-      className="w-full max-w-[1120px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-[calc(84px+env(safe-area-inset-bottom,0px))] min-[768px]:pb-8 flex-1 flex flex-col"
+      className="w-full px-3 sm:px-4 lg:px-4 pt-3 sm:pt-4 lg:py-3 pb-[calc(84px+env(safe-area-inset-bottom,0px))] min-[768px]:pb-6 lg:h-full flex-1 flex flex-col lg:min-h-0"
       style={{ color: theme.textPrimary }}
     >
-      <div className="flex flex-col gap-4 sm:gap-5">
-        {/* 1. Hero Bento Row: Live Interactive Daily Puzzle Hero + Quick Pairings */}
-        <section
-          aria-label="Featured Daily Puzzle and Quick Pairing"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch"
-        >
-          {/* Live Daily Puzzle Hero */}
-          <div data-gm-enter className="lg:col-span-7 flex flex-col">
-            <TiltCard
-              className="flex-1 rounded-2xl border p-4 sm:p-5 lg:p-6 flex flex-col sm:flex-row items-center sm:items-stretch gap-5 lg:gap-6"
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_17.5rem] 2xl:grid-cols-[minmax(0,1fr)_19rem] gap-3.5 lg:gap-3 items-stretch lg:flex-1 lg:min-h-0">
+        {/* Left Main Column */}
+        <div className="flex flex-col gap-3.5 lg:gap-2.5 min-w-0 lg:min-h-0">
+          {/* 1. Hero Bento Row: Live Interactive Daily Puzzle Hero + Quick Pairings */}
+          <section
+            aria-label="Featured Daily Puzzle and Quick Pairing"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-2.5 items-stretch lg:flex-[1.2] lg:min-h-0"
+          >
+            {/* Live Daily Puzzle Hero */}
+            <div data-gm-enter className="lg:col-span-7 flex flex-col min-w-0">
+              <TiltCard
+                className="flex-1 rounded-2xl border p-4 sm:p-5 lg:p-3.5 flex flex-col sm:flex-row items-center sm:items-stretch gap-3.5"
+                style={{
+                  background: `radial-gradient(ellipse 80% 90% at 8% 15%, color-mix(in srgb, ${theme.accentHex} ${isDark ? '14%' : '7%'}, transparent) 0%, transparent 65%), ${theme.cardHex}`,
+                  borderColor: `color-mix(in srgb, ${theme.accentHex} ${isDark ? '22%' : '18%'}, ${theme.cardBorderHex})`
+                }}
+              >
+                {/* Interactive Board Preview */}
+                <button
+                  type="button"
+                  onClick={onOpenDailyPuzzle}
+                  aria-label={`Open Daily Puzzle: ${dailyThemeLabel}, rating ${dailyPuzzle.rating}, ${dailyToMoveLabel}`}
+                  className="group relative w-[184px] h-[184px] sm:w-[196px] sm:h-[196px] lg:w-[9.5rem] lg:h-[9.5rem] xl:w-[10.5rem] xl:h-[10.5rem] 2xl:w-[11.5rem] 2xl:h-[11.5rem] shrink-0 rounded-xl overflow-hidden border p-1 cursor-pointer gm-club-interactive self-center"
+                  style={{
+                    backgroundColor: theme.cardSecondaryHex,
+                    borderColor: theme.cardBorderHex
+                  }}
+                >
+                  {dailyPreviewSquares.length === 64 ? (
+                    <div className="w-full h-full rounded-lg overflow-hidden grid grid-cols-8 grid-rows-8">
+                      {dailyPreviewSquares.map(cell => (
+                        <div
+                          key={cell.sq}
+                          className="flex items-center justify-center"
+                          style={{
+                            backgroundColor: cell.isLight ? boardTheme.lightHex : boardTheme.darkHex
+                          }}
+                        >
+                          {cell.piece && (
+                            <div className="w-[84%] h-[84%] transition-transform duration-150 group-hover:scale-[1.04]">
+                              <ChessPieceIcon
+                                type={cell.piece.type}
+                                color={cell.piece.color}
+                                set={pieceSet}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div
+                      className="w-full h-full rounded-lg flex items-center justify-center text-xs"
+                      style={{ color: theme.textMutedHex }}
+                    >
+                      Daily Position
+                    </div>
+                  )}
+                </button>
+
+                {/* Editorial Copy & Action */}
+                <div className="flex-1 min-w-0 flex flex-col justify-between text-center sm:text-left gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <div
+                      className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      <span style={{ color: theme.accentHex }} className="font-semibold">
+                        Daily Puzzle
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        <CountUp value={dailyPuzzle.rating} /> Elo
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{dailyToMoveLabel}</span>
+                    </div>
+
+                    <h1
+                      className="font-display text-2xl lg:text-[24px] 2xl:text-[28px] font-bold tracking-tight leading-[1.15]"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      {dailyThemeLabel}
+                    </h1>
+
+                    <p
+                      className="text-[12.5px] xl:text-[13px] leading-snug max-w-[34ch] mx-auto sm:mx-0"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      {dailySummary.dailyChallengeSolvedToday
+                        ? 'Today’s tactic is complete. Review the winning line or jump into your study plan.'
+                        : 'Calculate the sharpest forcing sequence from today’s featured game position.'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 pt-0.5">
+                    <button
+                      type="button"
+                      data-magnetic="true"
+                      onClick={onOpenDailyPuzzle}
+                      className="gm-club-interactive min-h-[42px] px-4 xl:px-5 rounded-xl border font-semibold text-xs sm:text-[13px] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap hover:opacity-95 active:scale-[0.98]"
+                      style={{
+                        background: primaryBlueGradient,
+                        borderColor: primaryBlueBorder,
+                        color: '#ffffff',
+                        boxShadow: `0 6px 20px -8px color-mix(in srgb, ${theme.accentHex} 75%, transparent)`
+                      }}
+                    >
+                      <span>
+                        {dailySummary.dailyChallengeSolvedToday ? 'Revisit Puzzle' : 'Solve Puzzle'}
+                      </span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </button>
+
+                    {dailySummary.currentStreak > 0 && (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-xs font-mono font-medium tabular-nums"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>
+                          <CountUp value={dailySummary.currentStreak} suffix="d streak" />
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </TiltCard>
+            </div>
+
+            {/* Quick Pairings Bento Panel */}
+            <div data-gm-enter className="lg:col-span-5 flex flex-col min-w-0">
+              <TiltCard
+                className="flex-1 rounded-2xl border overflow-hidden flex flex-col"
+                style={{
+                  backgroundColor: theme.cardHex,
+                  borderColor: theme.cardBorderHex
+                }}
+              >
+                  <div
+                    className="px-3.5 py-2 border-b flex items-center justify-between gap-2"
+                    style={{ borderColor: theme.cardBorderHex }}
+                  >
+                    <h2
+                      className="font-display text-sm font-semibold tracking-tight"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      Quick Pairing
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPlaySection('arena')}
+                      className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap inline-flex items-center gap-0.5"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      <span>Bots &amp; Setup</span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 p-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5">
+                    {quickPairings.map(tile => (
+                      <button
+                        key={tile.id}
+                        type="button"
+                        data-magnetic={tile.primary ? 'true' : undefined}
+                        onClick={tile.onClick}
+                        className="gm-club-interactive min-h-[54px] lg:min-h-[2.9rem] px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-1.5 text-left cursor-pointer hover:-translate-y-[1px] active:translate-y-0"
+                        style={
+                          tile.primary
+                            ? {
+                                background: primaryBlueGradient,
+                                borderColor: primaryBlueBorder,
+                                color: '#ffffff',
+                                boxShadow: `0 6px 20px -10px color-mix(in srgb, ${theme.accentHex} 80%, transparent)`
+                              }
+                            : {
+                                background: `radial-gradient(circle at 92% 50%, color-mix(in srgb, ${tile.accent} ${isDark ? '15%' : '8%'}, transparent) 0%, transparent 66%), ${theme.cardSecondaryHex}`,
+                                borderColor: `color-mix(in srgb, ${tile.accent} ${isDark ? '22%' : '18%'}, ${theme.cardBorderHex})`,
+                                color: theme.textPrimary
+                              }
+                        }
+                      >
+                        <div className="min-w-0 flex flex-col justify-center">
+                          <span className="font-mono text-[13.5px] xl:text-[14.5px] font-bold tabular-nums leading-none tracking-tight whitespace-nowrap">
+                            {tile.label}
+                          </span>
+                          <span
+                            className="text-[9px] xl:text-[9.5px] font-semibold uppercase tracking-wider leading-tight mt-1 truncate"
+                            style={{
+                              color: tile.primary ? 'rgba(255,255,255,0.9)' : theme.textSecondary
+                            }}
+                          >
+                            {tile.sub}
+                          </span>
+                        </div>
+                        <span
+                          className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                          style={
+                            tile.primary
+                              ? {
+                                  backgroundColor: 'rgba(255,255,255,0.16)',
+                                  borderColor: 'rgba(255,255,255,0.3)',
+                                  color: '#ffffff'
+                                }
+                              : {
+                                  backgroundColor: `color-mix(in srgb, ${tile.accent} ${isDark ? '14%' : '10%'}, transparent)`,
+                                  borderColor: `color-mix(in srgb, ${tile.accent} ${isDark ? '32%' : '26%'}, transparent)`,
+                                  color: resolveInk(tile.accent)
+                                }
+                          }
+                        >
+                          {tile.icon}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </TiltCard>
+              </div>
+            </section>
+
+            {/* 2. Flat Ratings Ledger Strip (hairline dividers, unboxed deltas) */}
+            <section
+              data-gm-enter
+              aria-label="Your Ratings"
+              className="rounded-2xl border grid grid-cols-2 sm:grid-cols-4 overflow-hidden shrink-0"
               style={{
                 backgroundColor: theme.cardHex,
                 borderColor: theme.cardBorderHex
               }}
             >
-            {/* Interactive Board Preview */}
-            <button
-              type="button"
-              onClick={onOpenDailyPuzzle}
-              aria-label={`Open Daily Puzzle: ${dailyThemeLabel}, rating ${dailyPuzzle.rating}, ${dailyToMoveLabel}`}
-              className="group relative w-[184px] h-[184px] sm:w-[196px] sm:h-[196px] lg:w-[208px] lg:h-[208px] shrink-0 rounded-xl overflow-hidden border p-1 cursor-pointer gm-club-interactive"
+              {ratingCells.map((r, index) => (
+                <div
+                  key={r.label}
+                  className={`px-4 py-2 sm:py-2.5 flex flex-col items-start justify-center gap-0.5 ${
+                    index > 0 ? 'sm:border-l' : ''
+                  } ${index >= 2 ? 'border-t sm:border-t-0' : ''} ${
+                    index % 2 === 1 ? 'border-l' : ''
+                  }`}
+                  style={{ borderColor: theme.cardBorderHex }}
+                >
+                  <span
+                    className="text-[11px] font-medium"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    {r.label}
+                  </span>
+                  <div className="flex items-baseline gap-2">
+                    <span
+                      className="font-mono text-lg font-semibold tabular-nums leading-tight"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      <CountUp value={r.val} />
+                    </span>
+                    {r.delta && (
+                      <span
+                        className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded"
+                        style={{
+                          backgroundColor: `color-mix(in srgb, #10b981 ${isDark ? '18%' : '12%'}, transparent)`,
+                          color: resolveInk('#10b981')
+                        }}
+                      >
+                        {r.delta}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </section>
+
+            {/* 3. Today's Guided Plan (Single surface with hairline row dividers — no nested boxes) */}
+            <section
+              data-gm-enter
+              aria-label="Today's Guided Training Plan"
+              className="rounded-2xl border overflow-hidden flex flex-col lg:flex-[1.15] lg:min-h-0"
               style={{
-                backgroundColor: theme.cardSecondaryHex,
+                backgroundColor: theme.cardHex,
                 borderColor: theme.cardBorderHex
               }}
             >
-              {dailyPreviewSquares.length === 64 ? (
-                <div className="w-full h-full rounded-lg overflow-hidden grid grid-cols-8 grid-rows-8">
-                  {dailyPreviewSquares.map(cell => (
-                    <div
-                      key={cell.sq}
-                      className="flex items-center justify-center"
-                      style={{
-                        backgroundColor: cell.isLight ? boardTheme.lightHex : boardTheme.darkHex
-                      }}
-                    >
-                      {cell.piece && (
-                        <div className="w-[84%] h-[84%] transition-transform duration-150 group-hover:scale-[1.04]">
-                          <ChessPieceIcon
-                            type={cell.piece.type}
-                            color={cell.piece.color}
-                            set={pieceSet}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div
-                  className="w-full h-full rounded-lg flex items-center justify-center text-xs"
-                  style={{ color: theme.textMutedHex }}
-                >
-                  Daily Position
-                </div>
-              )}
-            </button>
-
-            {/* Editorial Copy & Action */}
-            <div className="flex-1 min-w-0 flex flex-col justify-between text-center sm:text-left gap-4">
-              <div className="flex flex-col gap-2">
-                <div
-                  className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums"
-                  style={{ color: theme.textSecondary }}
-                >
-                  <span style={{ color: theme.accentHex }} className="font-semibold">
-                    Daily Puzzle
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span><CountUp value={dailyPuzzle.rating} /> Elo</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{dailyToMoveLabel}</span>
-                </div>
-
-                <h1
-                  className="font-display text-2xl sm:text-[28px] font-bold tracking-tight leading-[1.15]"
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2
+                  className="font-display text-sm sm:text-[15px] font-semibold tracking-tight truncate"
                   style={{ color: theme.textPrimary }}
                 >
-                  {dailyThemeLabel}
-                </h1>
-
+                  Today&apos;s Guided Plan
+                </h2>
                 <p
-                  className="text-[13px] leading-relaxed max-w-[36ch] mx-auto sm:mx-0"
+                  className="text-xs truncate mt-0.5"
                   style={{ color: theme.textSecondary }}
                 >
-                  {dailySummary.dailyChallengeSolvedToday
-                    ? 'Today’s tactic is complete. Review the winning line or jump into your study plan.'
-                    : 'Calculate the sharpest forcing sequence from today’s featured game position.'}
+                  Mistake drill · Daily tactic · Opening focus
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3.5 pt-1">
-                <button
-                  type="button"
-                  data-magnetic="true"
-                  onClick={onOpenDailyPuzzle}
-                  className="gm-club-interactive min-h-[44px] px-5 rounded-xl font-semibold text-xs sm:text-[13px] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap hover:opacity-92 active:scale-[0.98]"
+              <div className="flex items-center gap-3 shrink-0 font-mono text-xs tabular-nums">
+                <span
                   style={{
-                    backgroundColor: theme.accentHex,
-                    color: theme.accentTextHex
+                    color:
+                      guidedPlan.completedCount === guidedPlan.totalCount
+                        ? 'var(--status-success-fg)'
+                        : theme.textSecondary
                   }}
                 >
-                  <span>
-                    {dailySummary.dailyChallengeSolvedToday ? 'Revisit Puzzle' : 'Solve Puzzle'}
-                  </span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-
-                {dailySummary.currentStreak > 0 && (
-                  <span
-                    className="inline-flex items-center gap-1.5 text-xs font-mono font-medium tabular-nums"
-                    style={{ color: theme.textSecondary }}
-                  >
-                    <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span><CountUp value={dailySummary.currentStreak} suffix="d streak" /></span>
-                  </span>
-                )}
+                  {guidedPlan.completedCount} / {guidedPlan.totalCount} complete
+                </span>
               </div>
             </div>
-            </TiltCard>
-          </div>
 
-          {/* Quick Pairings Bento Panel */}
-          <div data-gm-enter className="lg:col-span-5 flex flex-col">
-            <TiltCard
-              className="flex-1 rounded-2xl border overflow-hidden flex flex-col"
-              style={{
-                backgroundColor: theme.cardHex,
-                borderColor: theme.cardBorderHex
-              }}
-            >
             <div
-              className="px-4 py-3 border-b flex items-center justify-between gap-2"
+              className="h-[2px] w-full overflow-hidden"
+              style={{ backgroundColor: theme.cardSecondaryHex }}
+            >
+              <div
+                className="h-full transition-[width] duration-200"
+                style={{
+                  width: `${progressRatio}%`,
+                  backgroundColor:
+                    guidedPlan.completedCount === guidedPlan.totalCount
+                      ? '#10b981'
+                      : theme.accentHex
+                }}
+              />
+            </div>
+
+            <div className="divide-y flex-1 flex flex-col" style={{ borderColor: theme.cardBorderHex }}>
+              {guidedPlan.steps.map((step, idx) => {
+                const handleStepClick = () => {
+                  if (step.id === 'mistakes') {
+                    if (guidedPlan.dueMistakeCount > 0) {
+                      onOpenAnalyzeSection('blunders');
+                    } else if (guidedPlan.unreviewedGamesCount > 0) {
+                      onOpenAnalyzeSection('batch');
+                    } else {
+                      onOpenAnalyzeSection('blunders');
+                    }
+                    return;
+                  }
+                  if (step.id === 'daily_puzzle') {
+                    onOpenDailyPuzzle();
+                    return;
+                  }
+                  if (step.completed) {
+                    if (onChallengeAdaptiveBot) {
+                      onChallengeAdaptiveBot('auto', 'coach', settings.activeCoachId);
+                    } else {
+                      onQuickPlay({ presetId: 'blitz_5_0', mode: 'coach', variant: 'standard' });
+                    }
+                    return;
+                  }
+                  if (onPracticeOpeningLine) {
+                    onPracticeOpeningLine(guidedPlan.focusLine.id, "Today's Guided Focus");
+                  } else {
+                    onOpenLearnSection('openings');
+                  }
+                };
+
+                const stepAccent =
+                  step.id === 'mistakes' ? '#f43f5e' : step.id === 'daily_puzzle' ? '#38bdf8' : '#f59e0b';
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={handleStepClick}
+                    className="gm-club-interactive group w-full min-h-[46px] lg:flex-1 px-4 py-2 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-white/[0.025]"
+                    style={{ borderColor: theme.cardBorderHex }}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div
+                        className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 font-mono text-xs font-bold"
+                        style={
+                          step.completed
+                            ? {
+                                backgroundColor: `color-mix(in srgb, #10b981 ${isDark ? '18%' : '12%'}, transparent)`,
+                                borderColor: `color-mix(in srgb, #10b981 ${isDark ? '35%' : '28%'}, transparent)`,
+                                color: resolveInk('#10b981')
+                              }
+                            : {
+                                backgroundColor: `color-mix(in srgb, ${stepAccent} ${isDark ? '15%' : '10%'}, transparent)`,
+                                borderColor: `color-mix(in srgb, ${stepAccent} ${isDark ? '32%' : '26%'}, transparent)`,
+                                color: resolveInk(stepAccent)
+                              }
+                        }
+                      >
+                        {step.completed ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0 min-w-0">
+                          <span
+                            className="font-display text-[13px] sm:text-sm font-semibold truncate"
+                            style={{ color: theme.textPrimary }}
+                          >
+                            {step.title}
+                          </span>
+                          <span
+                            className="text-[11px] font-mono tabular-nums shrink-0 hidden sm:inline"
+                            style={{
+                              color: step.completed
+                                ? 'var(--status-success-fg)'
+                                : theme.textMutedHex
+                            }}
+                          >
+                            · {step.badgeText}
+                          </span>
+                        </div>
+                        <p
+                          className="text-xs truncate mt-0.5"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          {step.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className="text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap gm-club-interactive group-hover:translate-x-0.5"
+                      style={{
+                        color: step.completed ? theme.textSecondary : theme.accentHex
+                      }}
+                    >
+                      <span>{step.ctaLabel}</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 4. Recent Games Ledger (editorial hairline rows, unboxed outcome text) */}
+          <section
+            data-gm-enter
+            aria-label="Recent Games"
+            className="rounded-2xl border overflow-hidden flex flex-col lg:flex-1"
+            style={{
+              backgroundColor: theme.cardHex,
+              borderColor: theme.cardBorderHex
+            }}
+          >
+            <div
+              className="px-4 sm:px-5 py-2.5 border-b flex items-center justify-between gap-2"
               style={{ borderColor: theme.cardBorderHex }}
             >
-              <h2
-                className="font-display text-sm font-semibold tracking-tight"
-                style={{ color: theme.textPrimary }}
-              >
-                Quick Pairing
-              </h2>
+              <div className="flex items-center gap-2">
+                <History
+                  className="w-3.5 h-3.5 shrink-0"
+                  style={{ color: resolveInk(theme.accentHex) }}
+                />
+                <h2
+                  className="font-display text-sm sm:text-[15px] font-semibold tracking-tight"
+                  style={{ color: theme.textPrimary }}
+                >
+                  Recent Games
+                </h2>
+              </div>
               <button
                 type="button"
-                onClick={() => onOpenPlaySection('arena')}
-                className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap inline-flex items-center gap-0.5"
-                style={{ color: theme.textSecondary }}
+                onClick={() => onOpenAnalyzeSection('overview')}
+                className="text-xs font-medium hover:underline cursor-pointer whitespace-nowrap inline-flex items-center gap-0.5"
+                style={{ color: theme.accentHex }}
               >
-                <span>Bots &amp; Setup</span>
+                <span>Archive ({matches.length})</span>
                 <ChevronRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             </div>
 
-            <div
-              className="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-px"
-              style={{ backgroundColor: theme.cardBorderHex }}
-            >
-              {quickPairings.map(tile => (
-                <button
-                  key={tile.id}
-                  type="button"
-                  data-magnetic={tile.primary ? 'true' : undefined}
-                  onClick={tile.onClick}
-                  className="gm-club-interactive min-h-[68px] px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:opacity-92 active:opacity-80"
-                  style={
-                    tile.primary
-                      ? {
-                          backgroundColor: theme.accentHex,
-                          color: theme.accentTextHex
-                        }
-                      : {
-                          backgroundColor: theme.cardHex,
-                          color: theme.textPrimary
-                        }
-                  }
-                >
-                  <div className="min-w-0 flex flex-col justify-center">
-                    <span className="font-mono text-[17px] font-semibold tabular-nums leading-none tracking-tight">
-                      {tile.label}
-                    </span>
-                    <span
-                      className="text-[11px] font-medium leading-tight mt-1 truncate"
-                      style={{
-                        color: tile.primary ? theme.accentTextHex : theme.textSecondary,
-                        opacity: tile.primary ? 0.9 : 1
-                      }}
-                    >
-                      {tile.sub}
-                    </span>
-                  </div>
-                  <span
-                    style={{
-                      color: tile.primary ? theme.accentTextHex : theme.textMutedHex,
-                      opacity: tile.primary ? 0.9 : 1
-                    }}
-                  >
-                    {tile.icon}
-                  </span>
-                </button>
-              ))}
-            </div>
-            </TiltCard>
-          </div>
-        </section>
-
-        {/* 2. Flat Ratings Ledger Strip (hairline dividers, unboxed deltas) */}
-        <section
-          data-gm-enter
-          aria-label="Your Ratings"
-          className="rounded-2xl border grid grid-cols-2 sm:grid-cols-4 overflow-hidden"
-          style={{
-            backgroundColor: theme.cardHex,
-            borderColor: theme.cardBorderHex
-          }}
-        >
-          {ratingCells.map((r, index) => (
-            <div
-              key={r.label}
-              className={`px-4 py-3 sm:py-3.5 flex flex-col items-start justify-center gap-0.5 ${
-                index > 0 ? 'sm:border-l' : ''
-              } ${index >= 2 ? 'border-t sm:border-t-0' : ''} ${
-                index % 2 === 1 ? 'border-l' : ''
-              }`}
-              style={{ borderColor: theme.cardBorderHex }}
-            >
-              <span
-                className="text-[11px] font-medium"
+            {recentMatches.length === 0 ? (
+              <div
+                className="flex-1 py-8 px-4 flex items-center justify-center text-center text-xs"
                 style={{ color: theme.textSecondary }}
               >
-                {r.label}
-              </span>
-              <div className="flex items-baseline gap-2">
-                <span
-                  className="font-mono text-xl font-semibold tabular-nums leading-tight"
-                  style={{ color: theme.textPrimary }}
-                >
-                  <CountUp value={r.val} />
-                </span>
-                {r.delta && (
-                  <span
-                    className="font-mono text-[11px] font-medium tabular-nums"
-                    style={{ color: 'var(--status-success-fg)' }}
-                  >
-                    {r.delta}
-                  </span>
-                )}
+                No games played yet. Choose a time control above to start your first match.
               </div>
-            </div>
-          ))}
-        </section>
-
-        {/* 3. Today's Guided Plan (Single surface with hairline row dividers — no nested boxes) */}
-        <section
-          data-gm-enter
-          aria-label="Today's Guided Training Plan"
-          className="rounded-2xl border overflow-hidden flex flex-col"
-          style={{
-            backgroundColor: theme.cardHex,
-            borderColor: theme.cardBorderHex
-          }}
-        >
-          <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2
-                className="font-display text-sm sm:text-[15px] font-semibold tracking-tight truncate"
-                style={{ color: theme.textPrimary }}
-              >
-                Today&apos;s Guided Plan
-              </h2>
-              <p
-                className="text-xs truncate mt-0.5"
-                style={{ color: theme.textSecondary }}
-              >
-                Mistake drill · Daily tactic · Opening focus
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0 font-mono text-xs tabular-nums">
-              <span
-                style={{
-                  color:
-                    guidedPlan.completedCount === guidedPlan.totalCount
-                      ? 'var(--status-success-fg)'
-                      : theme.textSecondary
-                }}
-              >
-                {guidedPlan.completedCount} / {guidedPlan.totalCount} complete
-              </span>
-            </div>
-          </div>
-
-          <div
-            className="h-[2px] w-full overflow-hidden"
-            style={{ backgroundColor: theme.cardSecondaryHex }}
-          >
-            <div
-              className="h-full transition-[width] duration-200"
-              style={{
-                width: `${progressRatio}%`,
-                backgroundColor:
-                  guidedPlan.completedCount === guidedPlan.totalCount
-                    ? '#10b981'
-                    : theme.accentHex
-              }}
-            />
-          </div>
-
-          <div className="divide-y" style={{ borderColor: theme.cardBorderHex }}>
-            {guidedPlan.steps.map((step, idx) => {
-              const handleStepClick = () => {
-                if (step.id === 'mistakes') {
-                  if (guidedPlan.dueMistakeCount > 0) {
-                    onOpenAnalyzeSection('blunders');
-                  } else if (guidedPlan.unreviewedGamesCount > 0) {
-                    onOpenAnalyzeSection('batch');
-                  } else {
-                    onOpenAnalyzeSection('blunders');
-                  }
-                  return;
-                }
-                if (step.id === 'daily_puzzle') {
-                  onOpenDailyPuzzle();
-                  return;
-                }
-                if (step.completed) {
-                  if (onChallengeAdaptiveBot) {
-                    onChallengeAdaptiveBot('auto', 'coach', settings.activeCoachId);
-                  } else {
-                    onQuickPlay({ presetId: 'blitz_5_0', mode: 'coach', variant: 'standard' });
-                  }
-                  return;
-                }
-                if (onPracticeOpeningLine) {
-                  onPracticeOpeningLine(guidedPlan.focusLine.id, "Today's Guided Focus");
-                } else {
-                  onOpenLearnSection('openings');
-                }
-              };
-
-              return (
-                <button
-                  key={step.id}
-                  type="button"
-                  onClick={handleStepClick}
-                  className="gm-club-interactive group w-full min-h-[60px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-white/[0.025]"
-                  style={{ borderColor: theme.cardBorderHex }}
-                >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            ) : (
+              <div className="divide-y flex-1 flex flex-col" style={{ borderColor: theme.cardBorderHex }}>
+                {recentMatches.map(game => {
+                  const isWin =
+                    (game.result === '1-0' && game.playerColor === 'w') ||
+                    (game.result === '0-1' && game.playerColor === 'b');
+                  const isDraw = game.result === '1/2-1/2';
+                  const resultAccent = isWin ? '#10b981' : isDraw ? '#f59e0b' : '#f43f5e';
+                  const resultLabel = isDraw ? '½–½' : game.result;
+                  return (
                     <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-mono text-xs font-medium"
-                      style={{
-                        backgroundColor: step.completed
-                          ? 'var(--status-success-bg)'
-                          : theme.cardSecondaryHex,
-                        color: step.completed
-                          ? 'var(--status-success-fg)'
-                          : theme.textSecondary
-                      }}
+                      key={game.id}
+                      className="gm-club-interactive min-h-[46px] lg:flex-1 px-4 sm:px-5 py-2 flex items-center justify-between gap-3 text-xs hover:bg-white/[0.02]"
+                      style={{ borderColor: theme.cardBorderHex }}
                     >
-                      {step.completed ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0 min-w-0">
+                      <div className="min-w-0 flex-1 flex items-baseline gap-x-2 gap-y-0">
                         <span
-                          className="font-display text-[13px] sm:text-sm font-semibold truncate"
+                          className="font-semibold text-[13px] truncate"
                           style={{ color: theme.textPrimary }}
                         >
-                          {step.title}
+                          {game.opponentName}
                         </span>
                         <span
-                          className="text-[11px] font-mono tabular-nums shrink-0 hidden sm:inline"
-                          style={{
-                            color: step.completed
-                              ? 'var(--status-success-fg)'
-                              : theme.textMutedHex
-                          }}
+                          className="font-mono text-[11px] tabular-nums shrink-0"
+                          style={{ color: theme.textMutedHex }}
                         >
-                          · {step.badgeText}
+                          · {game.opponentElo}
+                        </span>
+                        <span
+                          className="hidden sm:inline font-mono text-[11px] truncate"
+                          style={{ color: theme.textMutedHex }}
+                        >
+                          · {getVariantDisplayName(game.variant)}{' '}
+                          {String(game.timeControl || '').replace(/(\d+)\+(\d+)/g, '$1 + $2')}
                         </span>
                       </div>
-                      <p
-                        className="text-xs truncate mt-0.5"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        {step.subtitle}
-                      </p>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className="font-mono text-[11px] font-bold tabular-nums px-2 py-1 rounded-md border"
+                          style={{
+                            backgroundColor: `color-mix(in srgb, ${resultAccent} ${isDark ? '14%' : '10%'}, transparent)`,
+                            borderColor: `color-mix(in srgb, ${resultAccent} ${isDark ? '34%' : '26%'}, transparent)`,
+                            color: resolveInk(resultAccent)
+                          }}
+                        >
+                          {resultLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onReviewGame(game)}
+                          className="gm-club-interactive min-h-[30px] px-3 rounded-lg border font-semibold text-xs inline-flex items-center justify-center gap-0.5 cursor-pointer whitespace-nowrap hover:opacity-90"
+                          style={{
+                            backgroundColor: `color-mix(in srgb, ${theme.accentHex} ${isDark ? '10%' : '7%'}, ${theme.cardSecondaryHex})`,
+                            borderColor: `color-mix(in srgb, ${theme.accentHex} ${isDark ? '28%' : '22%'}, ${theme.cardBorderHex})`,
+                            color: resolveInk(theme.accentHex)
+                          }}
+                        >
+                          <span>Review</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
 
-                  <span
-                    className="text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap gm-club-interactive group-hover:translate-x-0.5"
-                    style={{
-                      color: step.completed ? theme.textSecondary : theme.accentHex
-                    }}
-                  >
-                    <span>{step.ctaLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 4. Studio Tools Bento (1px architectural hairline grid — zero glow blobs) */}
+        {/* Right Vertical Rail: Studio Modules (Always shown, individual tinted gradients & icon badges) */}
         <section
           data-gm-enter
           aria-label="Studio Tools"
-          className="rounded-2xl border overflow-hidden flex flex-col"
-          style={{
-            backgroundColor: theme.cardHex,
-            borderColor: theme.cardBorderHex
-          }}
+          className="flex flex-col gap-2 lg:gap-1.5 min-w-0 lg:min-h-0"
         >
-          <button
-            type="button"
-            onClick={toggleToolsExpanded}
-            aria-expanded={toolsExpanded}
-            className="gm-club-interactive min-h-[48px] w-full flex items-center justify-between px-4 sm:px-5 py-3 text-left cursor-pointer hover:bg-white/[0.025]"
-          >
-            <div className="flex items-baseline gap-2.5 min-w-0">
+          <div className="min-h-[26px] w-full flex items-center justify-between px-1 py-0.5 shrink-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Sparkles
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: resolveInk(theme.accentHex) }}
+              />
               <span
-                className="font-display text-sm sm:text-[15px] font-semibold tracking-tight"
+                className="font-display text-[13px] font-bold tracking-tight whitespace-nowrap"
                 style={{ color: theme.textPrimary }}
               >
-                Studio Tools
-              </span>
-              <span
-                className="text-[11px] font-mono tabular-nums"
-                style={{ color: theme.textMutedHex }}
-              >
-                {bentoModules.length} modules
+                Studio Modules
               </span>
             </div>
-            <div
-              className="flex items-center gap-1 text-xs font-medium"
-              style={{ color: theme.textSecondary }}
+            <span
+              className="text-[10px] font-mono tabular-nums whitespace-nowrap"
+              style={{ color: theme.textMutedHex }}
             >
-              <span>{toolsExpanded ? 'Hide' : 'Show'}</span>
-              {toolsExpanded ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </div>
-          </button>
-
-          {toolsExpanded && (
-            <div
-              className="border-t grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-px"
-              style={{
-                borderColor: theme.cardBorderHex,
-                backgroundColor: theme.cardBorderHex
-              }}
-            >
-              {bentoModules.map(mod => (
-                <button
-                  key={mod.title}
-                  type="button"
-                  onClick={mod.onClick}
-                  className="gm-club-interactive group min-h-[96px] flex flex-col justify-between p-4 text-left cursor-pointer hover:bg-white/[0.03]"
-                  style={{ backgroundColor: theme.cardHex }}
-                >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span
-                      className="gm-club-interactive group-hover:text-[var(--gm-accent)]"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      {mod.icon}
-                    </span>
-                    <ArrowUpRight
-                      className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 gm-club-interactive shrink-0"
-                      style={{ color: theme.accentHex }}
-                    />
-                  </div>
-
-                  <div className="mt-4 flex flex-col gap-0.5">
-                    <span
-                      className="font-display text-[13px] sm:text-sm font-semibold tracking-tight leading-snug"
-                      style={{ color: theme.textPrimary }}
-                    >
-                      {mod.title}
-                    </span>
-                    <span
-                      className="text-[11px] leading-snug"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      {mod.subtitle}
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 5. Recent Games Ledger (editorial hairline rows, unboxed outcome text) */}
-        <section
-          data-gm-enter
-          aria-label="Recent Games"
-          className="rounded-2xl border overflow-hidden flex flex-col"
-          style={{
-            backgroundColor: theme.cardHex,
-            borderColor: theme.cardBorderHex
-          }}
-        >
-          <div
-            className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-2"
-            style={{ borderColor: theme.cardBorderHex }}
-          >
-            <div className="flex items-center gap-2">
-              <History className="w-3.5 h-3.5 shrink-0" style={{ color: theme.textMutedHex }} />
-              <h2
-                className="font-display text-sm sm:text-[15px] font-semibold tracking-tight"
-                style={{ color: theme.textPrimary }}
-              >
-                Recent Games
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenAnalyzeSection('overview')}
-              className="text-xs font-medium hover:underline cursor-pointer whitespace-nowrap inline-flex items-center gap-0.5"
-              style={{ color: theme.accentHex }}
-            >
-              <span>Archive ({matches.length})</span>
-              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-            </button>
+              {bentoModules.length} tools
+            </span>
           </div>
 
-          {recentMatches.length === 0 ? (
-            <div className="py-8 px-4 text-center text-xs" style={{ color: theme.textSecondary }}>
-              No games played yet. Choose a time control above to start your first match.
-            </div>
-          ) : (
-            <div className="divide-y" style={{ borderColor: theme.cardBorderHex }}>
-              {recentMatches.map(game => {
-                const isWin =
-                  (game.result === '1-0' && game.playerColor === 'w') ||
-                  (game.result === '0-1' && game.playerColor === 'b');
-                const isDraw = game.result === '1/2-1/2';
-                const resultColor = isWin
-                  ? 'var(--status-success-fg)'
-                  : isDraw
-                  ? 'var(--status-warn-fg)'
-                  : 'var(--status-danger-fg)';
-                const resultLabel = isDraw ? '½–½' : game.result;
-                return (
-                  <div
-                    key={game.id}
-                    className="gm-club-interactive min-h-[50px] px-4 sm:px-5 py-2 flex items-center justify-between gap-3 text-xs hover:bg-white/[0.02]"
-                    style={{ borderColor: theme.cardBorderHex }}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:flex lg:flex-col gap-2.5 lg:gap-1 lg:flex-1 lg:min-h-0">
+            {bentoModules.map(mod => (
+              <button
+                key={mod.title}
+                type="button"
+                onClick={mod.onClick}
+                className="gm-club-interactive group min-h-[112px] lg:min-h-0 lg:flex-1 rounded-2xl lg:rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between lg:justify-start lg:gap-2.5 p-3.5 lg:px-2.5 lg:py-1 text-left cursor-pointer hover:-translate-y-[1px] active:translate-y-0"
+                style={{
+                  background: `radial-gradient(ellipse 96% 92% at 14% 12%, color-mix(in srgb, ${mod.accent} ${isDark ? '24%' : '13%'}, transparent) 0%, color-mix(in srgb, ${mod.accent} ${isDark ? '8%' : '4%'}, transparent) 46%, transparent 78%), linear-gradient(135deg, color-mix(in srgb, ${mod.accent} ${isDark ? '11%' : '6%'}, ${theme.cardHex}) 0%, ${theme.cardHex} 68%)`,
+                  borderColor: `color-mix(in srgb, ${mod.accent} ${isDark ? '24%' : '20%'}, ${theme.cardBorderHex})`
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 w-full lg:w-auto lg:shrink-0">
+                  <span
+                    className="w-9 h-9 lg:w-7 lg:h-7 rounded-lg border flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: `color-mix(in srgb, ${mod.accent} ${isDark ? '16%' : '11%'}, transparent)`,
+                      borderColor: `color-mix(in srgb, ${mod.accent} ${isDark ? '34%' : '26%'}, transparent)`,
+                      color: resolveInk(mod.accent)
+                    }}
                   >
-                    <div className="min-w-0 flex-1 flex items-baseline gap-x-2 gap-y-0">
-                      <span
-                        className="font-mono text-xs font-semibold tabular-nums shrink-0 w-9"
-                        style={{ color: resultColor }}
-                      >
-                        {resultLabel}
-                      </span>
-                      <span
-                        className="font-semibold text-[13px] truncate"
-                        style={{ color: theme.textPrimary }}
-                      >
-                        {game.opponentName}
-                      </span>
-                      <span
-                        className="font-mono text-[11px] tabular-nums shrink-0"
-                        style={{ color: theme.textMutedHex }}
-                      >
-                        · {game.opponentElo}
-                      </span>
-                      <span
-                        className="hidden sm:inline font-mono text-[11px] truncate"
-                        style={{ color: theme.textMutedHex }}
-                      >
-                        · {getVariantDisplayName(game.variant)}{' '}
-                        {String(game.timeControl || '').replace(/(\d+)\+(\d+)/g, '$1 + $2')}
-                      </span>
-                    </div>
+                    {mod.icon}
+                  </span>
+                  <ArrowUpRight
+                    className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 gm-club-interactive shrink-0 lg:hidden"
+                    style={{ color: resolveInk(mod.accent) }}
+                  />
+                </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onReviewGame(game)}
-                      className="gm-club-interactive min-h-[36px] px-2.5 rounded-lg font-medium text-xs inline-flex items-center justify-center gap-0.5 cursor-pointer whitespace-nowrap hover:underline"
-                      style={{ color: theme.accentHex }}
-                    >
-                      <span>Review</span>
-                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                <div className="mt-3 lg:mt-0 flex flex-col gap-0.5 lg:gap-0 min-w-0 flex-1">
+                  <span
+                    className="font-display text-[12.5px] font-bold tracking-tight leading-snug lg:leading-tight truncate"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    {mod.title}
+                  </span>
+                  <span
+                    className="text-[10.5px] leading-snug lg:leading-tight lg:truncate"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    {mod.subtitle}
+                  </span>
+                </div>
+
+                <ArrowUpRight
+                  className="hidden lg:block w-3.5 h-3.5 opacity-0 group-hover:opacity-100 gm-club-interactive shrink-0"
+                  style={{ color: resolveInk(mod.accent) }}
+                />
+              </button>
+            ))}
+          </div>
         </section>
       </div>
     </div>
